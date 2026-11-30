@@ -347,6 +347,26 @@ describe('PostgreSQL platform security boundary', () => {
       { table_name: 'tenants', privilege_type: 'SELECT' },
     ]);
 
+    const appTenantUpdateColumns = await admin.query<{ column_name: string; privilege_type: string }>(
+      `SELECT column_name, privilege_type
+       FROM information_schema.column_privileges
+       WHERE grantee = 'erp_app'
+         AND table_name = 'tenants'
+         AND privilege_type = 'UPDATE'
+       ORDER BY column_name`,
+    );
+    expect(appTenantUpdateColumns.rows).toEqual([
+      'currency',
+      'deleted_at',
+      'display_name',
+      'is_deleted',
+      'locale',
+      'name',
+      'status',
+      'timezone',
+      'updated_at',
+    ].map((column_name) => ({ column_name, privilege_type: 'UPDATE' })));
+
     const executor = new Pool({ connectionString: roleUrl('erp_platform_executor'), ssl: false });
     try {
       await expect(executor.query('SELECT permission_key FROM platform_permissions LIMIT 1')).resolves.toMatchObject({
