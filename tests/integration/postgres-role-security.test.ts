@@ -266,6 +266,27 @@ describe('PostgreSQL platform security boundary', () => {
       can_update_updated_at: true,
       can_update_membership: false,
     });
+    const executorSessionInsertColumns = await admin.query<{
+      can_insert_session_id: boolean;
+      can_insert_context_type: boolean;
+      can_insert_identity_id: boolean;
+      can_insert_membership_id: boolean;
+      can_insert_tenant_id: boolean;
+    }>(
+      `SELECT
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'id', 'INSERT') AS can_insert_session_id,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'context_type', 'INSERT') AS can_insert_context_type,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'identity_id', 'INSERT') AS can_insert_identity_id,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'platform_membership_id', 'INSERT') AS can_insert_membership_id,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'tenant_id', 'INSERT') AS can_insert_tenant_id`,
+    );
+    expect(executorSessionInsertColumns.rows[0]).toEqual({
+      can_insert_session_id: true,
+      can_insert_context_type: true,
+      can_insert_identity_id: true,
+      can_insert_membership_id: true,
+      can_insert_tenant_id: false,
+    });
 
     const platformSessionPolicies = await admin.query<{ policyname: string; cmd: string; roles: string }>(
       `SELECT policyname, cmd, array_to_string(roles, ',') AS roles
