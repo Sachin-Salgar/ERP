@@ -31,7 +31,7 @@ describe('security mutation audit atomicity', () => {
         `audit-${fixtureTenantId}`,
       ],
     );
-    const result = await pool.query<{ id: string; name: string }>(
+    const result = await fixturePool.query<{ id: string; name: string }>(
       'SELECT id, name FROM tenants WHERE id = $1 AND is_deleted = false',
       [fixtureTenantId],
     );
@@ -74,7 +74,7 @@ describe('security mutation audit atomicity', () => {
       }),
     ).rejects.toThrow();
 
-    const row = await pool.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [tenantId]);
+    const row = await fixturePool.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [tenantId]);
     expect(row.rows[0].name).toBe(originalName);
   });
 
