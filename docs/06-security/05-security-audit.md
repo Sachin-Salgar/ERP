@@ -83,8 +83,11 @@ The audit follows the current security documentation, approved ADRs, and governa
   authenticated route/navigation scenario later passed its CI assertions on
   this branch in run
   [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023).
-  Its test harness filters the known `FocusManager` teardown exception, so
-  this does not prove that the underlying teardown issue is fixed.
+  That run still filtered the known `FocusManager` teardown exception. The
+  follow-up Backend CI run
+  [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886)
+  on commit `0b118037d5e860154cdbf56fdb116d53bb6e69f9` passed the same covered
+  navigation flow with exception suppression removed.
 - Current dependency evidence: the full dependency audit and production-only
   audit at the configured moderate threshold passed on commit `340c126`
   (Backend CI run
@@ -129,7 +132,7 @@ The implementation is aligned with the current security architecture for the ins
 | API validation, errors, pagination, tenant boundaries | PASS | Unit/integration tests and route inspection |
 | Audit, outbox, notifications, worker tenant scope | PASS WITH DEPLOYMENT-ONLY ITEMS | Repository abstractions and tests exist; worker supervision/retention/monitoring remain operational |
 | Dependency/container/CI security | PASS AT MODERATE THRESHOLD | Full and production-only dependency audits passed on the cited commits; Docker CI passed on the latest cited Backend CI run. Published-image registry/runtime evidence remains deployment-specific. |
-| Browser Matrix E2E | CI SCENARIO PASSED; TEARDOWN RESIDUAL REMAINS | Run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023) passed admin/limited-user authenticated route navigation, browser back, and protected routing, but its harness filters the known teardown exception. Refresh/session restoration and responsive-width coverage remain unverified. |
+| Browser Matrix E2E | CI SCENARIO PASSED; BROWSER-COVERAGE RESIDUALS REMAIN | Run [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886) passed admin/limited-user authenticated route navigation, browser back, and protected routing without teardown-exception suppression. Refresh/session restoration and responsive-width coverage remain unverified. |
 
 ## 7. Reconciled Audit Disposition
 

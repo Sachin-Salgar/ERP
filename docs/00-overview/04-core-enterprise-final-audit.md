@@ -26,7 +26,7 @@ No conflicting authoritative architecture decision was identified during this au
 | Permission-aware navigation | PASS at code/widget level | Route metadata, sidebar and permission tests |
 | Persistent authenticated shell | PASS at code/integration level | Router delegate, AppShell, CI admin/limited-user E2E |
 | Flutter routing | PASS at code/test level | Router parser/delegate and route tests |
-| Browser deep-link/refresh/back-forward matrix | PARTIAL VALIDATION | The later CI navigation scenario passed route/detail navigation, browser back, and protected routing, but its harness filters the known teardown exception; browser forward and authenticated refresh/session restoration remain unverified. |
+| Browser deep-link/refresh/back-forward matrix | PARTIAL VALIDATION | Backend CI run [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886) passed route/detail navigation, browser back, and protected routing without teardown-exception suppression. Browser forward and authenticated refresh/session restoration remain unverified. |
 | Responsive browser matrix | VALIDATION PENDING | The CI navigation scenario does not test the representative responsive-width matrix. |
 | Static security audit | PASS WITH DEPLOYMENT-ONLY ITEMS | `docs/06-security/05-security-audit.md`, local tests, npm audit, Backend CI and Trivy |
 
@@ -38,16 +38,14 @@ This evidence validates the repository-controlled CI environment. It does not co
 
 ## Current validation reconciliation (2026-11-30)
 
-The latest Backend CI run passed the authenticated navigation scenario's
-assertions in run
-[46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)
-on commit `340c1266833215a8ac5ad0cc4244d2863ae375c6`. The test passed for
+The latest Backend CI run passed the authenticated navigation scenario in run
+[46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886)
+on commit `0b118037d5e860154cdbf56fdb116d53bb6e69f9`. The test passed for
 settings/detail routes, browser back navigation, and protected routing with
-admin and limited-user contexts. The test harness filters the known
-`FocusManager` teardown exception, so this does not establish that the
-underlying teardown issue is fixed. Browser-forward,
-refresh/session-restoration, representative responsive-width, and production
-deployment validation also remain unverified.
+admin and limited-user contexts. The test no longer suppresses the
+`FocusManager` exception; it unfocuses the login field and pumps before
+submission. Browser-forward, refresh-session-restoration, representative
+responsive-width, and production deployment validation remain unverified.
 
 ## 4. Architecture bypass review
 
@@ -83,10 +81,10 @@ The failure observed at the audit date was:
 
 The workflow log records the exception after the test had completed, followed by process exit code 1. The evidence at that time did not show a failed authorization,
 tenant-isolation, navigation assertion, backend startup, or application
-business operation. The later passing run above supersedes this historical
-CI failure for the covered navigation scenario, but the filtered exception
-means the teardown cause itself is not confirmed fixed; other browser cases
-remain pending.
+business operation. The later passing run above supersedes this historical CI failure for the
+covered navigation scenario. Follow-up run 46490828886 passes without the
+exception filter, resolving the teardown residual for this flow; other browser
+cases remain pending.
 
 ## 6. Production boundary
 
@@ -99,10 +97,10 @@ Production smoke validation should verify the deployed frontend can reach the co
 **CORE ENTERPRISE AUDIT AT AUDIT DATE: PASS WITH RESIDUALS — READY FOR SALES.**
 
 The implementation and security boundaries were sufficiently evidenced for
-progression to Sales. The Browser Matrix E2E workflow was red at that time; a
-later CI run passed the covered assertions while the known teardown exception
-remains filtered, as recorded above. Production deployment controls and
-operational assurance remain separate deployment-only evidence.
+progression to Sales. The Browser Matrix E2E workflow was red at the original
+audit date; follow-up run 46490828886 passes the covered assertions without
+exception suppression. Production deployment controls and operational
+assurance remain separate deployment-only evidence.
 
 The remaining refresh/session-restoration and responsive-width checks should
 be validated separately. Sales may proceed without treating this audit as a

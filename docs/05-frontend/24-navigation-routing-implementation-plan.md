@@ -138,15 +138,15 @@ At representative authenticated widths verify:
 - Dashboard data remains loaded.
 
 **Current branch CI evidence (2026-11-30):** Backend CI run
-[46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)
+[46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886)
 passed the authenticated settings/detail route, browser-back, and
-protected-routing scenario for admin and limited users. It does not cover the
-listed viewport widths, browser-forward navigation, or refresh/session
-restoration; those remain pending. The test harness filters the known
-`FocusManager` teardown exception, so the passing CI result does not prove the
-underlying teardown issue is fixed. Frontend CI run
-[46467712088](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712088)
-also passed Flutter formatting, analysis, and tests.
+protected-routing scenario for admin and limited users on commit
+`0b118037d5e860154cdbf56fdb116d53bb6e69f9`. The test no longer suppresses
+`FocusManager` errors; it unfocuses the login field and pumps before submission.
+The run does not cover the listed viewport widths, browser-forward navigation,
+or refresh/session restoration; those remain pending. Frontend CI run
+[46490829084](https://github.com/Sachin-Salgar/ERP/actions/runs/46490829084)
+also passed Flutter formatting, analysis, and tests on the same commit.
 
 ## 6. Rollout sequence
 
@@ -156,7 +156,7 @@ also passed Flutter formatting, analysis, and tests.
 4. Connect sidebar navigation to canonical routing — COMPLETE.
 5. Add route/authorization tests — IMPLEMENTED; validated by repository tests and CI execution for the current E2E scenarios.
 6. Run Flutter analyze/test/build — VALIDATION PENDING for the final release gate.
-7. Run authenticated browser navigation matrix — PARTIALLY VALIDATED; the route/detail, back-navigation, and protected-routing scenario passed CI assertions in run 46467712023, with the known teardown exception filtered by its test harness. Browser forward, refresh/session restoration, and responsive-width coverage remain pending.
+7. Run authenticated browser navigation matrix — PARTIALLY VALIDATED; route/detail, back-navigation, and protected-routing scenarios passed without exception suppression in Backend CI run 46490828886. Browser forward, refresh/session restoration, and responsive-width coverage remain pending.
 8. Commit in small, reversible steps — COMPLETE for the current implementation sequence.
 
 ## 7. Definition of done
@@ -193,6 +193,5 @@ The first Sales route family is `/sales/quotations` with list, create, detail,
 and edit paths. It uses canonical route metadata, the `sales` module gate, and
 the documented `sales.quotation.*` permissions while preserving the existing
 Router 2.0 persistent shell. The general navigation-matrix CI assertions
-passed in run 46467712023, with the known teardown exception filtered by the
-test harness; this matrix does not specifically validate Sales quotation
-routes.
+passed without exception suppression in run 46490828886; this matrix does not
+specifically validate Sales quotation routes.
