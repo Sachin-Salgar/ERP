@@ -341,14 +341,21 @@ describe('fresh zero-state platform acceptance', () => {
     expect((await request('GET', '/api/v1/platform/tenants', platformToken)).statusCode).not.toBe(200);
     expect((await request('GET', '/api/v1/customers', tenantAToken)).statusCode).toBe(200);
 
-    const uow = new UnitOfWork(setupPool);
-    const audit = new PostgresAuditLogger(setupPool, { tenantContextKey: 'app.current_tenant_id' });
+    const rollbackTenant = await setupPool.query<{ name: string }>(
+      'SELECT name FROM tenants WHERE id = $1',
+      [tenantId],
+    );
+    const originalTenantName = rollbackTenant.rows[0]?.name;
+    if (!originalTenantName) throw new Error('Zero-state rollback fixture tenant is missing.');
+
+    const uow = new UnitOfWork(appPool!);
+    const audit = new PostgresAuditLogger(appPool!, { tenantContextKey: 'app.current_tenant_id' });
     const marker = uuidV7();
     await expect(
       uow.runInTransaction(async () => {
         await uow
           .getClient()
-          .query('INSERT INTO security_bootstrap_state (key, value) VALUES ($1, $2)', [`acceptance-${marker}`, '{}']);
+          .query('UPDATE tenants SET name = $1 WHERE id = $2', [`${originalTenantName}-rollback-${marker}`, tenantId]);
         await audit.record(
           {
             tenantId: '00000000-0000-0000-0000-000000000000',
@@ -361,9 +368,10 @@ describe('fresh zero-state platform acceptance', () => {
         );
       }),
     ).rejects.toThrow();
-    expect(
-      (await setupPool.query('SELECT 1 FROM security_bootstrap_state WHERE key = $1', [`acceptance-${marker}`]))
-        .rowCount,
-    ).toBe(0);
+    const rolledBackTenant = await setupPool.query<{ name: string }>(
+      'SELECT name FROM tenants WHERE id = $1',
+      [tenantId],
+    );
+    expect(rolledBackTenant.rows[0]?.name).toBe(originalTenantName);
   });
 });
