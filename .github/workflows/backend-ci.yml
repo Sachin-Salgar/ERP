@@ -74,7 +74,7 @@ jobs:
           POSTGRES_PASSWORD=ci-only docker compose --env-file .env.local config --quiet
 
       - name: Scan production container
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: newerp-backend:ci
           format: table
