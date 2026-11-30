@@ -54,6 +54,10 @@ jobs:
         with:
           version: 10.28.2
 
+      # Refresh all semver-compatible packages before the explicit security upgrades.
+      - name: Update compatible dependency versions
+        run: npm update --save --ignore-scripts
+
       - name: Upgrade Zod to patched v4 and remove legacy converter
         run: |
           npm install zod@^4.6.7 --save --ignore-scripts
