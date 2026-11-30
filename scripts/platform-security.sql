@@ -19,7 +19,7 @@ BEGIN
 
   SELECT oid INTO procedure_owner FROM pg_roles WHERE rolname = 'erp_procedure_owner';
   SELECT oid INTO platform_executor FROM pg_roles WHERE rolname = 'erp_platform_executor';
-  -- Render's managed database owner is not necessarily a PostgreSQL superuser.
+  -- A managed database owner is not necessarily a PostgreSQL superuser.
   -- Only a superuser can change the SUPERUSER attribute, so do not make
   -- application startup depend on ALTER ROLE when the roles already exist.
   IF (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
@@ -139,7 +139,7 @@ BEGIN
     END LOOP;
   END LOOP;
 END $$;
--- The Render-managed database owner already has SET access to the dedicated
+-- The Managed database owner already has SET access to the dedicated
 -- procedure-owner role it created. Do not mutate the managed owner's memberships.
 GRANT CREATE ON SCHEMA public TO erp_procedure_owner;
 DO $$
@@ -150,7 +150,7 @@ BEGIN
 END $$;
 -- In local/CI PostgreSQL, the privileged bootstrap operator can transfer
 -- existing lifecycle-function ownership to the dedicated procedure-owner role.
--- Render's managed owner is not a superuser, so production requires these
+-- A managed database owner is not a superuser, so production requires these
 -- functions to already be owned by erp_procedure_owner.
 DO $owner_transfer$
 BEGIN
@@ -214,7 +214,7 @@ BEGIN
   END IF;
 END;
 $$;
--- CREATE OR REPLACE preserves the existing function owner. On managed Render
+-- CREATE OR REPLACE preserves the existing function owner. On managed PostgreSQL
 -- PostgreSQL the bootstrap operator may administer the owner role but is not
 -- itself the function owner, so perform owner-only function operations under
 -- the dedicated procedure-owner role.
