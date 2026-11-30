@@ -109,7 +109,12 @@ run explicitly identifies that branch.
 - GitHub Actions run **33486274877**, workflow `CI - Integration Tests (Postgres)`, commit `8dd4d17edd3f050a66c1bd2c25e47597fda21a95` → **success**.
 - The successful CI run completed the Postgres setup/migration/fixture/backend startup path and both Flutter Web E2E steps: **Run admin E2E test → success** and **Run limited-user E2E test → success**.
 - This CI run validates the repository-controlled test environment; it does not use or depend on future managed deployment configuration.
-- Remaining browser validation item: the broader authenticated browser navigation matrix is a **KNOWN VALIDATION RESIDUAL**; run `33948006417` fails after navigation assertions with `FocusManager was used after being disposed` during Flutter teardown.
+- Historical browser validation residual: run `33948006417` failed after
+  navigation assertions with a Flutter teardown exception. The authenticated
+  browser navigation matrix later passed on this branch in Backend CI run
+  [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023);
+  the test harness filters the known `FocusManager` teardown exception, so
+  this is not evidence that the underlying teardown issue is fixed.
 - ADR-0042 consolidated identity/tenancy zero-state acceptance passed against a temporary local PostgreSQL database: all migrations from zero, production bootstrap CLI, platform and tenant HTTP authentication/context, tenant isolation, platform-to-tenant separation, membership revocation, audit attribution, and audit-failure rollback.
 - Focused ADR-0042 proof on `audit/strict-architecture-proof-20260908`: `npx vitest run --config vitest.integration.config.ts tests/integration/authentication-flow.test.ts tests/integration/authorization-flow.test.ts tests/integration/phase2-platform-security.test.ts tests/integration/zero-state-platform-acceptance.test.ts tests/integration/tenant-rls.test.ts tests/integration/custom-tenant-seed.test.ts --reporter=basic` → **6 files / 9 tests passed**. The zero-state test now resolves its temporary database through the administrative integration configuration rather than application `DATABASE_URL`.
 - `npm run typecheck`, `npm run lint -- --no-fix`, `python tools/ai/validate_ai_workflow.py`, `python tools/ai/repository_scanner.py`, `npm run db:diagnose`, and `git diff --check` passed for this proof run.
@@ -143,7 +148,12 @@ run explicitly identifies that branch.
 
 ### Remaining work and residuals
 
-- Broader browser E2E verification remains a known validation residual; no functional or security assertion failure is evidenced.
+- The authenticated browser navigation matrix passed in Backend CI run
+  [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023).
+  The test harness still filters the known `FocusManager` teardown exception;
+  its underlying cause is not established as fixed. Browser refresh/session
+  restoration and representative responsive-width validation also remain
+  pending.
 - No authoritative retention or cleanup period is defined for expired or
   consumed `pending_login_challenges`; lifecycle policy remains a documentation
   and governance gap, so no purge mechanism has been invented.
@@ -169,8 +179,10 @@ boundaries.
 
 Prerequisites already satisfied:
 
-- Core Enterprise architecture and security gate is complete with the known
-  browser teardown residual retained.
+- Core Enterprise architecture and security gate is complete; the previously
+  reported navigation scenario passes in the latest CI run, but its test
+  harness filters the known teardown exception. Refresh, session-restoration,
+  and responsive-width checks remain pending.
 - ADR-0042 tenant/platform identity, session, and RLS foundations are in place.
 - ADR-0041 branch working-context and authorization implementation and focused
   proofs are in place.
@@ -183,8 +195,10 @@ Remaining blockers and residuals:
 
 - Procurement Purchase v1 is complete for its bounded implementation and
   validation scope; broader Procurement capabilities remain out of scope.
-- Broader browser navigation/session/responsive validation remains a known
-  teardown residual.
+- Browser navigation routes and back navigation pass in CI, with the known
+  teardown exception filtered by the test harness. Browser forward,
+  refresh/session restoration, and representative responsive-width validation
+  remain pending.
 - Purchase returns, RFQ/supplier quotations, vendor invoices, and payment
   processing remain outside Purchase v1 and are not part of this task.
 
@@ -276,11 +290,11 @@ advanced Workflow/BPM capabilities are implemented or independently validated.
 | PostgreSQL/Drizzle database layer                          | **IMPLEMENTED — VALIDATION PENDING**         | Current schema, repositories, migrations, connection and RLS infrastructure exist.                                                                                                                                                   |
 | Migration system                                           | **IMPLEMENTED**                              | Migration runner and migration set exist.                                                                                                                                                                                            |
 | Tenant RLS integration tests                               | **COMPLETED**                                | Current integration coverage proves tested transaction-local tenant isolation behavior.                                                                                                                                              |
-| Backend unit/integration CI                                | **COMPLETED**                                | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46464937441](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937441) passed quality/typecheck/unit/build/Docker, dependency audit, PostgreSQL integration, and Browser E2E. |
-| Flutter unit/widget tests                                  | **IMPLEMENTED — VALIDATION PENDING**         | Auth/AuthZ, role, user, permission and routing tests exist; full browser matrix remains separate.                                                                                                                                    |
-| Flutter frontend→backend E2E                               | **IMPLEMENTED — VALIDATION PENDING**         | Admin and limited-user browser E2E scenarios pass in CI; broader navigation/session/responsive matrix remains.                                                                                                                       |
-| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Full and production dependency audits passed at the configured moderate threshold on commit `b07ed44` (Backend CI run [46458187754](https://github.com/Sachin-Salgar/ERP/actions/runs/46458187754)); the full audit also passed on `89ec8dd` (run [46464937441](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937441)). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence. |
-| CORE final completion audit                                | **COMPLETED WITH KNOWN VALIDATION RESIDUAL** | Final audit found no functional/security blocker; Browser Matrix E2E remains an isolated teardown validation residual.                                                                                                               |
+| Backend unit/integration CI                                | **COMPLETED**                                | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023) passed quality/typecheck/unit/build/Docker, production and full dependency audits, PostgreSQL integration, and Browser E2E. |
+| Flutter unit/widget tests                                  | **COMPLETED**                                | Flutter format, analyzer, and test steps passed in Frontend CI run [46467712088](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712088). Browser navigation and responsive validation are tracked separately. |
+| Flutter frontend→backend E2E                               | **PARTIAL**                                   | Admin/limited-user E2E and authenticated route/back-navigation assertions passed in Backend CI run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023); its harness filters the known teardown exception. Browser forward, refresh/session restoration, and responsive widths remain unverified. |
+| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Full and production dependency audits passed at the configured moderate threshold on commit `340c126` (Backend CI run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence. |
+| CORE final completion audit                                | **COMPLETED WITH KNOWN VALIDATION RESIDUAL** | The navigation scenario passed in run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023), but its test harness filters the known teardown exception; refresh/session restoration and responsive-width validation also remain pending. |
 | Production deployment validation                           | **IMPLEMENTED — VALIDATION PENDING**         | Frontend/backend/database deployment remains provider-specific; broader release validation remains.                                                                                                                                |
 
 ## 7. Business modules — implementation queue
@@ -353,10 +367,12 @@ delivery creation; historical quotation rows without authoritative context
 remain decision-gated and must not be arbitrarily reclassified.
 
 The Sales quotation slice has passed its documented behavioral backend,
-PostgreSQL/RLS,
-frontend, routing, security, and documentation validation gates. The existing
-Browser Matrix E2E teardown residual remains unchanged and must not be hidden
-or weakened.
+PostgreSQL/RLS, frontend, routing, security, and documentation validation
+gates. The later navigation-matrix run passed its assertions in
+[46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023),
+with the known teardown exception filtered by the test harness. That shared
+navigation test does not independently validate the Sales quotation flow or
+the remaining responsive/refresh cases.
 
 Implementation evidence: backend unit and integration suites pass,
 including quotation HTTP authentication coverage and restricted-role
@@ -368,9 +384,11 @@ focused Sales route/service/widget coverage and Flutter Web build pass. The
 Sales Order minimum backend slice is implemented under ADR-0026 with
 accepted-quotation conversion, immutable session context, server numbering,
 RLS/FORCE RLS, audit/versioning, explicit lifecycle routes, and optimistic
-transition checks; focused Sales Order unit coverage passes. Docker
-and Trivy were unavailable in the validation environment and remain CI-pending;
-the Browser Matrix E2E teardown residual remains unchanged.
+transition checks; focused Sales Order unit coverage passes. Docker and Trivy
+were unavailable in that historical local validation, but the latest Backend
+CI run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)
+successfully built and scanned the production container. The Sales slice still
+requires its own browser-specific validation where applicable.
 
 Specification package evidence:
 
@@ -438,6 +456,26 @@ and AI Workflow Validation
 [46464937158](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937158)
 also passed. These runs validate the named commits only. Production deployment
 and any required developer-local verification remain outstanding.
+
+The latest Backend CI run on commit
+`340c1266833215a8ac5ad0cc4244d2863ae375c6`
+([46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023))
+also passed the production and full dependency audits, quality/typecheck/unit
+tests/build/container scan, PostgreSQL integration, and Browser E2E jobs.
+Frontend CI [46467712088](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712088)
+and AI Workflow Validation
+[46467711988](https://github.com/Sachin-Salgar/ERP/actions/runs/46467711988)
+passed on the same commit.
+
+**Browser matrix update (2026-11-30):** Backend CI run
+[46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)
+passed the authenticated route/navigation matrix, including settings/detail
+routes, browser back navigation, and protected routing for admin and limited
+users. This satisfies the CI gate for the covered scenario, but not necessarily
+the underlying Flutter teardown issue: the test harness filters the known
+`FocusManager` exception. Browser forward
+navigation, authenticated refresh/session restoration, representative
+responsive widths, and production deployment remain unverified.
 
 **Roadmap rule:** a verification item is not marked COMPLETED until actual repository/CI/deployment evidence supports it.
 

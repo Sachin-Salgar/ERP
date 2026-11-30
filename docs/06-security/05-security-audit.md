@@ -77,15 +77,21 @@ The audit follows the current security documentation, approved ADRs, and governa
   historical check did not audit the complete development dependency tree and
   is not current dependency-security evidence.
 - Backend CI run `33948006381` passed dependency audit, lint, typecheck, unit tests, build, Docker build, and Trivy for commit `53ec31ddd635b5b1c0a971e4f060f055da2f67a2`.
-- Postgres CI run `33948006417` passed migrations, deterministic fixture seeding, backend startup, admin E2E, and limited-user E2E. Its only failure was the separate browser navigation matrix teardown residual.
+- Historical Postgres CI run `33948006417` passed migrations, deterministic
+  fixture seeding, backend startup, admin E2E, and limited-user E2E, but its
+  separate browser navigation matrix failed during Flutter teardown. The same
+  authenticated route/navigation scenario later passed its CI assertions on
+  this branch in run
+  [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023).
+  Its test harness filters the known `FocusManager` teardown exception, so
+  this does not prove that the underlying teardown issue is fixed.
 - Current dependency evidence: the full dependency audit and production-only
-  audit at the configured moderate threshold passed on commit `b07ed44`
+  audit at the configured moderate threshold passed on commit `340c126`
   (Backend CI run
-  [46458187754](https://github.com/Sachin-Salgar/ERP/actions/runs/46458187754));
-  the full audit also passed on `89ec8dd` (run
-  [46464937441](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937441)).
-  These results apply to the named commits and thresholds, not future dependency
-  advisories.
+  [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)).
+  Earlier passing runs on `b07ed44` and `89ec8dd` are retained in the roadmap.
+  These results apply to the named commits and thresholds, not future
+  dependency advisories.
 
 ## 4. No confirmed critical/high findings
 
@@ -123,7 +129,7 @@ The implementation is aligned with the current security architecture for the ins
 | API validation, errors, pagination, tenant boundaries | PASS | Unit/integration tests and route inspection |
 | Audit, outbox, notifications, worker tenant scope | PASS WITH DEPLOYMENT-ONLY ITEMS | Repository abstractions and tests exist; worker supervision/retention/monitoring remain operational |
 | Dependency/container/CI security | PASS AT MODERATE THRESHOLD | Full and production-only dependency audits passed on the cited commits; Docker CI passed on the latest cited Backend CI run. Published-image registry/runtime evidence remains deployment-specific. |
-| Browser Matrix E2E | VALIDATION GAP | Isolated Flutter teardown assertion after test completion; no functional/security blocker evidenced |
+| Browser Matrix E2E | CI SCENARIO PASSED; TEARDOWN RESIDUAL REMAINS | Run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023) passed admin/limited-user authenticated route navigation, browser back, and protected routing, but its harness filters the known teardown exception. Refresh/session restoration and responsive-width coverage remain unverified. |
 
 ## 7. Reconciled Audit Disposition
 

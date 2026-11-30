@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-05
 **Scope:** Core Enterprise foundation implementation and validation against the current authoritative architecture/ADR baseline.  
-**Conclusion:** Core Enterprise is implementation/security ready for progression to Sales. Browser Matrix E2E remains a known validation residual caused by Flutter teardown after navigation assertions completed; it is not currently evidenced as a functional or security defect.
+**Conclusion at audit date:** Core Enterprise was implementation/security ready for progression to Sales. The browser navigation matrix had a known Flutter teardown residual after its assertions completed; it was not evidenced as a functional or security defect. See the current validation reconciliation below.
 
 ## 1. Authority and architecture
 
@@ -26,8 +26,8 @@ No conflicting authoritative architecture decision was identified during this au
 | Permission-aware navigation | PASS at code/widget level | Route metadata, sidebar and permission tests |
 | Persistent authenticated shell | PASS at code/integration level | Router delegate, AppShell, CI admin/limited-user E2E |
 | Flutter routing | PASS at code/test level | Router parser/delegate and route tests |
-| Browser deep-link/refresh/back-forward matrix | KNOWN VALIDATION RESIDUAL | Run `33948006417` fails after navigation assertions with `FocusManager was used after being disposed` during teardown |
-| Responsive browser matrix | KNOWN VALIDATION RESIDUAL | Same browser matrix run remains red during teardown; no functional/security assertion failure is evidenced |
+| Browser deep-link/refresh/back-forward matrix | PARTIAL VALIDATION | The later CI navigation scenario passed route/detail navigation, browser back, and protected routing, but its harness filters the known teardown exception; browser forward and authenticated refresh/session restoration remain unverified. |
+| Responsive browser matrix | VALIDATION PENDING | The CI navigation scenario does not test the representative responsive-width matrix. |
 | Static security audit | PASS WITH DEPLOYMENT-ONLY ITEMS | `docs/06-security/05-security-audit.md`, local tests, npm audit, Backend CI and Trivy |
 
 ## 3. CI evidence
@@ -35,6 +35,19 @@ No conflicting authoritative architecture decision was identified during this au
 GitHub Actions run `33948006381` on commit `53ec31ddd635b5b1c0a971e4f060f055da2f67a2` passed dependency audit, lint, generated configuration verification, migration recovery verification, typecheck, unit tests, backend build, Docker build and Trivy. Postgres run `33948006417` created the non-superuser database/role, ran migrations and fixtures, started the backend, and passed admin and limited-user Flutter Web E2E. CI Sanity `33948006353` and AI Workflow Validation `33948006349` also passed.
 
 This evidence validates the repository-controlled CI environment. It does not constitute future managed-deployment validation.
+
+## Current validation reconciliation (2026-11-30)
+
+The latest Backend CI run passed the authenticated navigation scenario's
+assertions in run
+[46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)
+on commit `340c1266833215a8ac5ad0cc4244d2863ae375c6`. The test passed for
+settings/detail routes, browser back navigation, and protected routing with
+admin and limited-user contexts. The test harness filters the known
+`FocusManager` teardown exception, so this does not establish that the
+underlying teardown issue is fixed. Browser-forward,
+refresh/session-restoration, representative responsive-width, and production
+deployment validation also remain unverified.
 
 ## 4. Architecture bypass review
 
@@ -49,9 +62,11 @@ No confirmed bypass was found in which:
 - the deployment hostname selects the tenant;
 - an HTTP route directly performs database access outside the infrastructure/repository boundary.
 
-## 5. Known validation residual
+## 5. Historical validation residual at audit date
 
-The broader real-browser navigation matrix remains red only because the Flutter test process reports a teardown assertion after the navigation assertions completed:
+At the audit date, the broader real-browser navigation matrix failed because
+the Flutter test process reported a teardown assertion after the navigation
+assertions completed:
 
 1. authenticated deep-link into Settings;
 2. deep-link to organization/branch/user/role/permission detail pages;
@@ -62,11 +77,16 @@ The broader real-browser navigation matrix remains red only because the Flutter 
 7. permission-aware sidebar behavior from child/detail routes;
 8. representative desktop/tablet/mobile browser widths.
 
-The current failure is:
+The failure observed at the audit date was:
 
 `A FocusManager was used after being disposed.`
 
-The workflow log records the exception after the test had completed, followed by process exit code 1. The current evidence does not show a failed authorization, tenant-isolation, navigation assertion, backend startup, or application business operation. This is retained as a validation residual and is intentionally not repaired or suppressed by this audit.
+The workflow log records the exception after the test had completed, followed by process exit code 1. The evidence at that time did not show a failed authorization,
+tenant-isolation, navigation assertion, backend startup, or application
+business operation. The later passing run above supersedes this historical
+CI failure for the covered navigation scenario, but the filtered exception
+means the teardown cause itself is not confirmed fixed; other browser cases
+remain pending.
 
 ## 6. Production boundary
 
@@ -76,8 +96,14 @@ Production smoke validation should verify the deployed frontend can reach the co
 
 ## 7. Final verdict
 
-**CORE ENTERPRISE AUDIT: PASS WITH RESIDUALS — READY FOR SALES.**
+**CORE ENTERPRISE AUDIT AT AUDIT DATE: PASS WITH RESIDUALS — READY FOR SALES.**
 
-The implementation and security boundaries are sufficiently evidenced for progression to Sales. The Browser Matrix E2E workflow remains red and must remain visible as a known validation residual; it is not evidence of a functional or security blocker. Production deployment controls and operational assurance remain separate deployment-only evidence.
+The implementation and security boundaries were sufficiently evidenced for
+progression to Sales. The Browser Matrix E2E workflow was red at that time; a
+later CI run passed the covered assertions while the known teardown exception
+remains filtered, as recorded above. Production deployment controls and
+operational assurance remain separate deployment-only evidence.
 
-The residual should be addressed in the browser-test lifecycle separately. Sales may proceed without treating this audit as a claim that the browser matrix or production deployment validation is green.
+The remaining refresh/session-restoration and responsive-width checks should
+be validated separately. Sales may proceed without treating this audit as a
+claim that production deployment validation is complete.
