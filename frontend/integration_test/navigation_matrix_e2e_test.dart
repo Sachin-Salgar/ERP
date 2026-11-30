@@ -66,7 +66,6 @@ Future<void> _login(WidgetTester tester, String email, String password) async {
     find.byKey(const ValueKey('login_password_field')),
     password,
   );
-  tester.testTextInput.hide();
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.pump();
   await tester.tap(find.byKey(const ValueKey('login_submit_button')));
