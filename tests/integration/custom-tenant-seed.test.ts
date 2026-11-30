@@ -19,7 +19,7 @@ const tenantId = 'a7f2f4b0-2f11-4d2f-9a8a-4d7d9b2e1001';
 describe('custom tenant seed vertical slice', () => {
   let applicationPool: Pool | undefined;
   let adminPool: Pool | undefined;
-  let app: Awaited<ReturnType<typeof createApplication>> | undefined;
+  let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
     await app?.close();
