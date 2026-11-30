@@ -45,7 +45,7 @@ const getHealthReport = async (fastify: Parameters<FastifyPluginAsync>[0]) => {
       database: {
         connected: false,
         latencyMs: Date.now() - startedAt,
-        error: error instanceof Error ? error.message : 'Unknown database error',
+        error: 'Database connection failed.',
         pool: getPoolSnapshot(pool),
       },
       uptime: Math.floor(process.uptime()),
