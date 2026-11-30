@@ -19,9 +19,12 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
+# Keep these packages on the latest patched versions in the Alpine 3.24
+# repository. Exact revision pins become unavailable as Alpine publishes
+# security updates, making otherwise valid image builds fail.
 RUN apk add --no-cache \
-    libcrypto3=3.5.8-r0 \
-    libssl3=3.5.8-r0 \
+    libcrypto3 \
+    libssl3 \
     libstdc++
 
 COPY --from=builder /usr/local/bin/node /usr/local/bin/node
