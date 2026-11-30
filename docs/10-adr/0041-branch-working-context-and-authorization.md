@@ -153,7 +153,7 @@ authorization queries but preserve the existing tenant-only RLS architecture.
 
 ## Related Documents
 
-- [ADR-0040](./0040-platform-identity-membership-and-context.md)
+- [ADR-0042](./0042-unified-login-and-membership-based-context-selection.md)
 - [ADR-0025](./0025-sales-transaction-context.md)
 - [ADR-0012](./0012-branch-access-representation.md)
 - [Document Control and Governance](../00-overview/02-governance.md)
