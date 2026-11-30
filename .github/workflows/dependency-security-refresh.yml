@@ -6,6 +6,7 @@ on:
       - 'chore/**'
     paths:
       - '.github/workflows/dependency-security-refresh.yml'
+      - 'package.json'
   workflow_dispatch:
 
 permissions:
