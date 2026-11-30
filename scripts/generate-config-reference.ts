@@ -46,71 +46,38 @@ const descriptions: Record<string, string> = {
     'Comma-separated exact browser origins allowed in production. Development/test also permit loopback HTTP origins.',
 };
 
-function getDefaultValue(schema: z.ZodTypeAny): unknown {
-  let current = schema;
-
-  while (true) {
-    if (current instanceof z.ZodDefault) {
-      return current._def.defaultValue();
-    }
-
-    if (current instanceof z.ZodEffects) {
-      current = current._def.schema;
-      continue;
-    }
-
-    if (current instanceof z.ZodPipeline) {
-      current = current._def.in;
-      continue;
-    }
-
-    if (current instanceof z.ZodOptional || current instanceof z.ZodNullable) {
-      current = current.unwrap();
-      continue;
-    }
-
-    return undefined;
-  }
+function getDefaultValue(schema: z.ZodType): unknown {
+  const parsed = schema.safeParse(undefined);
+  return parsed.success ? parsed.data : undefined;
 }
 
-function unwrapForType(schema: z.ZodTypeAny): z.ZodTypeAny {
-  let current = schema;
-
-  while (true) {
-    if (current instanceof z.ZodDefault) {
-      current = current._def.innerType;
-      continue;
-    }
-
-    if (current instanceof z.ZodEffects) {
-      current = current._def.schema;
-      continue;
-    }
-
-    if (current instanceof z.ZodPipeline) {
-      current = current._def.out;
-      continue;
-    }
-
-    if (current instanceof z.ZodOptional || current instanceof z.ZodNullable) {
-      current = current.unwrap();
-      continue;
-    }
-
-    return current;
-  }
+function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
+  return z.toJSONSchema(schema, {
+    io: 'output',
+    unrepresentable: 'any',
+  }) as Record<string, unknown>;
 }
 
-function typeName(schema: z.ZodTypeAny): string {
-  const base = unwrapForType(schema);
+function typeName(schema: z.ZodType): string {
+  const jsonSchema = toJsonSchema(schema);
+  const enumValues = jsonSchema.enum;
 
-  if (base instanceof z.ZodString) return 'string';
-  if (base instanceof z.ZodNumber) return 'number';
-  if (base instanceof z.ZodBoolean) return 'boolean';
-  if (base instanceof z.ZodEnum) return base.options.map((value) => `\`${value}\``).join(' | ');
-  if (base instanceof z.ZodArray) return `${typeName(base.element)}[]`;
+  if (Array.isArray(enumValues)) {
+    return enumValues.map((value) => `\\\`\u0024{String(value)}\\\``).join(' | ');
+  }
 
-  return String(base._def.typeName ?? 'unknown');
+  if (jsonSchema.type === 'array') {
+    const items = jsonSchema.items;
+    if (items && typeof items === 'object') {
+      const itemType = (items as Record<string, unknown>).type;
+      return `${typeof itemType === 'string' ? itemType : 'unknown'}[]`;
+    }
+    return 'unknown[]';
+  }
+
+  if (typeof jsonSchema.type === 'string') return jsonSchema.type;
+  if (Array.isArray(jsonSchema.type)) return jsonSchema.type.join(' | ');
+  return 'unknown';
 }
 
 function formatDefault(value: unknown): string {
@@ -127,7 +94,7 @@ function escapeCell(value: string): string {
 function buildDocument(): string {
   const rows = Object.entries(appConfigSchema.shape).map(([name, schema]) => {
     const defaultValue = getDefaultValue(schema);
-    const required = schema instanceof z.ZodOptional ? 'No' : defaultValue === undefined ? 'Yes' : 'No';
+    const required = schema.safeParse(undefined).success ? 'No' : 'Yes';
 
     return `| \`${name}\` | ${escapeCell(typeName(schema))} | ${required} | ${escapeCell(formatDefault(defaultValue))} | ${escapeCell(descriptions[name] ?? '')} |`;
   });
