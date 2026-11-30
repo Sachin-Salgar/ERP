@@ -267,13 +267,23 @@ describe('PostgreSQL platform security boundary', () => {
       can_update_membership: false,
     });
 
-    const platformSessionUpdatePolicy = await admin.query<{ cmd: string }>(
-      `SELECT cmd FROM pg_policies
+    const platformSessionPolicies = await admin.query<{ policyname: string; cmd: string; roles: string }>(
+      `SELECT policyname, cmd, array_to_string(roles, ',') AS roles
+       FROM pg_policies
        WHERE schemaname = 'public'
          AND tablename = 'user_sessions'
-         AND policyname = 'platform_session_update_policy'`,
+         AND policyname IN (
+           'platform_session_context_policy',
+           'platform_session_update_policy',
+           'platform_session_insert_policy'
+         )
+       ORDER BY policyname`,
     );
-    expect(platformSessionUpdatePolicy.rows).toEqual([{ cmd: 'UPDATE' }]);
+    expect(platformSessionPolicies.rows).toEqual([
+      { policyname: 'platform_session_context_policy', cmd: 'SELECT', roles: 'erp_platform_executor' },
+      { policyname: 'platform_session_insert_policy', cmd: 'INSERT', roles: 'erp_platform_executor' },
+      { policyname: 'platform_session_update_policy', cmd: 'UPDATE', roles: 'erp_platform_executor' },
+    ]);
 
     const executor = new Pool({ connectionString: roleUrl('erp_platform_executor'), ssl: false });
     try {
