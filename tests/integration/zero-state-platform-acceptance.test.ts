@@ -26,8 +26,19 @@ describe('fresh zero-state platform acceptance', () => {
   let appPool: Pool | undefined;
   let platformPool: Pool | undefined;
   let app: Awaited<ReturnType<typeof createApplication>> | undefined;
+  let databaseCleanupStarted = false;
+
+  const handleExpectedDatabaseShutdown = (pool: Pool) => {
+    pool.on('error', (error: Error & { code?: string }) => {
+      // The fixture intentionally terminates remaining sessions before DROP DATABASE.
+      // node-postgres reports that expected PostgreSQL 57P01 on idle clients.
+      if (databaseCleanupStarted && error.code === '57P01') return;
+      throw error;
+    });
+  };
 
   afterAll(async () => {
+    databaseCleanupStarted = true;
     await app?.close().catch(() => undefined);
     await appPool?.end();
     await platformPool?.end();
@@ -46,6 +57,7 @@ describe('fresh zero-state platform acceptance', () => {
     expect(adminUrl).toBeTruthy();
     databaseName = `erp_acceptance_${Date.now()}`;
     adminPool = new Pool({ connectionString: adminUrl });
+    handleExpectedDatabaseShutdown(adminPool);
     await adminPool.query(`CREATE DATABASE "${databaseName}"`);
     const temporaryUrl = new URL(adminUrl!);
     temporaryUrl.pathname = `/${databaseName}`;
@@ -54,6 +66,7 @@ describe('fresh zero-state platform acceptance', () => {
     await runMigrations(databaseUrl, 'disable');
     await adminPool.query(`SELECT 1`);
     setupPool = new Pool({ connectionString: databaseUrl });
+    handleExpectedDatabaseShutdown(setupPool);
     const setupClient = await setupPool.connect();
     try {
       await runPlatformSecurityBootstrap(setupClient);
@@ -150,10 +163,12 @@ describe('fresh zero-state platform acceptance', () => {
     applicationUrl.username = 'erp_app';
     applicationUrl.password = rolePassword;
     appPool = new Pool({ connectionString: applicationUrl.toString(), ssl: false });
+    handleExpectedDatabaseShutdown(appPool);
     const platformUrl = new URL(databaseUrl);
     platformUrl.username = 'erp_platform_executor';
     platformUrl.password = rolePassword;
     platformPool = new Pool({ connectionString: platformUrl.toString(), ssl: false });
+    handleExpectedDatabaseShutdown(platformPool);
     const platformConfig = parseAppConfig({ ...process.env, DATABASE_URL: databaseUrl, NODE_ENV: 'test' });
     app = await createApplication(platformConfig, appPool, platformPool);
     await app.ready();
