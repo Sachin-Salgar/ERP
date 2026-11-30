@@ -296,6 +296,7 @@ export const authSchemas = {
     refreshToken: z.string().describe('Refresh token (14 days expiry)'),
     expiresAt: z.string().datetime(),
     tokenType: z.string().describe('Always "bearer"'),
+    contextType: z.enum(['tenant', 'platform']).optional(),
     tenant: z.object({ id: z.string().uuid() }),
   }),
   registerRequest: z.object({
