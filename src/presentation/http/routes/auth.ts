@@ -1,5 +1,4 @@
 import { type FastifyPluginAsync } from 'fastify';
-import crypto from 'node:crypto';
 import { compare } from 'bcryptjs';
 import { z } from 'zod';
 import { ValidationError, UnauthorizedError } from '../../../domain/errors.js';
@@ -132,63 +131,24 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     '/auth/platform-login',
     { bodyLimit: 10 * 1024, config: { rateLimit: authRateLimit(fastify, fastify.appConfig.AUTH_LOGIN_RATE_LIMIT) } },
     async (request, reply) => {
-      const identifier = request.body.identifier.trim();
-      const candidate = await request.server.dbPool.query<{
-        identityId: string;
-        secretHash: string;
-        membershipId: string;
-      }>(
-        `SELECT i.identity_id AS "identityId", c.secret_hash AS "secretHash", m.id AS "membershipId"
-       FROM auth_login_identifiers i
-       JOIN identity_credentials c ON c.identity_id = i.identity_id AND c.provider = 'local' AND c.credential_type = 'password' AND c.status = 'active'
-       JOIN identities x ON x.id = i.identity_id AND x.status = 'active'
-       JOIN platform_memberships m ON m.identity_id = x.id AND m.status = 'active'
-       WHERE i.identifier = $1::citext AND i.is_active = true
-       LIMIT 1`,
-        [identifier],
+      const authentication = await request.server.unifiedAuthenticationService.authenticatePlatform(
+        request.body.identifier.trim(),
+        request.body.password,
       );
-      if (candidate.rowCount !== 1 || !(await compare(request.body.password, candidate.rows[0].secretHash)))
+      if (!authentication?.accessToken || !authentication.refreshToken) {
         throw new UnauthorizedError('Invalid credentials.');
-      const sessionId = crypto.randomUUID();
-      const refreshToken = request.server.jwtTokenService.createRefreshToken({
-        userId: candidate.rows[0].identityId,
-        identityId: candidate.rows[0].identityId,
-        tenantId: null,
-        sessionId,
-        contextType: 'platform',
-        membershipId: candidate.rows[0].membershipId,
-      });
-      const sessionClient = await request.server.dbPool.connect();
-      try {
-        await sessionClient.query('BEGIN');
-        await sessionClient.query(`SELECT set_config('app.platform_session_enabled', 'true', true)`);
-        await sessionClient.query(
-          `INSERT INTO user_sessions (id, context_type, tenant_id, user_id, identity_id, tenant_membership_id, platform_membership_id, refresh_token_hash, is_active, expires_at, login_at, last_activity_at, updated_at, version, security_version)
-         VALUES ($1, 'platform', NULL, NULL, $2, NULL, $3, $4, true, NOW() + INTERVAL '14 days', NOW(), NOW(), NOW(), 1, 1)`,
-          [
-            sessionId,
-            candidate.rows[0].identityId,
-            candidate.rows[0].membershipId,
-            request.server.jwtTokenService.hashTokenValue(refreshToken),
-          ],
-        );
-        await sessionClient.query('COMMIT');
-      } catch (error) {
-        await sessionClient.query('ROLLBACK');
-        throw error;
-      } finally {
-        sessionClient.release();
       }
-      const accessToken = request.server.jwtTokenService.createAccessToken({
-        userId: candidate.rows[0].identityId,
-        identityId: candidate.rows[0].identityId,
-        tenantId: null,
-        sessionId,
-        contextType: 'platform',
-        membershipId: candidate.rows[0].membershipId,
-      });
+
       reply.code(200);
-      return { success: true, contextType: 'platform', tenantId: null, accessToken, refreshToken, tokenType: 'bearer' };
+      return {
+        success: true,
+        contextType: 'platform',
+        tenantId: null,
+        accessToken: authentication.accessToken,
+        refreshToken: authentication.refreshToken,
+        expiresAt: new Date(Date.now() + 1000 * 60 * 60),
+        tokenType: 'bearer',
+      };
     },
   );
   fastify.post<{ Body: z.infer<typeof authSchemas.registerRequest> }>(
