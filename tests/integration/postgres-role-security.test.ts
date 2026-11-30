@@ -306,6 +306,23 @@ describe('PostgreSQL platform security boundary', () => {
       { policyname: 'platform_session_update_policy', cmd: 'UPDATE', roles: 'erp_platform_executor' },
     ]);
 
+    const auditPolicyRoles = await admin.query<{ policyname: string; cmd: string; roles: string }>(
+      `SELECT policyname, cmd,
+              array_to_string(ARRAY(SELECT unnest(roles) ORDER BY 1), ',') AS roles
+       FROM pg_policies
+       WHERE schemaname = 'public'
+         AND tablename = 'audit_events'
+         AND policyname IN (
+           'audit_events_tenant_context_policy',
+           'audit_events_platform_context_policy'
+         )
+       ORDER BY policyname`,
+    );
+    expect(auditPolicyRoles.rows).toEqual([
+      { policyname: 'audit_events_platform_context_policy', cmd: 'ALL', roles: 'erp_platform_executor,erp_procedure_owner' },
+      { policyname: 'audit_events_tenant_context_policy', cmd: 'ALL', roles: 'erp_app,erp_platform_executor,erp_procedure_owner' },
+    ]);
+
     const executor = new Pool({ connectionString: roleUrl('erp_platform_executor'), ssl: false });
     try {
       await expect(executor.query('SELECT permission_key FROM platform_permissions LIMIT 1')).resolves.toMatchObject({
