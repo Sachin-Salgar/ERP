@@ -58,9 +58,9 @@ describe('fresh zero-state platform acceptance', () => {
     } finally {
       setupClient.release();
     }
-    const rolePassword = process.env.ADR0040_SECURITY_ROLE_PASSWORD;
+    const rolePassword = process.env.SECURITY_ROLE_PASSWORD;
     if (!rolePassword) {
-      throw new Error('ADR0040_SECURITY_ROLE_PASSWORD is required for zero-state platform acceptance.');
+      throw new Error('SECURITY_ROLE_PASSWORD is required for zero-state platform acceptance.');
     }
     for (const role of ['erp_app', 'erp_platform_executor']) {
       await setupPool.query(`ALTER ROLE "${role}" LOGIN PASSWORD '${rolePassword.replaceAll("'", "''")}'`);
