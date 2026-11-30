@@ -50,6 +50,7 @@ describe('identity-based tenant authentication', () => {
         ...user(tenantId, userId),
         defaultBranchId: 'branch-1',
       })),
+      validateBranchAccess: vi.fn(async () => true),
       createSession: vi.fn(async (input: any) => ({
         id: input.id,
         tenantId: input.tenantId,
@@ -93,6 +94,29 @@ describe('identity-based tenant authentication', () => {
     expect(result.reason).toBe('INVALID_CREDENTIALS');
   });
 
+  it('invalidates a session when branch access has been revoked', async () => {
+    const repository = {
+      findSession: vi.fn(async () => ({
+        id: 'session-1',
+        tenantId: 'tenant-1',
+        userId: 'user-1',
+        branchId: 'branch-session',
+        financialYearId: 'fy-session',
+        isActive: true,
+        expiresAt: new Date(Date.now() + 60_000),
+        loginAt: new Date(),
+        lastActivityAt: new Date(),
+      })),
+      findById: vi.fn(async () => user('tenant-1', 'user-1')),
+      validateBranchAccess: vi.fn(async () => false),
+      invalidateSession: vi.fn(async () => undefined),
+    } as any;
+    const service = new AuthenticationService(repository, {} as any);
+
+    await expect(service.validateSession('session-1', 'tenant-1')).resolves.toBeNull();
+    expect(repository.invalidateSession).toHaveBeenCalledWith('session-1', 'tenant-1');
+  });
+
   it('reloads the persisted session branch and financial year instead of user defaults', async () => {
     const repository = {
       findSession: vi.fn(async () => ({
@@ -110,6 +134,8 @@ describe('identity-based tenant authentication', () => {
         ...user('tenant-1', 'user-1'),
         defaultBranchId: 'branch-default',
       })),
+      validateBranchAccess: vi.fn(async () => true),
+      invalidateSession: vi.fn(async () => undefined),
     } as any;
     const service = new AuthenticationService(repository, {} as any);
 
