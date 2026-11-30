@@ -37,6 +37,23 @@ describe('HR generic mutation safeguards', () => {
     ).rejects.toThrow('System-managed HR fields');
   });
 
+  it('revalidates the current branch access before HR reads', async () => {
+    const authorization = {
+      hasPermission: vi.fn(async () => true),
+      hasBranchAccess: vi.fn(async () => false),
+    };
+    const service = new HrService(
+      {} as Pool,
+      'app.current_tenant_id',
+      authorization,
+      { isModuleEnabled: vi.fn(async () => true) },
+    );
+
+    await expect(
+      service.list({ ...context, branchId: uuidV7() }, 'employees'),
+    ).rejects.toThrow('not authorized for this branch');
+  });
+
   it('does not allow generic HR updates to reassign branch ownership', async () => {
     const { service } = createService();
 
