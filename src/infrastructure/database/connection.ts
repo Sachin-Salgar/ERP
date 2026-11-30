@@ -7,22 +7,20 @@ export type DatabasePool = Pool;
 export type DatabaseSslMode = 'disable' | 'require';
 
 /**
- * Map the application's PostgreSQL SSL policy to node-postgres TLS options.
+ * Map the application's PostgreSQL TLS policy to node-postgres options.
  *
- * PostgreSQL's sslmode=require means TLS is required but certificate
- * verification is not required. Use this mode only for trusted database
- * endpoints where certificate verification is not required; local PostgreSQL
- * development normally sets DATABASE_SSL_MODE=disable.
- *
- * DATABASE_SSL_CA is retained in configuration for compatibility/future
- * verification modes, but is intentionally not applied to require.
+ * TLS connections verify the server certificate by default. When a private
+ * provider CA is supplied, trust that CA and keep verification enabled.
+ * Local PostgreSQL development normally sets DATABASE_SSL_MODE=disable.
  */
 export function getDatabaseSslOptions(
   sslMode: DatabaseSslMode,
-  _certificateAuthority?: string,
-): { rejectUnauthorized: false } | undefined {
+  certificateAuthority?: string,
+): { rejectUnauthorized: true; ca?: string } | undefined {
   if (sslMode === 'disable') return undefined;
-  return { rejectUnauthorized: false };
+
+  const ca = certificateAuthority?.replaceAll('\\n', '\n').trim();
+  return ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: true };
 }
 
 export function createDatabasePoolFromUrl(
