@@ -407,10 +407,15 @@ E2E, and browser navigation matrix E2E; AI Workflow Validation run
 `34677763002` also passed. These run IDs must be checked against their recorded
 branch and commit before being used as evidence for another ref.
 
-**Current branch verification:** Validation of
-`chore/adr42-self-hosted-deployment` remains pending until CI and the required
-local checks have run against this branch's current commit. Historical results
-do not satisfy that gate. The previously recorded shared-local-PostgreSQL
+**Current branch verification:** For commit
+`1600d600b39c4934772aad64fea4c56d9b6c31df`, AI Workflow Validation and
+Frontend CI passed. Backend quality, typecheck, unit tests, build, Docker
+validation, and PostgreSQL integration tests also passed; the integration
+suite completed with 27 test files and 38 tests passing. Backend CI's overall
+run remains failed only because the separate full dependency audit still
+reports existing vulnerabilities. Production deployment and any required
+developer-local verification remain outstanding. Historical results do not
+satisfy those remaining gates. The previously recorded shared-local-PostgreSQL
 contamination and concurrent RLS setup issue remain historical environment
 notes, not proof of a current-branch failure.
 
@@ -477,3 +482,37 @@ assumed by this repository.
 Database provisioning remains an explicit developer operation using
 `npm run db:provision`; it is not coupled to normal backend startup.
 Production hosting and operations remain a future decision.
+
+
+## PostgreSQL Integration Remediation — 2026-11-30
+
+- **Branch / commit:** `chore/adr42-self-hosted-deployment` /
+  `1600d600b39c4934772aad64fea4c56d9b6c31df`.
+- **Root cause:** integration requests and fixtures were sharing a database
+  connection role that did not match the explicit `erp_app` and
+  `erp_platform_executor` RLS/privilege boundaries. The CI database owner was
+  also incorrectly set to `erp`, causing the procedure-owner membership
+  preserved for a managed database owner to conflict with the lifecycle-function
+  privilege verifier.
+- **Corrected test topology:** privileged fixture setup uses the administrative
+  connection; API runtime uses `erp_app`; platform operations use
+  `erp_platform_executor`; and the CI database has a separate non-login owner.
+  Backend CI and release test-database setup use the same topology.
+- **Tenant provisioning correction:** the platform executor creates the tenant
+  root and module entitlements under the required target-tenant RLS scope.
+  Tenant-owned rows are then inserted by `erp_app` in a tenant-scoped
+  transaction. The tenant stays suspended until that transaction commits,
+  after which the platform executor applies the requested status. Failed
+  tenant-data bootstrap triggers cleanup of the platform-owned rows.
+- **Validation evidence:** Backend CI run
+  [46422567105](https://github.com/Sachin-Salgar/NEW_ERP_FINAL/actions/runs/46422567105)
+  completed the quality/build job and PostgreSQL integration job successfully.
+  The PostgreSQL suite passed **27/27 files and 38/38 tests**. AI Workflow
+  Validation run
+  [46422567168](https://github.com/Sachin-Salgar/NEW_ERP_FINAL/actions/runs/46422567168)
+  and Frontend CI run
+  [46422567315](https://github.com/Sachin-Salgar/NEW_ERP_FINAL/actions/runs/46422567315)
+  also passed for the same commit.
+- **Remaining independent finding:** the full dependency security audit still
+  fails. Dependency remediation remains a separate next task and was not
+  bypassed or hidden by the PostgreSQL fixes.
