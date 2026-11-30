@@ -512,6 +512,7 @@ export async function createApplication(
 
   app.decorate('appConfig', config);
   app.decorate('dbPool', pool);
+  app.decorate('platformDbPool', platformAuthorizationPool);
   app.decorate('authService', authService);
   app.decorate('unifiedAuthenticationService', unifiedAuthenticationService);
   app.decorate('authorizationService', authorizationService);
