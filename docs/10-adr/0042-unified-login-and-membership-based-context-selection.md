@@ -2,6 +2,7 @@
 
 **Date**: 2026-09-10
 **Status**: Approved
+**Scope**: Identity, memberships, unified login, platform and tenant sessions, branch boundaries, authorization, audit, and PostgreSQL RLS
 **Approval**: Approved by the Architecture Review Board
 
 ## 1. Decision

@@ -26,7 +26,6 @@
 | Business modules | `docs/08-business-modules/` | business-domain/module behavior |
 | Platform services | `docs/09-platform-services/` | shared enterprise/platform capabilities |
 | ADRs | `docs/10-adr/` | approved architectural decisions and exceptions |
-| Archive | `docs/archive/` | historical/reference material only |
 | Assets | `docs/assets/` | diagrams and supporting artifacts |
 
 ## Documentation entry points

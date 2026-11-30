@@ -1,4 +1,4 @@
-# ADR-0012 — Branch Access Representation
+# ADR-0012: Branch Access Representation
 
 - **Status:** Approved
 - **Date:** 2026-09-08

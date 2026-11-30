@@ -59,7 +59,7 @@ If an ADR conflicts with another authoritative document and the scope cannot be 
 | [0005](./0005-uuid-version-standard.md) | UUID Version Standard | Approved | 2026-08-07 | UUID primary identifier generation |
 | [0006](./0006-identity-based-tenant-context.md) | Identity-Based Tenant Context and PostgreSQL RLS | Superseded | 2026-08-27 | Historical tenant-resolution decision; superseded by ADR-0042 |
 | [0007](./0007-zero-downtime-migrations.md) | Zero-Downtime Migration Strategy | Approved | 2026-08-07 | Production database migrations |
-| [0008](./0008-event-contracts-versioning.md) | Event Contracts & Versioning | Approved | 2026-08-07 | Cross-module/integration event contract versioning |
+| [0008](./0008-event-contracts-versioning.md) | Event Contracts and Versioning | Approved | 2026-08-07 | Cross-module/integration event contract versioning |
 | [0009](./0009-token-refresh-rotation.md) | Token Strategy — Refresh Token Rotation | Approved | 2026-08-07 | Refresh-token lifecycle |
 | [0010](./0010-organization-module-access.md) | Tenant Module Entitlement and Access | Approved | 2026-09-08 | Tenant-level module entitlement, membership, permissions, and Branch authorization |
 | [0011](./0011-organization-branch-location-context.md) | Tenant and Branch Context Architecture | Approved | 2026-09-08 | Automatic Tenant context, Tenant RLS, and Branch application authorization |
@@ -92,7 +92,7 @@ If an ADR conflicts with another authoritative document and the scope cannot be 
 | [0038](./0038-bounded-tax-foundation.md) | Bounded Tax Foundation | Approved | 2026-09-05 | Tenant-scoped tax rule configuration, date resolution, and Sales snapshots |
 | [0039](./0039-bounded-finance-posting.md) | Bounded Finance Posting | Approved | 2026-09-05 | Bounded Finance receivable posting integration for Sales documents |
 | [0041](./0041-branch-working-context-and-authorization.md) | Branch Working Context and Authorization | Approved | 2026-09-09 | Tenant-scoped branch access, server-authoritative branch context, Financial Year compatibility, and branch-scoped operations |
-| [0042](./0042-unified-login-and-membership-based-context-selection.md) | Unified Login, Platform/Tenant Identity, and Context Architecture | Approved | 2026-09-10 | Identity, memberships, unified login, platform/tenant sessions, branch boundaries, authorization, audit, and PostgreSQL RLS |
+| [0042](./0042-unified-login-and-membership-based-context-selection.md) | Unified Login and Membership-Based Context Selection | Approved | 2026-09-10 | Identity, memberships, unified login, platform/tenant sessions, branch boundaries, authorization, audit, and PostgreSQL RLS |
 | [0043](./0043-workflow-bpm-engine.md) | Configurable Branch-Specific Workflow and Approval Engine | Approved | 2026-09-12 | Generic workflow foundation first integrated with Procurement Purchase Orders |
 
 This table is the authoritative status index for the ADRs listed above. Each ADR's `Status` field must use one of the canonical statuses and agree with this table. A bounded scope belongs in the ADR's `Scope` field, not in an alternate status value.

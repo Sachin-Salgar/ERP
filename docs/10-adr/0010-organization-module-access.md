@@ -1,4 +1,4 @@
-# ADR-0010 — Tenant Module Entitlement and Access
+# ADR-0010: Tenant Module Entitlement and Access
 
 - **Status:** Approved
 - **Date:** 2026-09-08

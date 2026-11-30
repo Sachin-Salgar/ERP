@@ -1,4 +1,4 @@
-# ADR-0011 — Tenant and Branch Context Architecture
+# ADR-0011: Tenant and Branch Context Architecture
 
 - **Status:** Approved
 - **Date:** 2026-09-08

@@ -1,7 +1,7 @@
 # ADR-0006: Identity-Based Tenant Context and PostgreSQL RLS
 
 **Date**: 2026-08-27  
-**Status**: Superseded by ADR-0042
+**Status**: Superseded
 **Approval Date**: 2026-08-27
 **Approved By**: Project Owner  
 **Scope**: Authentication, tenant context, tenant isolation, web/mobile clients, SaaS and on-premises deployments
