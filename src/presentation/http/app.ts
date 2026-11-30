@@ -459,7 +459,9 @@ export async function createApplication(
   );
   const tenantAdministrationService = new TenantAdministrationService(pool, config.TENANT_CONTEXT_KEY, repository);
   const identityProvisioningService = new IdentityProvisioningService(pool, config.TENANT_CONTEXT_KEY, passwordHasher);
-  const tenantBootstrapService = new TenantBootstrapService(repository, passwordHasher, transactionRunner);
+  // TenantBootstrapService coordinates a platform transaction and a separate RLS-scoped tenant transaction.
+  // Do not wrap it in the tenant UnitOfWork; that would expose activation before tenant data commits.
+  const tenantBootstrapService = new TenantBootstrapService(repository, passwordHasher);
 
   const accountSecurityRepository = new PostgresAccountSecurityRepository(pool, config.TENANT_CONTEXT_KEY);
   const notificationService = new PostgresNotificationService(pool, config.TENANT_CONTEXT_KEY);
