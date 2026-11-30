@@ -167,6 +167,17 @@ describe('fresh zero-state platform acceptance', () => {
     });
     expect(platformLogin.statusCode, platformLogin.body).toBe(200);
     const platformToken = platformLogin.json().accessToken as string;
+    const platformSessionId = app!.jwtTokenService.verifyAccessToken(platformToken).sessionId;
+    const tenantRolePlatformSessionRead = await appPool!.query(
+      'SELECT id FROM user_sessions WHERE id = $1',
+      [platformSessionId],
+    );
+    expect(tenantRolePlatformSessionRead.rows).toEqual([]);
+    const tenantRolePlatformSessionUpdate = await appPool!.query(
+      'UPDATE user_sessions SET last_activity_at = NOW() WHERE id = $1 RETURNING id',
+      [platformSessionId],
+    );
+    expect(tenantRolePlatformSessionUpdate.rowCount).toBe(0);
 
     const platformRefresh = await request('POST', '/api/v1/auth/refresh', undefined, {
       refreshToken: platformLogin.json().refreshToken,
