@@ -122,26 +122,41 @@ jobs:
           else
             release_tag="manual-${GITHUB_SHA::12}"
           fi
+          candidate_tag="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "repository=${repository}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${release_tag}" >> "$GITHUB_OUTPUT"
+          echo "candidate_tag=${candidate_tag}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and publish immutable backend image
+      - name: Build candidate backend image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: |
-            ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.release_tag }}
-            ${{ steps.image.outputs.repository }}:sha-${{ github.sha }}
+          tags: ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.candidate_tag }}
           provenance: mode=max
           sbom: true
 
-      - name: Scan published backend image
+      - name: Scan candidate image by immutable digest
         uses: aquasecurity/trivy-action@0.36.0
         with:
-          image-ref: ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.release_tag }}
+          image-ref: ${{ steps.image.outputs.repository }}@${{ steps.build.outputs.digest }}
           format: table
           exit-code: '1'
           ignore-unfixed: true
           vuln-type: os,library
           severity: HIGH,CRITICAL
+
+      - name: Promote scanned image to release tags
+        env:
+          IMAGE_REPOSITORY: ${{ steps.image.outputs.repository }}
+          RELEASE_TAG: ${{ steps.image.outputs.release_tag }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Re-tag the exact manifest/index that Trivy scanned. Do not rebuild.
+          docker buildx imagetools create \\
+            --tag "${IMAGE_REPOSITORY}:${RELEASE_TAG}" \\
+            --tag "${IMAGE_REPOSITORY}:sha-${GITHUB_SHA}" \\
+            "${IMAGE_REPOSITORY}@${IMAGE_DIGEST}"
