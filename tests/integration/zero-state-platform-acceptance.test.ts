@@ -255,6 +255,7 @@ describe('fresh zero-state platform acceptance', () => {
       tenantId: null,
       tokenType: 'bearer',
     });
+    const reauthenticatedPlatformToken = normalLoginWithPlatformCredentials.json().accessToken as string;
     const identity = await setupPool.query<{ id: string }>(
       `SELECT i.id
          FROM identities i
@@ -282,7 +283,7 @@ describe('fresh zero-state platform acceptance', () => {
 
     const suffix = Date.now();
     const createTenant = (name: string, user: string) =>
-      request('POST', '/api/v1/platform/tenants', platformToken, {
+      request('POST', '/api/v1/platform/tenants', reauthenticatedPlatformToken, {
         name,
         displayName: name,
         subdomain: `sub-${user}`,
@@ -347,11 +348,11 @@ describe('fresh zero-state platform acceptance', () => {
     }
     expect((await request('GET', `/api/v1/customers/${tenantB}`, tenantToken)).statusCode).not.toBe(200);
 
-    const platformCustomers = await request('GET', '/api/v1/customers', platformToken);
+    const platformCustomers = await request('GET', '/api/v1/customers', reauthenticatedPlatformToken);
     expect(platformCustomers.statusCode).not.toBe(200);
-    expect((await request('GET', '/api/v1/inventory/items', platformToken)).statusCode).not.toBe(200);
-    expect((await request('GET', '/api/v1/sales/reports/document-summary', platformToken)).statusCode).not.toBe(200);
-    expect((await request('GET', '/api/v1/purchases', platformToken)).statusCode).not.toBe(200);
+    expect((await request('GET', '/api/v1/inventory/items', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
+    expect((await request('GET', '/api/v1/sales/reports/document-summary', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
+    expect((await request('GET', '/api/v1/purchases', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
     const tenantAToken = tenantToken;
     const tenantId = tenantLogin.json().user.tenantId as string;
     const customer = await request('POST', '/api/v1/customers', tenantAToken, {
@@ -389,7 +390,7 @@ describe('fresh zero-state platform acceptance', () => {
       platformMembership.rows[0].id,
       'revoked',
     ]);
-    expect((await request('GET', '/api/v1/platform/tenants', platformToken)).statusCode).not.toBe(200);
+    expect((await request('GET', '/api/v1/platform/tenants', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
     expect((await request('GET', '/api/v1/customers', tenantAToken)).statusCode).toBe(200);
 
     const rollbackTenant = await setupPool.query<{ name: string }>(
