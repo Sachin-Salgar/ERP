@@ -1,4 +1,5 @@
 import { v7 as uuidV7 } from 'uuid';
+import { ForbiddenError } from '../../domain/errors.js';
 
 import type { AuthenticatedUser, AuthenticationResult, SessionRecord } from '../../domain/contracts/authentication.js';
 import type { AuthenticationRepository, PasswordHasher, TokenService } from '../contracts/security.js';
@@ -298,8 +299,7 @@ export class AuthenticationService {
         ? await this.authenticationRepository.validateBranchAccess(tenantId, user.id, session.branchId)
         : false;
       if (!branchAccessValid) {
-        await this.authenticationRepository.invalidateSession(sessionId, tenantId);
-        return null;
+        throw new ForbiddenError('Branch access denied.');
       }
     }
 
