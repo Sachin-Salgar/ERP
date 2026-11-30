@@ -113,6 +113,24 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM erp_app;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM erp_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO erp_app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO erp_app;
+
+-- The tenant runtime may read tenant routing and module-entitlement metadata,
+-- but it must not administer global tenants or read platform membership/role
+-- structures. Those operations use erp_platform_executor only.
+REVOKE ALL ON TABLE
+  public.platform_memberships,
+  public.platform_membership_roles,
+  public.platform_permissions,
+  public.platform_roles,
+  public.platform_role_permissions,
+  public.platform_security_policy
+FROM erp_app;
+REVOKE INSERT, UPDATE, DELETE ON TABLE
+  public.tenants,
+  public.modules,
+  public.tenant_modules
+FROM erp_app;
+GRANT SELECT ON TABLE public.tenants, public.modules, public.tenant_modules TO erp_app;
 DO $$
 DECLARE
   object_owner text;
