@@ -57,7 +57,7 @@ If an ADR conflicts with another authoritative document and the scope cannot be 
 | ID | Title | Status | Date | Scope |
 |----|-------|--------|------|-------|
 | [0005](./0005-uuid-version-standard.md) | UUID Version Standard | Approved | 2026-08-07 | UUID primary identifier generation |
-| [0006](./0006-identity-based-tenant-context.md) | Identity-Based Tenant Context and PostgreSQL RLS | Superseded | 2026-08-27 | Historical tenant-resolution decision; superseded by ADR-0040 |
+| [0006](./0006-identity-based-tenant-context.md) | Identity-Based Tenant Context and PostgreSQL RLS | Superseded | 2026-08-27 | Historical tenant-resolution decision; superseded by ADR-0042 |
 | [0007](./0007-zero-downtime-migrations.md) | Zero-Downtime Migration Strategy | Approved | 2026-08-07 | Production database migrations |
 | [0008](./0008-event-contracts-versioning.md) | Event Contracts & Versioning | Approved | 2026-08-07 | Cross-module/integration event contract versioning |
 | [0009](./0009-token-refresh-rotation.md) | Token Strategy — Refresh Token Rotation | Approved | 2026-08-07 | Refresh-token lifecycle |
@@ -76,9 +76,9 @@ If an ADR conflicts with another authoritative document and the scope cannot be 
 | [0022](./0022-query-performance-monitoring.md) | Query Performance Monitoring | Approved | 2026-09-04 | PostgreSQL query performance measurement and diagnosis |
 | [0023](./0023-table-partitioning.md) | Table Partitioning Strategy | Approved | 2026-09-04 | Selective partitioning of high-volume PostgreSQL tables |
 | [0024](./0024-api-versioning-strategy.md) | API Versioning Strategy | Approved | 2026-09-04 | Public HTTP API compatibility and version lifecycle |
-| [0040](./0040-platform-identity-membership-and-context.md) | Platform Identity, Membership, and Context Architecture | Approved | 2026-09-06 | Identity, platform context, sessions, permissions, RLS, audit, bootstrap, and deployment |
+
 | [0041](./0041-branch-working-context-and-authorization.md) | Branch Working Context and Authorization | Approved | 2026-09-09 | Tenant-scoped branch access, server-authoritative branch context, Financial Year compatibility, and branch-scoped operations |
-| [0042](./0042-unified-login-and-membership-based-context-selection.md) | Unified Login and Membership-Based Context Selection | Approved | 2026-09-10 | Unified credential login, direct context resolution, and membership-based pending context selection |
+| [0042](./0042-unified-login-and-membership-based-context-selection.md) | Unified Login, Platform/Tenant Identity, and Context Architecture | Approved | 2026-09-10 | Identity, memberships, unified login, platform/tenant sessions, branch boundaries, authorization, audit, and PostgreSQL RLS |
 | [0043](./0043-workflow-bpm-engine.md) | Configurable Branch-Specific Workflow and Approval Engine | Approved | 2026-09-12 | Generic workflow foundation first integrated with Procurement Purchase Orders |
 
 This table is the authoritative status index for the ADRs listed above. Each ADR's `Status` field must agree with this table.
