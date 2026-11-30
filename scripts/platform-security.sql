@@ -80,6 +80,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
 TO erp_platform_executor;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.audit_events TO erp_platform_executor;
 GRANT SELECT ON TABLE public.auth_login_identifiers, public.user_sessions TO erp_platform_executor;
+-- Platform refresh rotates only the refresh hash and session activity timestamps.
+GRANT UPDATE (refresh_token_hash, last_activity_at, updated_at) ON TABLE public.user_sessions TO erp_platform_executor;
 -- Normalize platform-role memberships. The database owner may retain provider-managed
 -- administrative membership, but application roles and the dedicated platform roles
 -- must not inherit one another or the procedure-owner role.
@@ -273,6 +275,22 @@ DROP POLICY IF EXISTS platform_session_context_policy ON public.user_sessions;
 CREATE POLICY platform_session_context_policy ON public.user_sessions
   FOR SELECT
   USING (
+    context_type = 'platform'
+    AND tenant_id IS NULL
+    AND user_id IS NULL
+    AND platform_membership_id IS NOT NULL
+  );
+
+DROP POLICY IF EXISTS platform_session_update_policy ON public.user_sessions;
+CREATE POLICY platform_session_update_policy ON public.user_sessions
+  FOR UPDATE
+  USING (
+    context_type = 'platform'
+    AND tenant_id IS NULL
+    AND user_id IS NULL
+    AND platform_membership_id IS NOT NULL
+  )
+  WITH CHECK (
     context_type = 'platform'
     AND tenant_id IS NULL
     AND user_id IS NULL
