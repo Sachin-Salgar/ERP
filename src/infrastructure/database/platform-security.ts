@@ -409,6 +409,29 @@ export async function verifyPlatformSecurity(
     throw new Error('erp_app global table privileges exceed the tenant runtime allowlist.');
   }
 
+  const applicationTenantUpdateColumns = await database.query<{ column_name: string; privilege_type: string }>(
+    `SELECT column_name, privilege_type
+       FROM information_schema.column_privileges
+      WHERE grantee = 'erp_app'
+        AND table_name = 'tenants'
+        AND privilege_type = 'UPDATE'
+      ORDER BY column_name`,
+  );
+  const expectedApplicationTenantUpdateColumns = [
+    'currency',
+    'deleted_at',
+    'display_name',
+    'is_deleted',
+    'locale',
+    'name',
+    'status',
+    'timezone',
+    'updated_at',
+  ].map((column_name) => ({ column_name, privilege_type: 'UPDATE' }));
+  if (JSON.stringify(applicationTenantUpdateColumns.rows) !== JSON.stringify(expectedApplicationTenantUpdateColumns)) {
+    throw new Error('erp_app tenant update privileges do not match the tenant-administration allowlist.');
+  }
+
   const ownerTables = await database.query<{ table_name: string; privilege_type: string }>(
     `SELECT table_name, privilege_type
      FROM (
