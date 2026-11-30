@@ -109,6 +109,6 @@ describe('Procurement Authorization Proof', () => {
         headers: headers(tokenA, value.tenantA.tenantId),
         payload: { branchId: branchA2, financialYearId: fyA2 },
       })).statusCode,
-    ).toBe(401);
+    ).toBe(403);
   });
 });
