@@ -7,8 +7,7 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
-import { createApplication } from '../../src/presentation/http/app.js';
-import { createIntegrationApplicationPool } from './database.js';
+import { createIntegrationFixturePool, createIntegrationApplication } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -23,7 +22,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
   });
 
   runIfDatabase('returns assigned permissions for a role for authorized user and tenant', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
     const platformBootstrapService = new PlatformBootstrapService(repository);
@@ -70,7 +69,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
 
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     // login admin to obtain token
     const adminLogin = await app.inject({
@@ -113,7 +112,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
   });
 
   runIfDatabase('rejects unauthenticated requests with 401', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
     const platformBootstrapService = new PlatformBootstrapService(repository);
@@ -160,7 +159,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
 
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     // create role as admin (but we will call GET unauthenticated)
     const adminLogin = await app.inject({
@@ -190,7 +189,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
   });
 
   runIfDatabase('returns 403 for authenticated user without role.manage', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
     const platformBootstrapService = new PlatformBootstrapService(repository);
@@ -237,7 +236,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
 
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     // register a user that does NOT have role.manage
     const adminLogin = await app.inject({
@@ -299,7 +298,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
   });
 
   runIfDatabase('enforces tenant isolation: does not leak other tenant permissions', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
     const platformBootstrapService = new PlatformBootstrapService(repository);
@@ -365,7 +364,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
       TENANT_HEADER: 'x-tenant-id',
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     // admin A login
     const adminALogin = await app.inject({
@@ -444,7 +443,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
   });
 
   runIfDatabase('returns empty list for unknown/nonexistent role', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
     const platformBootstrapService = new PlatformBootstrapService(repository);
@@ -490,7 +489,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
       TENANT_HEADER: 'x-tenant-id',
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     const adminLogin = await app.inject({
       method: 'POST',
