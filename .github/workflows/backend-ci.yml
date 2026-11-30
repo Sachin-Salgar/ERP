@@ -67,8 +67,8 @@ jobs:
           DATABASE_DOCKER_URL: postgresql://erp_app:ci-only@postgres:5432/newerp
           PLATFORM_DATABASE_DOCKER_URL: postgresql://erp_platform_executor:ci-only@postgres:5432/newerp
         run: |
-          touch .env.local
-          docker compose --env-file .env.local config --quiet
+          touch .env.local .env.runtime
+          POSTGRES_PASSWORD=ci-only docker compose --env-file .env.local config --quiet
 
       - name: Scan production container
         uses: aquasecurity/trivy-action@v0.36.0
