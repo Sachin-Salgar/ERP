@@ -398,10 +398,15 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
           email: string;
           status: string;
         }>(
-          `SELECT i.id, c.username, c.email, i.status
-             FROM identities i
-             JOIN identity_credentials c ON c.identity_id = i.id
-            WHERE i.id = $1`,
+          `SELECT x.id,
+                  MAX(CASE WHEN li.identifier_type = 'username' THEN li.identifier::text END) AS username,
+                  MAX(CASE WHEN li.identifier_type = 'email' THEN li.identifier::text END) AS email,
+                  x.status
+             FROM identities x
+             JOIN platform_memberships m ON m.identity_id = x.id AND m.status = 'active'
+             LEFT JOIN auth_login_identifiers li ON li.identity_id = x.id AND li.is_active = true
+            WHERE x.id = $1
+            GROUP BY x.id, x.status`,
           [rotated.rows[0].identityId],
         );
         if (identity.rowCount !== 1) throw new UnauthorizedError('Platform identity is invalid or expired.');
