@@ -6,8 +6,7 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
-import { createApplication } from '../../src/presentation/http/app.js';
-import { createIntegrationAdminPool, createIntegrationApplicationPool } from './database.js';
+import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -85,7 +84,7 @@ async function login(app: Awaited<ReturnType<typeof createApplication>>, seed: R
 }
 
 describe('Sales order API integration', () => {
-  let pool: ReturnType<typeof createIntegrationApplicationPool> | undefined;
+  let pool: ReturnType<typeof createIntegrationFixturePool> | undefined;
   let adminPool: ReturnType<typeof createIntegrationAdminPool> | undefined;
   let app: Awaited<ReturnType<typeof createApplication>> | undefined;
 
@@ -96,7 +95,7 @@ describe('Sales order API integration', () => {
   });
 
   runIfDatabase('creates an order from an accepted quotation and maps stale versions to 409', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     adminPool = createIntegrationAdminPool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
@@ -123,7 +122,7 @@ describe('Sales order API integration', () => {
       TENANT_HEADER: 'x-tenant-id',
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     const token = await login(app, seed, tenant.tenantId);
     const headers = { authorization: `Bearer ${token}`, 'x-tenant-id': tenant.tenantId };
