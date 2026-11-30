@@ -267,7 +267,36 @@ BEGIN
 END $$;
 REVOKE CREATE ON SCHEMA public FROM erp_procedure_owner;
 
+-- Split tenant and platform audit visibility by database role. A custom GUC
+-- alone is not an authorization boundary because the runtime role can set it.
+DROP POLICY IF EXISTS audit_events_context_visibility_policy ON public.audit_events;
+DROP POLICY IF EXISTS audit_events_tenant_context_policy ON public.audit_events;
+DROP POLICY IF EXISTS audit_events_platform_context_policy ON public.audit_events;
+
+CREATE POLICY audit_events_tenant_context_policy ON public.audit_events
+  FOR ALL TO erp_app, erp_platform_executor, erp_procedure_owner
+  USING (
+    context_type = 'tenant'
+    AND tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
+  )
+  WITH CHECK (
+    context_type = 'tenant'
+    AND tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
+  );
+
+CREATE POLICY audit_events_platform_context_policy ON public.audit_events
+  FOR ALL TO erp_platform_executor, erp_procedure_owner
+  USING (
+    context_type = 'platform'
+    AND current_setting('app.platform_audit_enabled', true) = 'true'
+  )
+  WITH CHECK (
+    context_type = 'platform'
+    AND current_setting('app.platform_audit_enabled', true) = 'true'
+  );
+
 DROP POLICY IF EXISTS tenant_isolation_policy ON public.user_sessions;
+DROP POLICY IF EXISTS user_sessions_context_visibility_policy ON public.user_sessions;
 CREATE POLICY tenant_isolation_policy ON public.user_sessions
   USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
   WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
@@ -311,8 +340,8 @@ CREATE POLICY platform_session_insert_policy ON public.user_sessions
       SELECT 1
         FROM public.platform_memberships pm
         JOIN public.identities i ON i.id = pm.identity_id
-       WHERE pm.id = platform_membership_id
-         AND pm.identity_id = identity_id
+       WHERE pm.id = user_sessions.platform_membership_id
+         AND pm.identity_id = user_sessions.identity_id
          AND pm.status = 'active'
          AND pm.revoked_at IS NULL
          AND i.status = 'active'
