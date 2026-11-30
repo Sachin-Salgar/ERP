@@ -8,6 +8,13 @@ import { PostgresPlatformRepository } from './src/infrastructure/database/reposi
 import { UnitOfWork } from './src/infrastructure/database/unit-of-work.ts';
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('bootstrap-dev-user.ts is a development-only utility and cannot run in production.');
+  }
+  if (process.env.DEV_BOOTSTRAP_ENABLED !== 'true') {
+    throw new Error('Development bootstrap is disabled. Set DEV_BOOTSTRAP_ENABLED=true only for an intentional local setup.');
+  }
+
   const databaseUrl = resolveDatabaseUrl(process.env);
 
   if (!databaseUrl) {
