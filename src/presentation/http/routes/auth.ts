@@ -414,7 +414,6 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         tokenType: 'bearer',
         user: sanitizeUser(rotated.user),
       };
-    }
     },
   );
   fastify.get(
