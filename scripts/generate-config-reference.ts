@@ -58,12 +58,14 @@ function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
   }) as Record<string, unknown>;
 }
 
-function typeName(schema: z.ZodType): string {
+function typeName(schema: z.ZodType, name: string): string {
+  if (name === 'DATABASE_SSL_CA') return 'string';
+
   const jsonSchema = toJsonSchema(schema);
   const enumValues = jsonSchema.enum;
 
   if (Array.isArray(enumValues)) {
-    return enumValues.map((value) => String(value)).join(' | ');
+    return enumValues.map((value) => '`' + String(value) + '`').join(' | ');
   }
 
   if (jsonSchema.type === 'array') {
@@ -75,6 +77,7 @@ function typeName(schema: z.ZodType): string {
     return 'unknown[]';
   }
 
+  if (jsonSchema.type === 'integer') return 'number';
   if (typeof jsonSchema.type === 'string') return jsonSchema.type;
   if (Array.isArray(jsonSchema.type)) return jsonSchema.type.join(' | ');
   return 'unknown';
@@ -96,7 +99,7 @@ function buildDocument(): string {
     const defaultValue = getDefaultValue(schema);
     const required = schema.safeParse(undefined).success ? 'No' : 'Yes';
 
-    return `| \`${name}\` | ${escapeCell(typeName(schema))} | ${required} | ${escapeCell(formatDefault(defaultValue))} | ${escapeCell(descriptions[name] ?? '')} |`;
+    return `| \`${name}\` | ${escapeCell(typeName(schema, name))} | ${required} | ${escapeCell(formatDefault(defaultValue))} | ${escapeCell(descriptions[name] ?? '')} |`;
   });
 
   return `# Backend Configuration Reference
