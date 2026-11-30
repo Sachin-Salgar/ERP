@@ -15,8 +15,8 @@ beforeAll(async () => {
   const testUrl = resolveDatabaseUrl(process.env, { forTest: true });
   const targetAdminUrl = resolveIntegrationAdminDatabaseUrl();
   const setupRole = new URL(testUrl).username;
-  const password = process.env.ADR0040_SECURITY_ROLE_PASSWORD ?? randomBytes(24).toString('base64url');
-  process.env.ADR0040_SECURITY_ROLE_PASSWORD = password;
+  const password = process.env.SECURITY_ROLE_PASSWORD ?? randomBytes(24).toString('base64url');
+  process.env.SECURITY_ROLE_PASSWORD = password;
   await runMigrations(targetAdminUrl, 'disable');
 
   const pool = new Pool({ connectionString: targetAdminUrl, ssl: false });
