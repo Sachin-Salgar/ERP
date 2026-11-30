@@ -1,18 +1,39 @@
 # HR Module Implementation Status
 
-The HR module is implemented inside the ERP modular monolith and follows the canonical tenant, identity, authorization, RLS, Workflow/BPM, notification, document and reporting boundaries.
+**Current status: PARTIAL.** Bounded HR database, backend service/API, and
+Flutter workspace implementations exist in the modular monolith, but the
+architecture-wide HR target is not verified as complete.
 
-Implemented persistence domains include organization (business units, divisions, departments, sections, teams and positions); employee lifecycle (employee master, employment history, skills, documents, onboarding, ERP-access linkage, exit records and employee relations); time (shifts, assignments, holidays, attendance punches/records/corrections); leave (types, policies, balances, transaction ledger and requests); payroll (salary components/structures, employee salary, periods, runs, payslips, adjustments, loans, reimbursements and versioned statutory rules); recruitment; performance; learning; compliance; and ESS requests.
+Current evidence includes migrations `0015_hr_module.sql` through
+`0020_hr_identity_access_invariants.sql`, `HrService`, tenant-authenticated HR
+routes, a Flutter HR workspace, five focused HR service-security unit tests,
+and one PostgreSQL integration proof. The integration proof exercises employee
+creation, cross-tenant read denial, attendance check-in/check-out, payroll
+calculation, and payslip retrieval. This evidence does not establish completion
+or end-to-end acceptance of every architecture-listed HR capability.
 
-Implemented API capabilities include authorized tenant-scoped CRUD, attendance check-in/check-out/finalization, leave balance consumption on approval, payroll calculation and close lifecycle, employee exit lifecycle, workforce summary analytics, and explicit employee-to-ERP access linking through the existing Identity/User registration boundary.
+The code contains persistence and API surfaces for organization, employee
+lifecycle, attendance, leave, payroll, recruitment, performance, training,
+compliance, employee self-service, and workforce reporting. Implemented behavior
+and validation depth vary by capability; the broader architecture remains a
+target, not a completion claim.
 
-Approval-bearing HR processes are submitted to the single canonical Workflow/BPM engine using document types HR_LEAVE_REQUEST, HR_RECRUITMENT_REQUISITION, HR_PAYROLL_RUN, HR_ATTENDANCE_CORRECTION, HR_EMPLOYEE_REQUEST, HR_PAYROLL_REIMBURSEMENT and HR_PAYROLL_LOAN. HR contains no module-local approval engine.
+**Workflow governance blocker:** current HR source exposes submission and
+decision handling for `HR_*` workflow document types. Approved ADR-0043
+authorizes only the bounded Procurement Purchase Order integration and
+explicitly does not authorize HR workflow integrations. Do not describe the HR
+workflow code as architecture-compliant or extend it until a new approved
+decision resolves this boundary. The HR module architecture's broader workflow
+requirements do not override ADR-0043.
 
 Payroll calculation is deterministic from configured salary, attendance, adjustment, loan and reimbursement inputs. Statutory behavior remains configuration-driven; no universal tax, PF, ESI, professional-tax, banking or payment-provider assumptions are embedded.
 
 Financial posting remains an integration boundary: HR owns payroll calculation and payroll records, while Finance owns accounting persistence and posting semantics.
 
-The frontend exposes HR employee, organization, attendance, leave, payroll, recruitment, performance, training, compliance, ESS and reporting workspaces. Backend authorization remains the security boundary.
+The frontend exposes HR employee, organization, attendance, leave, payroll,
+recruitment, performance, training, compliance, ESS and reporting workspaces.
+These are UI entry points, not proof of complete workflows. Backend
+authorization remains the security boundary.
 
 
 ## ERP Access and Identity Boundary (Current Implementation)
@@ -33,9 +54,9 @@ The HR access lifecycle is exposed through tenant administration and HR-aware ac
 
 ERP users who are not HR employees remain valid platform users. Tenant administration is the canonical non-HR entry point for such users; HR must not become a universal user-provisioning system.
 
-## Current HR Feature-to-Implementation Map
+## Current HR Code-to-Implementation Map
 
-| HR capability | Current working behavior | Primary implementation |
+| HR capability | Existing code surface (verification depth varies) | Primary implementation |
 |---|---|---|
 | Employee Master | Employee CRUD/lifecycle, employment history, skills, documents | hr-service + HR repositories/routes |
 | Organization | Business units, divisions, departments, sections, teams, positions | hr-service + organization persistence |
@@ -50,7 +71,7 @@ ERP users who are not HR employees remain valid platform users. Tenant administr
 | Learning/Training | Training and learning records/certification | hr-service |
 | Compliance/Employee Relations | Compliance tasks and ER records | hr-service |
 | Reporting | Workforce/HR summary reporting | hr-service/reporting routes |
-| Workflow | Approval-bearing HR processes use canonical Workflow/BPM; no HR-local engine | workflow-service + HR integration |
+| Workflow | HR workflow submission/decision code exists, but is outside ADR-0043's approved integration scope and is blocked pending a new approved decision | workflow-service + HR integration |
 
 ### Evidence requirements
 

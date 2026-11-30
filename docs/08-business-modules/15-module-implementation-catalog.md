@@ -6,6 +6,29 @@
 
 The matrix below records evidence inspected at the audited commit above. Re-check the current source, tests, and CI before relying on any status as current.
 
+## Current branch reconciliation (2026-11-30)
+
+The matrix below remains a historical snapshot and its HR `Implemented` state
+must not be treated as the current verified baseline. On branch
+`chore/adr42-self-hosted-deployment`, HR is **PARTIAL**: migrations, a backend
+service/API, a Flutter workspace, and focused tests exist, but the evidence does
+not establish completion of the full HR architecture target. The current
+roadmap row and
+[HR implementation status](./08-hr-implementation-status.md) record this
+classification.
+
+Backend CI run
+[46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)
+passed the HR PostgreSQL integration proof for employee creation,
+cross-tenant read denial, attendance punches, payroll calculation, and payslip
+retrieval. The focused HR unit-security tests also pass locally (5 tests).
+
+The current HR code contains `HR_*` workflow submission/decision handling, but
+approved ADR-0043 authorizes only the bounded Procurement Purchase Order
+integration. HR workflow use is therefore a governance blocker, not evidence of
+an approved HR workflow capability; do not extend it until a new approved
+decision resolves the scope.
+
 ## Purpose
 
 This catalog keeps business-module architecture, documented feature scope, implementation state, API/runtime entry points, and architectural decisions aligned.
