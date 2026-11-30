@@ -73,6 +73,8 @@ The reset flag is a deliberate recovery/development control. It must be returned
 
 A password reset is performed transactionally and is recorded in the platform audit event metadata without recording the password itself.
 
+The seed must never silently promote an existing tenant identity to platform administrator. Such a promotion requires both `PLATFORM_ADMIN_PROMOTE_EXISTING_IDENTITY=true` and `PLATFORM_ADMIN_RESET_PASSWORD=true`, and the seed must refuse to create a second default platform administrator.
+
 ## Idempotency
 
 Provisioning must be safe to run repeatedly:
