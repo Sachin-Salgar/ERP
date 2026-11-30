@@ -120,6 +120,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Grants the dedicated platform executor the required existing platform administration table, audit, schema and sequence privileges without granting BYPASSRLS or superuser access. Recovery is forward-only or restore from backup."
+    },
+    "0024_platform_refresh_token_history": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds platform-context refresh-token replay history with access limited to the dedicated platform executor. Recovery is forward-only or restore from backup."
     }
   }
 }
