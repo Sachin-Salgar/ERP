@@ -285,6 +285,26 @@ export async function verifyPlatformSecurity(
   if (JSON.stringify(executorTablePrivileges.rows) !== JSON.stringify(expectedExecutorTableGrants)) {
     throw new Error('erp_platform_executor table privileges do not match the platform administration allowlist.');
   }
+
+  const executorSessionColumnPrivileges = await database.query<{ column_name: string; privilege_type: string }>(
+    `SELECT column_name, privilege_type
+       FROM information_schema.column_privileges
+      WHERE grantee = 'erp_platform_executor'
+        AND table_name = 'user_sessions'
+        AND privilege_type = 'UPDATE'
+      ORDER BY column_name`,
+  );
+  const expectedExecutorSessionColumnPrivileges = [
+    { column_name: 'last_activity_at', privilege_type: 'UPDATE' },
+    { column_name: 'refresh_token_hash', privilege_type: 'UPDATE' },
+    { column_name: 'updated_at', privilege_type: 'UPDATE' },
+  ];
+  if (
+    JSON.stringify(executorSessionColumnPrivileges.rows) !==
+    JSON.stringify(expectedExecutorSessionColumnPrivileges)
+  ) {
+    throw new Error('erp_platform_executor session update privileges do not match the refresh-token allowlist.');
+  }
   const ownerTables = await database.query<{ table_name: string; privilege_type: string }>(
     `SELECT table_name, privilege_type
      FROM (
