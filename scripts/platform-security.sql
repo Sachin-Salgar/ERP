@@ -80,6 +80,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
 TO erp_platform_executor;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.audit_events TO erp_platform_executor;
 GRANT SELECT ON TABLE public.auth_login_identifiers, public.user_sessions TO erp_platform_executor;
+GRANT SELECT, INSERT ON TABLE public.platform_refresh_token_history TO erp_platform_executor;
 GRANT INSERT (id, context_type, identity_id, platform_membership_id, refresh_token_hash, is_active, expires_at, login_at, last_activity_at, updated_at, version, security_version) ON TABLE public.user_sessions TO erp_platform_executor;
 -- Platform refresh rotates only the refresh hash and session activity timestamps.
 GRANT UPDATE (refresh_token_hash, last_activity_at, updated_at) ON TABLE public.user_sessions TO erp_platform_executor;

@@ -278,6 +278,8 @@ export async function verifyPlatformSecurity(
       ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((privilege_type) => ({ table_name, privilege_type })),
     ),
     { table_name: 'auth_login_identifiers', privilege_type: 'SELECT' },
+    { table_name: 'platform_refresh_token_history', privilege_type: 'INSERT' },
+    { table_name: 'platform_refresh_token_history', privilege_type: 'SELECT' },
     { table_name: 'user_sessions', privilege_type: 'SELECT' },
   ].sort((left, right) =>
     left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
