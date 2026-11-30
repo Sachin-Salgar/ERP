@@ -1,6 +1,6 @@
 /** Canonical tenant-scoped HR service: employee, time, leave, payroll, talent and compliance operations. */
 import { validate as isUuid, v7 as uuidV7 } from 'uuid';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../domain/errors.js';
 import type { AuthorizationService } from './authorization-service.js';
 import type { ModuleAccessService } from './module-access-service.js';
@@ -199,17 +199,69 @@ export class HrService {
     });
   }
  async submitForApproval(c:HrContext,kind:string,id:string,expectedVersion=1){const {table,resource}=this.table(kind);await this.auth(c,resource,'update');const workflowType=WORKFLOW_TYPE[kind];if(!workflowType)throw new ValidationError('This HR resource has no workflow configured.');if(!this.workflow)throw new ValidationError('Workflow service is not configured.');if(!isUuid(id))throw new ValidationError('Invalid HR id.');const record=await this.get(c,kind,id);const result=await this.workflow.onDocumentSubmitted(c as any,workflowType,id,expectedVersion,uuidV7());if(result.status!=='APPROVED')await withTenantContext(this.pool,this.tenantKey,c.tenantId,client=>client.query('UPDATE public.'+table+' SET status=$1 WHERE id=$2 AND tenant_id=$3',['SUBMITTED',id,c.tenantId]));return{record,result};}
- async applyWorkflowDecision(c:HrContext,documentType:string,documentId:string,status:'APPROVED'|'REJECTED'|'CORRECTION'){
-  if(!isUuid(documentId))throw new ValidationError('Invalid HR document id.');
-  const mapping:Record<string,string>={HR_LEAVE_REQUEST:'leaveRequests',HR_RECRUITMENT_REQUISITION:'requisitions',HR_PAYROLL_RUN:'payrollRuns',HR_ATTENDANCE_CORRECTION:'attendanceCorrections',HR_EMPLOYEE_REQUEST:'employeeRequests',HR_PAYROLL_REIMBURSEMENT:'payrollReimbursements',HR_PAYROLL_LOAN:'payrollLoans'};
-  const kind=mapping[documentType]; if(!kind)throw new ValidationError('Unsupported HR workflow document.');
-  const table=TABLES[kind]; const finalStatus=status==='APPROVED'?'APPROVED':status==='REJECTED'?'REJECTED':'CORRECTION';
-  const updated=await withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{const sql=documentType==='HR_LEAVE_REQUEST'?'UPDATE public.'+table+' SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 RETURNING *':'UPDATE public.'+table+' SET status=$1 WHERE id=$2 AND tenant_id=$3 RETURNING *';const params=documentType==='HR_LEAVE_REQUEST'?[finalStatus,c.userId,documentId,c.tenantId]:[finalStatus,documentId,c.tenantId];const q=await client.query(sql,params);if(!q.rowCount)throw new NotFoundError('HR workflow record not found.');return q.rows[0];});
-  if(documentType==='HR_LEAVE_REQUEST'&&finalStatus==='APPROVED')await this.consumeLeave(c,documentId);
-  return updated;
- }
- private async consumeLeave(c:HrContext,id:string){await withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{const req=(await client.query('SELECT employee_id,leave_type_id,days,EXTRACT(YEAR FROM start_date)::int year FROM hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',[id,c.tenantId])).rows[0];if(!req)throw new NotFoundError('Leave request not found.');const balance=(await client.query('SELECT * FROM hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4 FOR UPDATE',[c.tenantId,req.employee_id,req.leave_type_id,req.year])).rows[0];if(!balance)throw new ValidationError('Leave balance is not initialized.');const available=Number(balance.opening)+Number(balance.accrued)+Number(balance.adjusted)-Number(balance.used)-Number(balance.encashed);if(available<Number(req.days))throw new ValidationError('Insufficient leave balance.');await client.query('UPDATE hr_leave_balances SET used=used+$1 WHERE id=$2',[req.days,balance.id]);await client.query('INSERT INTO hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,created_by) VALUES($1,$2,$3,$4,$5,\'USAGE\',$6,$7,$8)',[uuidV7(),c.tenantId,req.employee_id,req.leave_type_id,req.year,req.days,id,c.userId]);});}
- async initializeLeaveBalances(c:HrContext,employeeId:string,year:number){await this.auth(c,'leave_balance','create');if(!isUuid(employeeId)||!Number.isInteger(year)||year<2000||year>2200)throw new ValidationError('Valid employee and year are required.');return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{const types=(await client.query("SELECT id,annual_entitlement,accrual_method FROM hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'",[c.tenantId])).rows;const result=[];for(const type of types){const existing=(await client.query('SELECT id FROM hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',[c.tenantId,employeeId,type.id,year])).rows[0];if(existing){result.push(existing);continue;}const accrued=String(type.accrual_method).toUpperCase()==='ANNUAL'?Number(type.annual_entitlement):0;const row=(await client.query('INSERT INTO hr_leave_balances(id,tenant_id,employee_id,leave_type_id,year,opening,accrued,used,encashed,adjusted) VALUES($1,$2,$3,$4,$5,0,$6,0,0,0) RETURNING *',[uuidV7(),c.tenantId,employeeId,type.id,year,accrued])).rows[0];if(accrued>0)await client.query("INSERT INTO hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,created_by) VALUES($1,$2,$3,$4,$5,'ACCRUAL',$6,$7)",[uuidV7(),c.tenantId,employeeId,type.id,year,accrued,c.userId]);result.push(row);}return result;});}
+
+  async applyWorkflowDecision(c:HrContext,documentType:string,documentId:string,status:'APPROVED'|'REJECTED'|'CORRECTION') {
+    if(!isUuid(documentId))throw new ValidationError('Invalid HR document id.');
+    const mapping:Record<string,string>={
+      HR_LEAVE_REQUEST:'leaveRequests',
+      HR_RECRUITMENT_REQUISITION:'requisitions',
+      HR_PAYROLL_RUN:'payrollRuns',
+      HR_ATTENDANCE_CORRECTION:'attendanceCorrections',
+      HR_EMPLOYEE_REQUEST:'employeeRequests',
+      HR_PAYROLL_REIMBURSEMENT:'payrollReimbursements',
+      HR_PAYROLL_LOAN:'payrollLoans'
+    };
+    const kind=mapping[documentType];
+    if(!kind)throw new ValidationError('Unsupported HR workflow document.');
+    const table=TABLES[kind];
+    const finalStatus=status==='APPROVED'?'APPROVED':status==='REJECTED'?'REJECTED':'CORRECTION';
+    return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
+      if(documentType==='HR_LEAVE_REQUEST'&&c.branchId) {
+        const scoped=await client.query(
+          'SELECT r.id FROM hr_leave_requests r JOIN hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3 FOR UPDATE OF r,e',
+          [documentId,c.tenantId,c.branchId]
+        );
+        if(!scoped.rowCount)throw new NotFoundError('HR workflow record not found in current branch.');
+      }
+      const sql=documentType==='HR_LEAVE_REQUEST'
+        ? 'UPDATE public.'+table+' SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 RETURNING *'
+        : 'UPDATE public.'+table+' SET status=$1 WHERE id=$2 AND tenant_id=$3 RETURNING *';
+      const params=documentType==='HR_LEAVE_REQUEST'
+        ? [finalStatus,c.userId,documentId,c.tenantId]
+        : [finalStatus,documentId,c.tenantId];
+      const q=await client.query(sql,params);
+      if(!q.rowCount)throw new NotFoundError('HR workflow record not found.');
+      if(documentType==='HR_LEAVE_REQUEST'&&finalStatus==='APPROVED') {
+        await this.consumeLeaveWithClient(client,c,documentId);
+      }
+      return q.rows[0];
+    });
+  }
+
+  private async consumeLeaveWithClient(client:PoolClient,c:HrContext,id:string) {
+    const req=(await client.query(
+      'SELECT employee_id,leave_type_id,days,EXTRACT(YEAR FROM start_date)::int year FROM hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+      [id,c.tenantId]
+    )).rows[0];
+    if(!req)throw new NotFoundError('Leave request not found.');
+    const balance=(await client.query(
+      'SELECT * FROM hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4 FOR UPDATE',
+      [c.tenantId,req.employee_id,req.leave_type_id,req.year]
+    )).rows[0];
+    if(!balance)throw new ValidationError('Leave balance is not initialized.');
+    const available=Number(balance.opening)+Number(balance.accrued)+Number(balance.adjusted)-Number(balance.used)-Number(balance.encashed);
+    if(available<Number(req.days))throw new ValidationError('Insufficient leave balance.');
+    await client.query('UPDATE hr_leave_balances SET used=used+$1 WHERE id=$2',[req.days,balance.id]);
+    await client.query(
+      "INSERT INTO hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,created_by) VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,$8)",
+      [uuidV7(),c.tenantId,req.employee_id,req.leave_type_id,req.year,req.days,id,c.userId]
+    );
+  }
+
+  private async consumeLeave(c:HrContext,id:string) {
+    return withTenantContext(this.pool,this.tenantKey,c.tenantId,client=>this.consumeLeaveWithClient(client,c,id));
+  }
+ async initializeLeaveBalances(c:HrContext,employeeId:string,year:number){await this.auth(c,'leave_balance','create');if(!isUuid(employeeId)||!Number.isInteger(year)||year<2000||year>2200)throw new ValidationError('Valid employee and year are required.');return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{if(c.branchId){const employee=await client.query('SELECT id FROM hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3',[employeeId,c.tenantId,c.branchId]);if(!employee.rowCount)throw new NotFoundError('Employee not found in current branch.');}const types=(await client.query("SELECT id,annual_entitlement,accrual_method FROM hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'",[c.tenantId])).rows;const result=[];for(const type of types){const existing=(await client.query('SELECT id FROM hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',[c.tenantId,employeeId,type.id,year])).rows[0];if(existing){result.push(existing);continue;}const accrued=String(type.accrual_method).toUpperCase()==='ANNUAL'?Number(type.annual_entitlement):0;const row=(await client.query('INSERT INTO hr_leave_balances(id,tenant_id,employee_id,leave_type_id,year,opening,accrued,used,encashed,adjusted) VALUES($1,$2,$3,$4,$5,0,$6,0,0,0) RETURNING *',[uuidV7(),c.tenantId,employeeId,type.id,year,accrued])).rows[0];if(accrued>0)await client.query("INSERT INTO hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,created_by) VALUES($1,$2,$3,$4,$5,'ACCRUAL',$6,$7)",[uuidV7(),c.tenantId,employeeId,type.id,year,accrued,c.userId]);result.push(row);}return result;});}
 
  async calculatePayroll(c:HrContext,runId:string){
   await this.auth(c,'payroll','calculate');
