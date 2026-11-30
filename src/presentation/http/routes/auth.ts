@@ -440,7 +440,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request) => {
       if (request.contextType === 'platform') {
-        const identity = await request.server.dbPool.query<{
+        const platformPool = request.server.platformDbPool ?? request.server.dbPool;
+        const identity = await platformPool.query<{
           id: string;
           username: string | null;
           email: string | null;
