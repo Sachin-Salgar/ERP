@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'ai/**'
+      - 'chore/**'
   pull_request:
     branches:
       - main
