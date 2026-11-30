@@ -352,6 +352,33 @@ export async function verifyPlatformSecurity(
     throw new Error('erp_platform_executor session insert privileges do not match the platform-session allowlist.');
   }
 
+  const auditPolicyRoles = await database.query<{ policyname: string; cmd: string; roles: string }>(
+    `SELECT policyname, cmd,
+            array_to_string(ARRAY(SELECT unnest(roles) ORDER BY 1), ',') AS roles
+       FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'audit_events'
+        AND policyname IN (
+          'audit_events_tenant_context_policy',
+          'audit_events_platform_context_policy'
+        )
+      ORDER BY policyname`,
+  );
+  const expectedAuditPolicyRoles = [
+    { policyname: 'audit_events_platform_context_policy', cmd: 'ALL', roles: 'erp_platform_executor,erp_procedure_owner' },
+    { policyname: 'audit_events_tenant_context_policy', cmd: 'ALL', roles: 'erp_app,erp_platform_executor,erp_procedure_owner' },
+  ];
+  if (JSON.stringify(auditPolicyRoles.rows) !== JSON.stringify(expectedAuditPolicyRoles)) {
+    throw new Error('Audit-event RLS policies must separate tenant and platform visibility by database role.');
+  }
+  const legacyAuditPolicy = await database.query(
+    `SELECT 1 FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'audit_events'
+        AND policyname = 'audit_events_context_visibility_policy'`,
+  );
+  if (legacyAuditPolicy.rowCount !== 0) throw new Error('Legacy unscoped audit-event policy remains installed.');
+
   const ownerTables = await database.query<{ table_name: string; privilege_type: string }>(
     `SELECT table_name, privilege_type
      FROM (
