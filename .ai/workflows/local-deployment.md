@@ -130,6 +130,34 @@ If PostgreSQL rejects the runtime role with `password authentication failed for 
 
 If the frontend port responds with a raw placeholder HTML page, do not call it a successful ERP app startup. That often indicates a stale or unrelated Flutter shell rather than the actual ERP frontend. The canonical startup script waits for the actual HTTP response and then performs login verification before declaring the stack ready.
 
+## Optional Docker Compose backend + PostgreSQL
+
+The Compose stack uses a separate container-network connection URL because
+`localhost` inside the backend container refers to the backend container,
+not the PostgreSQL service.
+
+Configure both URL sets in `.env.local`:
+- Host-side `DATABASE_URL`, `DB_PROVISIONING_DATABASE_URL`, and
+  `DB_MIGRATION_DATABASE_URL` use `localhost:5432`.
+- `DATABASE_DOCKER_URL` uses `postgres:5432` and the `erp_app` role.
+- `PLATFORM_DATABASE_DOCKER_URL`, when platform procedures are enabled,
+  uses `postgres:5432` and the `erp_platform_executor` role.
+
+Provision the database before starting the backend container:
+
+```bash
+docker compose --env-file .env.local up -d postgres
+npm run db:provision
+docker compose --env-file .env.local up -d --build backend
+```
+
+The Compose backend overrides only its runtime `DATABASE_URL`,
+`PLATFORM_DATABASE_URL`, and database SSL mode. Privileged provisioning and
+migration URLs remain host-side operator configuration and are not passed to
+the backend container. Do not use `docker compose up` without
+`--env-file .env.local`; Compose needs that file to resolve the container
+connection URLs as well as to populate the service environment.
+
 ## Stop and logs
 
 To stop the local stack cleanly, stop the backend and frontend processes started by the repo script. Their logs are written to:
