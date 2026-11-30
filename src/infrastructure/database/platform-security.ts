@@ -306,7 +306,7 @@ export async function verifyPlatformSecurity(
     throw new Error('erp_platform_executor session update privileges do not match the refresh-token allowlist.');
   }
   const platformSessionPolicies = await database.query<{ policyname: string; cmd: string; roles: string }>(
-    `SELECT policyname, cmd, array_to_string(roles, ',') AS roles
+    `SELECT policyname, cmd, array_to_string(ARRAY(SELECT unnest(roles) ORDER BY 1), ',') AS roles
        FROM pg_policies
       WHERE schemaname = 'public'
         AND tablename = 'user_sessions'
