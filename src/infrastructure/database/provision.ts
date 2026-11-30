@@ -56,7 +56,10 @@ async function ensureMigrationRole(config: ProvisioningConfig): Promise<void> {
         `CREATE ROLE erp LOGIN NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD ${passwordLiteral.rows[0].value}`,
       );
       console.log('Created canonical migration role: erp');
-    } else if (!existing.rows[0].rolcanlogin || !existing.rows[0].rolcreaterole) {
+    } else {
+      // Normalize the role before migrations run. In particular, an existing
+      // superuser role must never execute migrations and only be downgraded
+      // later by the security bootstrap.
       await client.query(
         'ALTER ROLE erp LOGIN NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS',
       );
