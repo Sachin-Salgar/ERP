@@ -20,30 +20,26 @@ and authorization context.
 
 The backend uses short-lived access tokens and long-lived refresh tokens according to the approved session implementation.
 
-## 7.4 Canonical Authentication and Tenant Flow
+## 7.4 Canonical Authentication and Context Flow
 
 ```text
 Client connects to configured ERP backend endpoint
   ↓
 Login identifier + password
   ↓
-Identity and tenant-membership lookup
+Identity and credential verification
   ↓
-Single tenant user account
+Resolve usable tenant/platform contexts
   ↓
-Password verification
+ZERO / DIRECT / SELECT
   ↓
-Credential verification
+Revalidate selected context (when required)
   ↓
-Automatic single-tenant establishment
+Tenant or platform session + context JWT
   ↓
-Tenant-scoped Session
+Context-specific backend authorization
   ↓
-TenantContext
-  ↓
-Authorization
-  ↓
-Tenant-scoped transaction + RLS
+Tenant transaction + RLS (tenant operations only)
   ↓
 Business operation
 ```
@@ -58,8 +54,9 @@ The current ERP user account is tenant-scoped:
 users.tenant_id → tenants.id
 ```
 
-A deployment-independent `auth_login_identifiers` lookup maps a login identifier to
-the user's single tenant account. It contains no password and grants no authorization.
+A deployment-independent `auth_login_identifiers` lookup resolves the authenticated
+identity. The identity may have multiple usable tenant and/or platform memberships;
+this lookup contains no password and grants no authorization.
 
 The canonical local-password credential is the `identity_credentials.secret_hash`
 associated with the authenticated identity. The tenant-scoped `users.password_hash`
@@ -69,8 +66,10 @@ the active authentication source. Tenant authentication reads the credential thr
 the identity credential record after it has a candidate tenant and establishes
 tenant-scoped database context.
 
-After credential verification, that user's tenant becomes the active tenant for the
-session. The client does not select a tenant, and tenant switching is not supported.
+After credential verification, the backend resolves all usable contexts. Exactly one
+context is established directly; multiple contexts are selected through the secure
+pending-selection flow. The client cannot authorize or invent a context. Post-login
+tenant switching is not supported.
 
 ## 7.6 Deployment Endpoint vs Tenant Identity
 
