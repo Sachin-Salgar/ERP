@@ -81,20 +81,20 @@ jobs:
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE erp_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOLOGIN;
-          CREATE ROLE newerp_release_test_runner WITH LOGIN PASSWORD 'newerp-release-test-runner-ci-only' NOSUPERUSER NOBYPASSRLS;
-          CREATE DATABASE newerp_release_test OWNER newerp_release_test_runner;
+          CREATE DATABASE newerp_release_test OWNER erp;
           SQL
           psql -h 127.0.0.1 -U postgres -d newerp_release_test -v ON_ERROR_STOP=1 <<'SQL'
-          ALTER SCHEMA public OWNER TO newerp_release_test_runner;
-          GRANT ALL ON SCHEMA public TO newerp_release_test_runner;
+          ALTER SCHEMA public OWNER TO erp;
+          GRANT ALL ON SCHEMA public TO erp;
           SQL
 
       - name: Integration tests
         env:
           NODE_ENV: test
-          TEST_DATABASE_URL: postgresql://newerp_release_test_runner:newerp-release-test-runner-ci-only@127.0.0.1:5432/newerp_release_test
+          TEST_DATABASE_URL: postgresql://erp_app:postgres-release-ci-only@127.0.0.1:5432/newerp_release_test
           DATABASE_URL: postgresql://postgres:postgres-release-ci-only@127.0.0.1:5432/newerp_release_test
           INTEGRATION_ADMIN_DATABASE_URL: postgresql://postgres:postgres-release-ci-only@127.0.0.1:5432/newerp_release_test
+          SECURITY_ROLE_PASSWORD: postgres-release-ci-only
           DATABASE_SSL_MODE: disable
           JWT_SECRET: release-integration-jwt-secret-change-me-123456789
         run: npm run test:integration
