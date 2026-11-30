@@ -3,11 +3,33 @@ import bcrypt from 'bcryptjs';
 import { resolveDatabaseUrl } from '../../config/schema.js';
 import { createDatabaseClientOptions } from './connection.js';
 
+export function assertPlatformAdminSeedTarget(input: {
+  isNewIdentity: boolean;
+  identityAlreadyHasActivePlatformMembership: boolean;
+  anotherActivePlatformAdminExists: boolean;
+  allowExistingIdentityPromotion: boolean;
+  resetPassword: boolean;
+}): void {
+  if (input.anotherActivePlatformAdminExists && !input.identityAlreadyHasActivePlatformMembership) {
+    throw new Error('A different active platform administrator already exists.');
+  }
+  if (
+    !input.isNewIdentity &&
+    !input.identityAlreadyHasActivePlatformMembership &&
+    (!input.allowExistingIdentityPromotion || !input.resetPassword)
+  ) {
+    throw new Error(
+      'Refusing to promote an existing identity. Set PLATFORM_ADMIN_PROMOTE_EXISTING_IDENTITY=true and PLATFORM_ADMIN_RESET_PASSWORD=true to explicitly approve this operation.',
+    );
+  }
+}
+
 export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable' | 'require' = 'require', sslCa?: string): Promise<void> {
   const username = process.env.PLATFORM_ADMIN_USERNAME?.trim();
   const password = process.env.PLATFORM_ADMIN_PASSWORD;
   const email = process.env.PLATFORM_ADMIN_EMAIL?.trim();
   const resetPassword = process.env.PLATFORM_ADMIN_RESET_PASSWORD === 'true';
+  const promoteExistingIdentity = process.env.PLATFORM_ADMIN_PROMOTE_EXISTING_IDENTITY === 'true';
 
   if (!username) throw new Error('PLATFORM_ADMIN_USERNAME is required.');
   if (!password) throw new Error('PLATFORM_ADMIN_PASSWORD is required.');
@@ -33,14 +55,6 @@ export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable'
        ON CONFLICT (code) DO NOTHING`,
     );
 
-    const existingPlatform = await client.query<{ identity_id: string }>(
-      `SELECT identity_id
-         FROM platform_memberships
-        WHERE status = 'active'
-        LIMIT 1
-        FOR UPDATE`,
-    );
-
     let identityId: string;
     let created = false;
 
@@ -58,6 +72,13 @@ export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable'
     if (usernameIdentifier.rowCount === 1) {
       identityId = usernameIdentifier.rows[0].identity_id;
     } else {
+      const existingPlatform = await client.query<{ identity_id: string }>(
+        `SELECT identity_id
+           FROM platform_memberships
+          WHERE status = 'active'
+          LIMIT 1
+          FOR UPDATE`,
+      );
       if (existingPlatform.rowCount === 1) {
         throw new Error(
           'A different active platform administrator already exists. Refusing to create a second default platform administrator automatically.',
@@ -77,6 +98,32 @@ export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable'
         [username, identityId],
       );
     }
+
+    const activeMembershipForIdentity = await client.query<{ identity_id: string }>(
+      `SELECT identity_id
+         FROM platform_memberships
+        WHERE identity_id = $1 AND status = 'active'
+        LIMIT 1
+        FOR UPDATE`,
+      [identityId],
+    );
+    const anotherActivePlatformAdmin = activeMembershipForIdentity.rowCount === 1
+      ? { rowCount: 0 }
+      : await client.query<{ identity_id: string }>(
+          `SELECT identity_id
+             FROM platform_memberships
+            WHERE status = 'active' AND identity_id <> $1
+            LIMIT 1
+            FOR UPDATE`,
+          [identityId],
+        );
+    assertPlatformAdminSeedTarget({
+      isNewIdentity: created,
+      identityAlreadyHasActivePlatformMembership: activeMembershipForIdentity.rowCount === 1,
+      anotherActivePlatformAdminExists: anotherActivePlatformAdmin.rowCount === 1,
+      allowExistingIdentityPromotion: promoteExistingIdentity,
+      resetPassword,
+    });
 
     const conflictingEmail = await client.query<{ identity_id: string }>(
       `SELECT identity_id
