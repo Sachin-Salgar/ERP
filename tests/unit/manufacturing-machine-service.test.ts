@@ -10,7 +10,7 @@ const context = {
 function service(repository: Record<string, unknown>) {
   return new ManufacturingMachineService(
     repository as never,
-    { hasPermission: vi.fn().mockResolvedValue(true) },
+    { hasPermission: vi.fn().mockResolvedValue(true), hasBranchAccess: vi.fn().mockResolvedValue(true) },
     { isModuleEnabled: vi.fn().mockResolvedValue(true) },
     { record: vi.fn().mockResolvedValue(undefined) } as never,
     { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
@@ -53,11 +53,28 @@ describe('ManufacturingMachineService', () => {
     })).rejects.toThrow('Machine not found or version is stale.');
   });
 
+  it('revalidates branch access before reading machine records', async () => {
+    const repository = { list: vi.fn() };
+    const denied = new ManufacturingMachineService(
+      repository as never,
+      {
+        hasPermission: vi.fn().mockResolvedValue(true),
+        hasBranchAccess: vi.fn().mockResolvedValue(false),
+      },
+      { isModuleEnabled: vi.fn().mockResolvedValue(true) },
+      { record: vi.fn() } as never,
+      { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
+    );
+
+    await expect(denied.list(context)).rejects.toThrow('not authorized for this manufacturing branch');
+    expect(repository.list).not.toHaveBeenCalled();
+  });
+
   it('requires manufacturing module and permission', async () => {
     const repository = { list: vi.fn() };
     const disabled = new ManufacturingMachineService(
       repository as never,
-      { hasPermission: vi.fn().mockResolvedValue(true) },
+      { hasPermission: vi.fn().mockResolvedValue(true), hasBranchAccess: vi.fn().mockResolvedValue(true) },
       { isModuleEnabled: vi.fn().mockResolvedValue(false) },
       { record: vi.fn() } as never,
       { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
