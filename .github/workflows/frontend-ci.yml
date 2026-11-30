@@ -19,8 +19,6 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Show formatted refresh test for audit
-        run: dart format --output=show test/auth_refresh_test.dart
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
