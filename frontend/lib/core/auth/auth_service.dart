@@ -394,6 +394,18 @@ class AuthService extends ChangeNotifier {
       if (_accessToken != null) {
         await _secureStorage.write(key: 'access_token', value: _accessToken!);
       }
+
+      // Tenant refresh rotation returns a replacement refresh token. Persist it
+      // before the next request so the client never replays the consumed token.
+      final rotatedRefreshToken = b['refreshToken'];
+      if (rotatedRefreshToken is String && rotatedRefreshToken.isNotEmpty) {
+        _refreshToken = rotatedRefreshToken;
+        await _secureStorage.write(
+          key: 'refresh_token',
+          value: rotatedRefreshToken,
+        );
+      }
+
       notifyListeners();
       return _accessToken != null;
     } catch (_) {
