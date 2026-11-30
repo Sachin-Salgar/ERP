@@ -14,7 +14,7 @@ const runIfDatabase = it;
 
 describe('GET /rbac/roles/:roleId/permissions', () => {
   let pool: Pool | undefined;
-  let app: Awaited<ReturnType<typeof createApplication>> | undefined;
+  let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
     if (app) await app.close();
