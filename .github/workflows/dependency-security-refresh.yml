@@ -77,11 +77,11 @@ jobs:
           pnpm install --lockfile-only --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Audit all npm dependencies
-        run: npm audit --audit-level=high
+      - name: Audit complete dependency tree (including development)
+        run: npm audit --audit-level=moderate
 
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=moderate
 
       - name: Lint backend and tests
         run: npm run quality

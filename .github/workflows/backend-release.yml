@@ -51,8 +51,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Audit npm dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=moderate
 
       - name: Run quality gate
         run: npm run quality
