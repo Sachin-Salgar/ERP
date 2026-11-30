@@ -273,7 +273,7 @@ CREATE POLICY tenant_isolation_policy ON public.user_sessions
 
 DROP POLICY IF EXISTS platform_session_context_policy ON public.user_sessions;
 CREATE POLICY platform_session_context_policy ON public.user_sessions
-  FOR SELECT
+  FOR SELECT TO erp_platform_executor
   USING (
     context_type = 'platform'
     AND tenant_id IS NULL
@@ -283,7 +283,7 @@ CREATE POLICY platform_session_context_policy ON public.user_sessions
 
 DROP POLICY IF EXISTS platform_session_update_policy ON public.user_sessions;
 CREATE POLICY platform_session_update_policy ON public.user_sessions
-  FOR UPDATE
+  FOR UPDATE TO erp_platform_executor
   USING (
     context_type = 'platform'
     AND tenant_id IS NULL
@@ -299,7 +299,7 @@ CREATE POLICY platform_session_update_policy ON public.user_sessions
 
 DROP POLICY IF EXISTS platform_session_insert_policy ON public.user_sessions;
 CREATE POLICY platform_session_insert_policy ON public.user_sessions
-  FOR INSERT
+  FOR INSERT TO erp_platform_executor
   WITH CHECK (
     context_type = 'platform'
     AND tenant_id IS NULL
