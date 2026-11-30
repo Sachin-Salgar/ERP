@@ -4,19 +4,21 @@
 
 ## Authentication flow
 
-The backend authenticates the submitted identity and establishes the user's single
-tenant context from the validated tenant membership:
+The backend authenticates the submitted identity, then resolves all currently usable
+contexts from authoritative identity, credential, membership, tenant, and platform
+state:
 
-1. Resolve the login identifier.
-2. Verify the active credential.
-3. Resolve the user's tenant account.
-4. Create a tenant-scoped session.
-5. Load tenant permissions and enabled modules.
-6. Authorize the requested operation.
+1. Resolve the login identifier and verify the active credential.
+2. Resolve all usable tenant and platform contexts.
+3. For zero contexts, fail safely without creating an application session.
+4. For one context, create that context's session and return its allowlisted destination.
+5. For multiple contexts, issue short-lived pending-selection state only; revalidate the selected context before creating its session.
+6. Load context-appropriate permissions and enabled tenant modules.
+7. Authorize each requested operation on the backend.
 
-Normal login does not include tenant selection. Tenant switching and multi-tenant
-application-user context selection are not supported. Platform administration uses a
-separate platform session and permission domain.
+Login-time context selection is supported under ADR-0042. It does not permit
+post-login tenant switching. Platform administration uses a separate platform
+session and permission domain.
 
 ## Module access model
 
@@ -55,4 +57,4 @@ and navigation. Frontend state is never authoritative.
 
 - [Authentication and Authorization](./07-authentication-and-authorization.md)
 - [Multi-Tenant Architecture](../03-database/11-multi-tenancy.md)
-- [Platform, Tenant, and Branch Architecture](../10-adr/0040-platform-identity-membership-and-context.md)
+- [Unified Login and Platform/Tenant Identity Architecture](../10-adr/0042-unified-login-and-membership-based-context-selection.md)
