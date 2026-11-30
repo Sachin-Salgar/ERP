@@ -80,6 +80,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
 TO erp_platform_executor;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.audit_events TO erp_platform_executor;
 GRANT SELECT ON TABLE public.auth_login_identifiers, public.user_sessions TO erp_platform_executor;
+GRANT INSERT (id, context_type, identity_id, platform_membership_id, refresh_token_hash, is_active, expires_at, login_at, last_activity_at, updated_at, version, security_version) ON TABLE public.user_sessions TO erp_platform_executor;
 -- Platform refresh rotates only the refresh hash and session activity timestamps.
 GRANT UPDATE (refresh_token_hash, last_activity_at, updated_at) ON TABLE public.user_sessions TO erp_platform_executor;
 -- Normalize platform-role memberships. The database owner may retain provider-managed
@@ -306,6 +307,16 @@ CREATE POLICY platform_session_insert_policy ON public.user_sessions
     AND user_id IS NULL
     AND platform_membership_id IS NOT NULL
     AND current_setting('app.platform_session_enabled', true) = 'true'
+    AND EXISTS (
+      SELECT 1
+        FROM public.platform_memberships pm
+        JOIN public.identities i ON i.id = pm.identity_id
+       WHERE pm.id = platform_membership_id
+         AND pm.identity_id = identity_id
+         AND pm.status = 'active'
+         AND pm.revoked_at IS NULL
+         AND i.status = 'active'
+    )
   );
 
 
