@@ -326,6 +326,32 @@ export async function verifyPlatformSecurity(
     throw new Error('Platform session RLS policies must be restricted to erp_platform_executor.');
   }
 
+  const executorSessionInsertColumns = await database.query<{ column_name: string; privilege_type: string }>(
+    `SELECT column_name, privilege_type
+       FROM information_schema.column_privileges
+      WHERE grantee = 'erp_platform_executor'
+        AND table_name = 'user_sessions'
+        AND privilege_type = 'INSERT'
+      ORDER BY column_name`,
+  );
+  const expectedExecutorSessionInsertColumns = [
+    'context_type',
+    'expires_at',
+    'id',
+    'identity_id',
+    'is_active',
+    'last_activity_at',
+    'login_at',
+    'platform_membership_id',
+    'refresh_token_hash',
+    'security_version',
+    'updated_at',
+    'version',
+  ].map((column_name) => ({ column_name, privilege_type: 'INSERT' }));
+  if (JSON.stringify(executorSessionInsertColumns.rows) !== JSON.stringify(expectedExecutorSessionInsertColumns)) {
+    throw new Error('erp_platform_executor session insert privileges do not match the platform-session allowlist.');
+  }
+
   const ownerTables = await database.query<{ table_name: string; privilege_type: string }>(
     `SELECT table_name, privilege_type
      FROM (
