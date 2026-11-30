@@ -25,7 +25,7 @@ flutter --version
 flutter config --enable-web
 
 cd frontend
-flutter pub get
+flutter pub get --enforce-lockfile
 
 API_BASE_URL_VALUE="${API_BASE_URL:-}"
 if [[ -z "${API_BASE_URL_VALUE}" ]]; then
