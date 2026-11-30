@@ -175,6 +175,17 @@ that file to resolve its service initialization and container connection URLs.
 
 ## Stop and logs
 
+To stop the optional Compose stack without deleting PostgreSQL data, run:
+
+```bash
+npm run docker:down
+```
+
+This runs `docker compose down` and preserves the named database volume. Do
+not add `-v` / `--volumes` during routine shutdown; removing the database
+volume is destructive and must be an explicit data-reset decision.
+
+
 To stop the local stack cleanly, stop the backend and frontend processes started by the repo script. Their logs are written to:
 
 - `.local-dev-logs/backend.log`
