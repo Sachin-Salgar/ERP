@@ -31,43 +31,40 @@ The resolution rule is:
 The governing rule is: **direct if exactly one usable context; select only
 when multiple usable contexts exist.**
 
-This ADR is accepted architecture and authorizes implementation planning. It
-does not claim that the capability has been implemented.
+This ADR is the single consolidated, approved authority for identity, membership,
+login-context resolution, platform/tenant separation, sessions, tenant isolation,
+branch boundaries, PostgreSQL RLS, and backend authorization. The implementation
+status is recorded separately from the normative decision below.
 
 ## 2. Context / Problem
 
-The current implementation has separate authentication paths:
-
-- `POST /api/v1/auth/login` creates tenant sessions.
-- `POST /api/v1/auth/platform-login` creates platform sessions.
-- The current Flutter login screen calls only the tenant login endpoint.
-
-Consequently, one identity cannot currently use one login experience to enter
-either a tenant or platform context, and the server does not yet resolve all
-identity-wide contexts before session creation.
-
-The existing architecture already has separate identities, memberships,
-tenant/platform sessions, JWT context claims, and authorization boundaries.
-This decision evolves login-time context resolution without redesigning that
-identity model.
+Historically, tenant and platform authentication were separate flows. The
+current implementation now uses `POST /api/v1/auth/login` for unified
+identity-wide context resolution, retains `POST /api/v1/auth/platform-login`
+for compatibility, and exposes `POST /api/v1/auth/select-context` to complete
+pending selection. The implementation reuses the existing identity,
+credential, membership, tenant/platform session, JWT, and authorization models.
 
 ## 3. Current State
 
-The current implementation is not this decision:
+The current implementation includes:
 
-- Tenant login resolves active login candidates and active tenant users,
-  rejects ambiguous valid tenant candidates, and creates a tenant session.
-- Platform login separately verifies an active identity, active credential, and
-  active platform membership before creating a platform session.
-- Tenant middleware requires a tenant context and rejects platform tokens.
-- Platform middleware requires a platform context and revalidates the platform
-  session, identity, and membership.
-- The frontend stores the server-provided context type and routes tenant
-  sessions to `/dashboard` and platform sessions to `/platform`.
-- No context selector or pending context-selection state currently exists.
+- `unifiedAuthenticationService.authenticate()` resolves zero, one, or multiple
+  usable contexts after credential verification.
+- The login route returns `ZERO` as a safe failure, `DIRECT` with the selected
+  context-specific session, or `SELECT` with server-authorized context choices
+  and a pending selection token.
+- `unifiedAuthenticationService.selectContext()` consumes and revalidates the
+  pending challenge before issuing the selected tenant or platform session.
+- Pending challenges are short-lived, identity-bound, single-use, and stored
+  with a digest plus a canonical server-side security snapshot.
+- The Flutter authentication flow handles direct routing and context selection.
+- Tenant middleware rejects platform tokens; platform middleware revalidates
+  platform session, identity, and membership.
+- The legacy platform-login endpoint remains available for compatibility.
 
-Source code and tests are implementation evidence only. ADR-0040 and the
-current roadmap remain authoritative outside this ADR's accepted scope.
+Source code and tests are implementation evidence for completion and must
+continue to be checked against this decision.
 
 ## 4. Decision Details
 
@@ -463,29 +460,84 @@ Future implementation must test at least:
 18. refresh, logout, revocation, and security-version behavior remain
     context-specific.
 
-## 18. ADR Relationship / Supersession
+## 18. Consolidated Identity, Tenancy, and Security Rules
 
-ADR-0042 does not edit ADR-0040 in place. It supersedes ADR-0040 only for:
+This section consolidates the platform, tenant, branch, authentication, session,
+JWT, authorization, audit, and RLS boundaries into this ADR. It replaces the
+former separate identity/tenancy decision; there is no second tenancy authority.
 
-- identity-wide usable-context resolution;
-- login-time context selection;
-- unified login UX;
-- the relationship between normal login and platform login.
+### Platform / Tenant / Branch hierarchy
 
-ADR-0040 remains authoritative for:
+```text
+Platform
+  └── Tenant
+       └── Branch
+            ├── Users
+            ├── Roles
+            └── Tenant-owned data
+```
 
-- Platform -> Tenant -> Branch hierarchy;
-- tenant isolation;
-- tenant/platform separation;
-- PostgreSQL RLS;
-- backend authority;
-- prohibition of Organization and generic Location;
-- branch not being a login context;
-- session architecture except where this ADR explicitly adds login-time
-  pending selection.
+1. Platform is the system-level administration boundary.
+2. Tenant is the security, authorization, and data-isolation boundary.
+3. Every tenant-owned record belongs to exactly one tenant.
+4. Branch is the only business subdivision below Tenant. Branch is not a tenant,
+   platform context, database, RLS boundary, or independent security boundary.
+5. Branch-specific data uses a domain relationship such as `branch_id` only
+   where the business domain requires it. Branch working context and access are
+   governed in detail by ADR-0041.
+6. Organisation/Organization and generic Location are not additional levels in
+   the current architecture. No generic membership, Organization, or Location
+   model is introduced by this ADR.
 
-ADR-0041 remains unchanged and authoritative for branch working context and
-branch authorization.
+### Tenant and platform authentication/session separation
+
+1. Tenant and platform sessions, JWT context claims, permissions, and
+   authorization remain separate security domains.
+2. A tenant session/JWT cannot satisfy platform authorization.
+3. A platform session/JWT cannot satisfy tenant authorization and does not
+   establish a tenant RLS context.
+4. Platform authorization does not automatically grant tenant application
+   access; any tenant operation must use an explicitly authorized tenant
+   context and the established tenant authorization path.
+5. Session context and `tenantId` are established from validated server state.
+   Client-supplied tenant IDs, hostnames, URLs, query parameters, headers, or
+   local-storage values are never authorization inputs.
+6. Session revocation and identity/membership/security-version checks remain
+   server-authoritative and context-specific.
+
+### Tenant isolation and backend authority
+
+Tenant-owned operations execute within an explicit tenant-scoped database
+transaction. The trusted tenant identifier comes from the authenticated
+server-side tenant session, not from client input. PostgreSQL RLS/FORCE RLS
+remains the final database enforcement boundary. Transaction-local tenant
+context must be set on the same connection that executes protected queries;
+pooled connections must not leak context between requests or tenants.
+
+Backend authorization is authoritative. Frontend visibility, route guards,
+local state, or client-supplied identifiers are UX/request inputs only and must
+never grant access. Web and mobile clients communicate with the ERP backend;
+they never connect directly to PostgreSQL.
+
+### Platform administration and audit
+
+Platform administration uses platform membership, platform-scoped sessions,
+platform permissions, and dedicated platform database execution boundaries.
+Tenant permissions cannot authorize platform operations. Platform audit events
+are distinct from tenant audit events; tenant users cannot read or write
+platform audit records through tenant authorization. Platform bootstrap,
+recovery, and lifecycle operations remain operator-controlled and use the
+repository's approved security procedures.
+
+### Branch and post-login context
+
+Branch is a tenant-internal working context, not a login context. Login-time
+selection chooses among usable tenant/platform security contexts only; it does
+not create branch selection or post-login tenant switching. Branch access is
+revalidated by backend authorization for each operation that requires it.
+
+ADR-0041 remains authoritative for the detailed branch working-context,
+financial-year compatibility, and branch authorization contract.
 
 ## 19. Roadmap Impact
 
@@ -500,27 +552,23 @@ ADR-0042 is accepted architecture. The roadmap should:
 - retain current tenant and platform login behavior as the implementation
   baseline until migration work is complete.
 
-## 20. Future Implementation Sequence
+## 20. Implementation Status
 
-Implementation is authorized but remains pending:
+The repository roadmap records unified login backend and Flutter integration as
+implemented. The implementation includes direct tenant/platform resolution,
+zero-context failure, pending selection, challenge revalidation, context-specific
+session issuance, and frontend routing. The legacy `/auth/platform-login`
+endpoint remains for compatibility; its later removal requires a separate
+compatibility review and governed change.
 
-1. reconcile the roadmap and cross-references;
-2. define the implementation contract for usable contexts from existing
-   authoritative status and authorization rules;
-3. implement identity-wide server-side context resolution;
-4. add direct, select, and zero-context response handling;
-5. add secure pending selection completion;
-6. reuse existing tenant and platform session issuance paths;
-7. add the unified Flutter selector and routing;
-8. retain and internally consolidate `/auth/platform-login`;
-9. add backend, frontend, integration, revocation, replay, and separation
-   tests;
-10. separately govern any later deprecation of `/auth/platform-login`.
+Validation status and any remaining test limitations must be reported from
+current CI/local evidence; this ADR does not imply that every later commit has
+passed every test.
 
 ## 21. Approval Requirement
 
 This authentication-flow and session-management change has been accepted by
 the Architecture Review Board. ADR-0042 authorizes implementation planning and
 implementation of the bounded decision, but does not claim implementation
-completion. No unrelated application, frontend, database, security-policy,
-configuration, or deployment changes are authorized by this document.
+completion. This ADR is the consolidated authority for the identity and tenancy rules above.
+It does not authorize unrelated business-module or infrastructure changes.
