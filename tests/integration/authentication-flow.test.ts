@@ -9,13 +9,14 @@ import { TenantBootstrapService } from '../../src/application/services/tenant-bo
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
-import { createIntegrationFixturePool, createIntegrationApplication } from './database.js';
+import { createIntegrationFixturePool, createIntegrationApplication, createIntegrationApplicationPool } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
 
 describe('Authentication vertical slice', () => {
   let pool: Pool | undefined;
+  let applicationPool: Pool | undefined;
   let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
@@ -25,10 +26,12 @@ describe('Authentication vertical slice', () => {
     if (pool) {
       await pool.end();
     }
+    await applicationPool?.end();
   });
 
   runIfDatabase('implements register-login-me-refresh-logout protected access flow', async () => {
     pool = createIntegrationFixturePool();
+    applicationPool ??= createIntegrationApplicationPool();
 
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
@@ -116,7 +119,7 @@ describe('Authentication vertical slice', () => {
     expect(adminJson.accessToken).toBeTruthy();
     expect(adminJson.refreshToken).toBeTruthy();
     expect(adminJson.user.email).toBe(tenantInput.administrator.email);
-    const loginAudit = await withTenantContext(pool, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
+    const loginAudit = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
       client.query(
         `SELECT action, outcome, correlation_id, metadata
          FROM audit_events
@@ -211,7 +214,7 @@ describe('Authentication vertical slice', () => {
       payload: { identifier: newUserEmail },
     });
     expect(recoveryRequest.statusCode).toBe(200);
-    const recoveryAudit = await withTenantContext(pool, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
+    const recoveryAudit = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
       client.query(
         `SELECT action, outcome, actor_user_id, correlation_id, metadata
          FROM audit_events
@@ -251,7 +254,7 @@ describe('Authentication vertical slice', () => {
     };
     const tenantBResult = await tenantBootstrapService.bootstrapTenant(tenantBInput);
     const wrongHeaderToken = `wrong-header-${randomBytes(24).toString('base64url')}`;
-    await withTenantContext(pool, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
+    await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
       client.query(
         `INSERT INTO password_reset_tokens (tenant_id, user_id, token_hash, expires_at)
          VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes')`,
@@ -267,7 +270,7 @@ describe('Authentication vertical slice', () => {
     expect(wrongHeaderReset.statusCode).toBe(401);
 
     const correctHeaderToken = `correct-header-${randomBytes(24).toString('base64url')}`;
-    await withTenantContext(pool, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
+    await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
       client.query(
         `INSERT INTO password_reset_tokens (tenant_id, user_id, token_hash, expires_at)
          VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes')`,
@@ -391,7 +394,7 @@ describe('Authentication vertical slice', () => {
       payload: { identifier: newUserUsername, password: 'WrongPassword!' },
     });
     expect(wrongPassword.statusCode).toBe(401);
-    const failureAudit = await withTenantContext(pool, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
+    const failureAudit = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
       client.query(
         `SELECT action, outcome, metadata
          FROM audit_events
@@ -419,6 +422,7 @@ describe('Authentication vertical slice', () => {
   runIfDatabase('rejects authentication for inactive users', async () => {
     if (!pool) {
       pool = createIntegrationFixturePool();
+    applicationPool ??= createIntegrationApplicationPool();
     }
 
     const repository = new PostgresPlatformRepository(pool);
@@ -538,6 +542,7 @@ describe('Authentication vertical slice', () => {
   runIfDatabase('rejects authentication for deleted users', async () => {
     if (!pool) {
       pool = createIntegrationFixturePool();
+    applicationPool ??= createIntegrationApplicationPool();
     }
 
     const repository = new PostgresPlatformRepository(pool);
