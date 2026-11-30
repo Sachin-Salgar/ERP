@@ -42,7 +42,7 @@ function platformContext() {
   };
 }
 
-function buildService(contexts: any[]) {
+function buildService(contexts: any[], options: { passwordValid?: boolean; lockedUntil?: Date | null } = {}) {
   let challenge: any;
   const repository = {
     findLoginIdentity: vi.fn(async () => ({
@@ -50,7 +50,7 @@ function buildService(contexts: any[]) {
       identitySecurityVersion: 1,
       secretHash: 'hash',
       failedAttemptCount: 0,
-      lockedUntil: null,
+      lockedUntil: options.lockedUntil ?? null,
     })),
     resolveUsableLoginContexts: vi.fn(async () => ({ identityId, identitySecurityVersion: 1, contexts })),
     authorizeTenantLoginContext: vi.fn(async () => contexts.find((context) => context.contextType === 'tenant')),
@@ -95,7 +95,7 @@ function buildService(contexts: any[]) {
   } as any;
   const service = new UnifiedAuthenticationService(
     repository,
-    { verify: vi.fn(async () => true), hash: vi.fn() },
+    { verify: vi.fn(async () => options.passwordValid ?? true), hash: vi.fn() },
     tokenService,
     tenantAuthenticationService,
   );
@@ -103,6 +103,33 @@ function buildService(contexts: any[]) {
 }
 
 describe('unified authentication', () => {
+  it('applies identity lockout to the dedicated platform login path', async () => {
+    const { service, repository } = buildService([platformContext()], { passwordValid: false });
+    const result = await service.authenticatePlatform('alice@example.com', 'wrong-password');
+    expect(result).toBeNull();
+    expect(repository.recordFailedIdentityLogin).toHaveBeenCalledOnce();
+    expect(repository.createPlatformSession).not.toHaveBeenCalled();
+  });
+
+  it('does not verify credentials while the identity is locked', async () => {
+    const lockedUntil = new Date(Date.now() + 60_000);
+    const { service, repository } = buildService([platformContext()], { lockedUntil });
+    const result = await service.authenticatePlatform('alice@example.com', 'password');
+    expect(result).toBeNull();
+    expect(repository.recordFailedIdentityLogin).not.toHaveBeenCalled();
+    expect(repository.createPlatformSession).not.toHaveBeenCalled();
+  });
+
+  it('issues a platform session only when exactly one platform context is available', async () => {
+    const { service, repository } = buildService([platformContext()]);
+    const result = await service.authenticatePlatform('alice@example.com', 'password');
+    expect(result?.success).toBe(true);
+    expect(result?.accessToken).toBe('access');
+    expect(result?.refreshToken).toBe('refresh');
+    expect(repository.resetFailedIdentityLogin).toHaveBeenCalledOnce();
+    expect(repository.createPlatformSession).toHaveBeenCalledOnce();
+  });
+
   it('creates a tenant session directly for one usable context', async () => {
     const { service, tenantAuthenticationService } = buildService([tenantContext()]);
     const result = await service.authenticate('alice@example.com', 'password');
