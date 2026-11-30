@@ -47,7 +47,13 @@ validation still pending. Sales remains a partial module with bounded
 foundations implemented; its remaining capabilities require their separate
 specifications and dependency boundaries before implementation is selected.
 
-### Validation evidence captured
+### Historical validation evidence captured on referenced refs
+
+The entries in this subsection are historical evidence from the explicitly
+named branches and commits. They are useful implementation history, but they
+must not be interpreted as validation of the current
+`chore/adr42-self-hosted-deployment` branch unless the same commit or workflow
+run explicitly identifies that branch.
 
 - Audit branch `ai/audit-fixes-2026-09` adds the documented `erp_app` bootstrap
   before migrations, standardizes integration CI on Node 22 and `npm ci`,
@@ -392,14 +398,21 @@ The current verification pass must cover:
 11. Browser route deep-link, back/forward, refresh, and shell-persistence verification.
 12. Final security and Core Enterprise audit after technical verification.
 
-**Current evidence:** The audit branch has passed local dependency installation,
-typecheck, lint, build, unit, focused migration/security integration, migration
-recovery, Flutter analyzer, and Flutter tests. GitHub Actions run
-`34677762985` passed database setup, migrations, fixtures, backend startup,
-admin E2E, limited-user E2E, and browser navigation matrix E2E; AI Workflow
-Validation run `34677763002` passed as well. The full local PostgreSQL suite
-still encounters stale shared-database contamination and concurrent RLS setup
-updates, so CI is the authoritative clean-database evidence for this branch.
+**Historical evidence (not current-branch verification):** The referenced
+audit branch reported successful local dependency installation, typecheck,
+lint, build, unit, focused migration/security integration, migration recovery,
+Flutter analyzer, and Flutter tests. GitHub Actions run `34677762985` passed
+database setup, migrations, fixtures, backend startup, admin E2E, limited-user
+E2E, and browser navigation matrix E2E; AI Workflow Validation run
+`34677763002` also passed. These run IDs must be checked against their recorded
+branch and commit before being used as evidence for another ref.
+
+**Current branch verification:** Validation of
+`chore/adr42-self-hosted-deployment` remains pending until CI and the required
+local checks have run against this branch's current commit. Historical results
+do not satisfy that gate. The previously recorded shared-local-PostgreSQL
+contamination and concurrent RLS setup issue remain historical environment
+notes, not proof of a current-branch failure.
 
 **Roadmap rule:** a verification item is not marked COMPLETED until actual repository/CI/deployment evidence supports it.
 
