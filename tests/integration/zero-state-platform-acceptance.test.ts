@@ -167,6 +167,17 @@ describe('fresh zero-state platform acceptance', () => {
     });
     expect(platformLogin.statusCode, platformLogin.body).toBe(200);
     const platformToken = platformLogin.json().accessToken as string;
+
+    const platformRefresh = await request('POST', '/api/v1/auth/refresh', undefined, {
+      refreshToken: platformLogin.json().refreshToken,
+    });
+    expect(platformRefresh.statusCode, platformRefresh.body).toBe(200);
+    expect(platformRefresh.json()).toMatchObject({
+      success: true,
+      contextType: 'platform',
+      tokenType: 'bearer',
+    });
+    expect(platformRefresh.json().accessToken).toBeTruthy();
     const normalLoginWithPlatformCredentials = await request('POST', '/api/v1/auth/login', undefined, {
       identifier: email,
       password,
