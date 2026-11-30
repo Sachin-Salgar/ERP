@@ -117,6 +117,7 @@ const rotatedRefreshResponseSchema = {
     refreshToken: { type: 'string' },
     expiresAt: { type: 'string', format: 'date-time' },
     tokenType: { type: 'string', const: 'bearer' },
+    contextType: { type: 'string', enum: ['tenant', 'platform'] },
     user: {
       type: 'object',
       required: [
