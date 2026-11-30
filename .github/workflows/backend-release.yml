@@ -156,7 +156,4 @@ jobs:
         run: |
           set -euo pipefail
           # Re-tag the exact manifest/index that Trivy scanned. Do not rebuild.
-          docker buildx imagetools create \\
-            --tag "${IMAGE_REPOSITORY}:${RELEASE_TAG}" \\
-            --tag "${IMAGE_REPOSITORY}:sha-${GITHUB_SHA}" \\
-            "${IMAGE_REPOSITORY}@${IMAGE_DIGEST}"
+          docker buildx imagetools create --tag "${IMAGE_REPOSITORY}:${RELEASE_TAG}" --tag "${IMAGE_REPOSITORY}:sha-${GITHUB_SHA}" "${IMAGE_REPOSITORY}@${IMAGE_DIGEST}"
