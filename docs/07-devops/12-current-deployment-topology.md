@@ -1,42 +1,36 @@
-# Current Deployment Topology — 2026-09-21
+# Current Development Deployment Topology
 
-**Status:** Current deployed topology and operator runbook  
-**Authority:** This document records verified deployment evidence. It does not override approved ADRs.  
-**Scope:** Local development, GitHub CI, Vercel frontend, Render backend, and Render PostgreSQL.
+**Status:** Current development target  
+**Authority:** Records the selected development topology; it does not establish production hosting commitments.  
+**Scope:** Vercel Flutter Web, self-hosted Fastify backend, developer-managed PostgreSQL, and CI PostgreSQL.
 
-## 1. Current production topology
+## 1. Development topology
 
 ```text
 Browser
   |
   | HTTPS
   v
-Vercel — Flutter Web
+Vercel — Flutter Web frontend
   |
-  | HTTPS API calls using API_BASE_URL
+  | API_BASE_URL (browser-reachable backend URL)
   v
-Render Web Service — NEW_ERP_FINAL
-  |  https://new-erp-final.onrender.com
-  |  Docker / Node 22 application
+Developer's machine — Fastify backend
   |
-  | DATABASE_URL
+  | DATABASE_URL / PLATFORM_DATABASE_URL
   v
-Render PostgreSQL 18 — erppostgres
-  |
-  +--> erp_app
-  |      normal application CRUD + RLS
-  |
-  +--> erp_platform_executor
-  |      EXECUTE only on approved platform lifecycle procedures
-  |
-  +--> erp_procedure_owner
-  |      NOLOGIN SECURITY DEFINER function owner
-  |
-  +--> erp_user
-         Render-managed database owner/operator
+Developer's machine — PostgreSQL
 ```
 
-The public frontend is deployed at https://erp.salgar.in. The backend is deployed at https://new-erp-final.onrender.com. The frontend never connects directly to PostgreSQL.
+The backend and PostgreSQL are self-hosted on the developer's machine. Vercel
+hosts only the Flutter Web frontend. The frontend never connects directly to
+PostgreSQL.
+
+The backend endpoint must be reachable from browsers/devices that use the
+hosted frontend. A localhost API URL is valid only when the browser is running
+on the same machine as the backend. Network exposure, TLS, reverse proxy, and
+remote-access method must be configured deliberately; they are not silently
+assumed by this repository.
 
 ## 2. Vercel frontend
 
@@ -45,163 +39,72 @@ Repository configuration:
 - Output directory: `frontend/build/web`
 - SPA rewrite: all browser routes to `/index.html`
 - Flutter Web build receives `API_BASE_URL` through `--dart-define`.
-- The frontend treats API_BASE_URL as connectivity configuration, never tenant authority.
-- Production authentication was verified against the deployed backend on 2026-09-21.
+- `API_BASE_URL` is connectivity configuration only, never tenant authority.
 
-The repository does not store Vercel secret/environment values. They remain deployment-platform configuration.
+Only frontend-safe build configuration belongs in Vercel. Do not add
+`DATABASE_URL`, `PLATFORM_DATABASE_URL`, or any privileged provisioning
+connection to Vercel environment variables.
 
-## 3. Render backend
+## 3. Self-hosted backend
 
-Verified Render service:
-- Service: NEW_ERP_FINAL
-- Service ID: `srv-dao1di142hec7383djjg`
-- Branch: `main`
-- Region: Singapore
-- Runtime: Docker
-- Plan: Free
-- Auto deploy: commit to `main`
-- Health endpoint: `/api/v1/health/live`
-- Production Render URL: https://new-erp-final.onrender.com
-
-Runtime credential boundaries:
-| Credential | Runtime purpose |
-|---|---|
-| `DATABASE_URL` | `erp_app`; normal application database access |
-| `PLATFORM_DATABASE_URL` | `erp_platform_executor`; approved platform lifecycle procedures |
-
-The Render Blueprint intentionally does not inject privileged credentials into the web service.
-
-Application startup performs connectivity and platform-security verification. It does not create databases, create roles, run migrations, or perform privileged security bootstrap.
-
-## 4. Render PostgreSQL
-
-Verified database:
-- Name: `erppostgres`
-- ID: `dpg-dao9nb6k1f9s73b7faj0-a`
-- PostgreSQL: 18
-- Database: `erp_database_c17z`
-- Render-managed owner: `erp_user`
-- Region: Singapore
-- Current plan: Free
-- Current expiry shown by Render: 2026-10-21
-
-The Render-managed owner is provider infrastructure and is not an application runtime role.
-
-### Important observed provider state
-
-On 2026-09-21, live catalog inspection showed:
-- `erp_app`: LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS.
-- `erp_platform_executor`: LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS.
-- `erp_procedure_owner`: NOLOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS.
-- `erp`: LOGIN, NOSUPERUSER, CREATEROLE, NOCREATEDB, NOBYPASSRLS.
-- `erp_user`: Render-managed LOGIN owner/admin role.
-
-The Render owner currently retains provider-managed memberships to the four ERP roles. The bootstrap verifier explicitly excludes the current database owner from the application-role membership normalization check so provider-managed ownership does not fail startup.
-
-### Ownership drift finding
-
-Live application tables are currently owned by `erp_user`, while the repository architecture describes `erp` as the object-creating migration role.
-
-This is deployment drift/evidence, not a new architecture decision. Do not silently transfer ownership in production. Any future ownership change must be an explicit migration/provider operation with a rollback plan.
-
-## 5. Database role contract
-
-The intended logical contract remains:
-- `erp`: schema migration/object-creation role.
-- `erp_app`: normal application runtime role.
-- `erp_platform_executor`: narrowly scoped platform procedure executor.
-- `erp_procedure_owner`: SECURITY DEFINER procedure owner.
-- provider-managed database owner/operator: external administrative boundary.
-
-No normal web runtime may use the privileged provider owner.
-
-## 6. Database provisioning lifecycle
-
-The canonical database lifecycle is provider-independent:
+Run the backend from the repository on the developer's machine:
 
 ```text
-Database available
-      ↓
-npm run db:provision
-      ↓
-Preflight
-      ↓
-Migrations
-      ↓
-Security/RLS bootstrap
-      ↓
-Platform administrator bootstrap
-      ↓
-Verification
-      ↓
-Database READY
-      ↓
-Backend starts
+npm run dev
 ```
 
-The provisioner uses:
-- `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator.
-- `DB_MIGRATION_DATABASE_URL`: migration/object-creating role, normally `erp`.
-- `DATABASE_URL`: runtime application role, normally `erp_app`.
+For a compiled build:
 
-The three connections must target the same database. Privileged provisioning
-credentials are deployment-stage credentials and are never placed in the web
-runtime.
+```text
+npm run build
+node dist/main.js
+```
 
-### Local
+The backend uses:
+- `DATABASE_URL`: `erp_app`, normal application/RLS access.
+- `PLATFORM_DATABASE_URL`: `erp_platform_executor`, approved platform procedures only.
 
-Use the same `npm run db:provision` command against the local PostgreSQL
-database. No separate manual migration/security/bootstrap sequence is supported.
+Normal startup performs runtime initialization and health checks only. It
+does not create databases or roles, run migrations, or perform privileged
+security bootstrap.
 
-### CI
+## 4. Developer-managed PostgreSQL
 
-CI provisions a disposable PostgreSQL database through the same canonical
-pipeline, then runs the application/integration/E2E validation.
+The developer owns the PostgreSQL installation, database, roles, passwords,
+availability, backup, and restore. Local connection values belong in the
+uncommitted `.env.local`.
 
-### Render
+Use `npm run db:diagnose` to verify the configured application and test
+connections. Do not invent credentials or silently create/replace a database.
 
-Paid Render services should run `npm run db:provision:compiled` as the
-pre-deploy command. Render runs pre-deploy separately from the running web
-service and documents it for database migrations and other release tasks.
+## 5. Database provisioning
 
-The current Render web service is Free, so native pre-deploy is unavailable.
-The repository therefore keeps provisioning out of `scripts/render-start.sh`.
-A deployment automation mechanism must provide the provisioning stage before
-production releases; the web runtime must never receive the privileged
-provisioning credential.
+When a clean database or schema/security update requires provisioning, run
+the canonical operation deliberately:
 
-### Existing database
+```text
+npm run db:provision
+```
 
-The same pipeline is safe to rerun. Applied migrations are skipped, security
-bootstrap converges on the declared role/RLS contract, platform-admin seeding
-does not overwrite an existing administrator password, and final verification
-must pass.
+The operation uses:
+- `DB_PROVISIONING_DATABASE_URL`: privileged operator connection.
+- `DB_MIGRATION_DATABASE_URL`: migration/object-creating role.
+- `DATABASE_URL`: runtime application connection.
 
-## 8. Seed data
-`scripts/seed-custom-tenant.ts` is a controlled deployment-test fixture, not general production initialization.
+All three must target the same database. Provisioning is not part of normal
+backend startup and privileged credentials must not be exposed to the running
+backend.
 
-It requires explicit:
-- `CUSTOM_TENANT_SEED_ENABLED=true`
-- `CUSTOM_TENANT_SEED_ALLOW_PRODUCTION=true` in production
-- three password environment variables.
+## 6. CI
 
-Passwords must never be committed or placed in `.ai` or documentation.
+CI uses disposable PostgreSQL to validate migrations, role/RLS behavior,
+backend integration tests, and Flutter Web build/tests. CI credentials are
+independent from developer credentials.
 
-## 9. Release safety rule
-Never fix a deployment mismatch by weakening:
-- RLS;
-- `erp_app` role attributes;
-- platform procedure EXECUTE boundaries;
-- function SECURITY DEFINER/search_path protections;
-- tenant context validation;
-- provider/runtime credential separation.
+## 7. Production status
 
-If live provider state differs from the intended architecture, record the drift, preserve the running system, and resolve it through an explicit migration/ADR/operator change.
-
-## 10. Cross references
-- `docs/07-devops/01-deployment-architecture.md`
-- `docs/07-devops/03-environment-management.md`
-- `docs/07-devops/05-ci-cd-pipeline.md`
-- `docs/03-database/16-security-architecture.md`
-- `.ai/workflows/deployment.md`
-- `.ai/workflows/local-deployment.md`
+No production backend or database hosting provider is selected by this
+development topology. Before public production use, decide hosting, secure
+network exposure, TLS, backups, monitoring, recovery, and release automation.
+Do not infer production readiness from Vercel frontend deployment or a local
+backend/database.
