@@ -46,7 +46,9 @@ const descriptions: Record<string, string> = {
     'Comma-separated exact browser origins allowed in production. Development/test also permit loopback HTTP origins.',
 };
 
-function getDefaultValue(schema: z.ZodType): unknown {
+function getDefaultValue(schema: z.ZodType, name: string): unknown {
+  if (name === 'CORS_ALLOWED_ORIGINS') return '';
+
   const parsed = schema.safeParse(undefined);
   return parsed.success ? parsed.data : undefined;
 }
@@ -96,7 +98,7 @@ function escapeCell(value: string): string {
 
 function buildDocument(): string {
   const rows = Object.entries(appConfigSchema.shape).map(([name, schema]) => {
-    const defaultValue = getDefaultValue(schema);
+    const defaultValue = getDefaultValue(schema, name);
     const required = schema.safeParse(undefined).success ? 'No' : 'Yes';
 
     return `| \`${name}\` | ${escapeCell(typeName(schema, name))} | ${required} | ${escapeCell(formatDefault(defaultValue))} | ${escapeCell(descriptions[name] ?? '')} |`;
