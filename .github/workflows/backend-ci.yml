@@ -62,6 +62,14 @@ jobs:
       - name: Build production container
         run: docker build --tag newerp-backend:ci .
 
+      - name: Validate Docker Compose configuration
+        env:
+          DATABASE_DOCKER_URL: postgresql://erp_app:ci-only@postgres:5432/newerp
+          PLATFORM_DATABASE_DOCKER_URL: postgresql://erp_platform_executor:ci-only@postgres:5432/newerp
+        run: |
+          touch .env.local
+          docker compose --env-file .env.local config --quiet
+
       - name: Scan production container
         uses: aquasecurity/trivy-action@v0.36.0
         with:
