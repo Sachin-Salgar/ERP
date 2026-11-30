@@ -332,7 +332,7 @@ describe('Sales authorization proof', () => {
       client.query(`SELECT id FROM sales_quotations WHERE id = $1`, [quotation]),
     );
     expect(rlsHidden.rows).toHaveLength(0);
-    await expect(pool.query(`SELECT id FROM sales_quotations WHERE id = $1`, [quotation])).rejects.toMatchObject({ code: '22P02' });
+    await expect(applicationPool!.query(`SELECT id FROM sales_quotations WHERE id = $1`, [quotation])).rejects.toMatchObject({ code: '22P02' });
 
     await adminPool.query(
       `INSERT INTO user_branch_access (tenant_id, user_id, branch_id) VALUES ($1, $2, $3)`,
