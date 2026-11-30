@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { randomBytes } from 'node:crypto';
 import { beforeAll } from 'vitest';
 import { Pool } from 'pg';
 
@@ -16,10 +17,8 @@ beforeAll(async () => {
     throw new Error('TEST_DATABASE_URL must use the restricted erp_app role for PostgreSQL integration tests.');
   }
   const targetAdminUrl = resolveIntegrationAdminDatabaseUrl();
-  const password = process.env.SECURITY_ROLE_PASSWORD;
-  if (!password) {
-    throw new Error('SECURITY_ROLE_PASSWORD must be configured for PostgreSQL integration tests.');
-  }
+  const password = process.env.SECURITY_ROLE_PASSWORD ?? randomBytes(24).toString('base64url');
+  process.env.SECURITY_ROLE_PASSWORD = password;
   applicationUrl.password = password;
 
   await runMigrations(targetAdminUrl, 'disable');
