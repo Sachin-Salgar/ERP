@@ -129,7 +129,7 @@ const rotatedRefreshResponseSchema = {
       ],
       properties: {
         id: { type: 'string', format: 'uuid' },
-        tenantId: { type: 'string', format: 'uuid' },
+        tenantId: { type: ['string', 'null'], format: 'uuid' },
         defaultBranchId: { type: ['string', 'null'], format: 'uuid' },
         username: { type: 'string' },
         email: { type: 'string', format: 'email' },
