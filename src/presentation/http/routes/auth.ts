@@ -414,6 +414,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         reply.code(200);
         return {
           success: true,
+          contextType: 'platform',
           accessToken,
           refreshToken: newRefreshToken,
           expiresAt: new Date(Date.now() + 1000 * 60 * 60),
