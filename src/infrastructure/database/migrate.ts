@@ -17,7 +17,11 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
     (await tableExists(client, 'platform_memberships')) &&
     (await tableExists(client, 'audit_events')) &&
     (await functionExists(client, 'platform_update_tenant_status(uuid,text)')) &&
-    (await policyExists(client, 'audit_events', 'audit_events_context_visibility_policy')),
+    (
+      (await policyExists(client, 'audit_events', 'audit_events_context_visibility_policy')) ||
+      ((await policyExists(client, 'audit_events', 'audit_events_tenant_context_policy')) &&
+        (await policyExists(client, 'audit_events', 'audit_events_platform_context_policy')))
+    ),
   '0001_customer_master': (client) => tableExists(client, 'customers'),
   '0002_sales': (client) => tableExists(client, 'sales_quotations'),
   '0003_inventory': (client) => tableExists(client, 'inventory_items'),
