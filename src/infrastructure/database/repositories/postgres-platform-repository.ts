@@ -1756,112 +1756,166 @@ export class PostgresPlatformRepository
     const branchId = input.branch.id ?? uuidV7();
     const userId = input.administrator.id ?? uuidV7();
     const roleId = input.role.id ?? uuidV7();
-    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
-      await client.query(
-        'INSERT INTO tenants (id,name,display_name,subdomain,slug,timezone,currency,locale,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-        [
-          tenantId,
-          input.tenant.name,
-          input.tenant.displayName ?? input.tenant.name,
-          input.tenant.subdomain,
-          input.tenant.slug,
-          input.tenant.timezone ?? 'UTC',
-          input.tenant.currency ?? 'USD',
-          input.tenant.locale ?? 'en_US',
-          input.tenant.status ?? 'trial',
-        ],
-      );
-      await client.query(
-        `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
-         SELECT $1, id, true, NOW()
-           FROM modules
-          ON CONFLICT (tenant_id, module_id) DO UPDATE
-            SET enabled = true,
-                enabled_at = NOW(),
-                disabled_at = NULL,
-                disabled_by = NULL`,
-        [tenantId],
-      );
-      await client.query(
-        'INSERT INTO branches (id,tenant_id,code,name,status,is_head_office,is_default,city,country,timezone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-        [
-          branchId,
-          tenantId,
-          input.branch.code ?? `BR-${branchId.slice(0, 8)}`,
-          input.branch.name,
-          input.branch.status ?? 'active',
-          input.branch.isHeadOffice ?? true,
-          input.branch.isDefault ?? true,
-          input.branch.city ?? null,
-          input.branch.country ?? null,
-          input.branch.timezone ?? 'UTC',
-        ],
-      );
-      if (input.initialFinancialYear) {
-        await client.query(
-          `INSERT INTO financial_years (tenant_id,branch_id,name,start_date,end_date,status,is_active)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    const requestedStatus = input.tenant.status ?? 'trial';
+    let platformTenantCreated = false;
+    let tenantDataCommitted = false;
+
+    try {
+      // Create the platform-owned tenant root and module entitlements with the
+      // dedicated executor. erp_app is deliberately not allowed to INSERT tenants.
+      const platformClient = await this.platformPool.connect();
+      try {
+        await platformClient.query('BEGIN');
+        await platformClient.query(
+          'INSERT INTO tenants (id,name,display_name,subdomain,slug,timezone,currency,locale,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
           [
             tenantId,
-            branchId,
-            input.initialFinancialYear.name,
-            input.initialFinancialYear.startDate,
-            input.initialFinancialYear.endDate,
-            input.initialFinancialYear.status ?? 'open',
-            input.initialFinancialYear.isActive ?? true,
+            input.tenant.name,
+            input.tenant.displayName ?? input.tenant.name,
+            input.tenant.subdomain,
+            input.tenant.slug,
+            input.tenant.timezone ?? 'UTC',
+            input.tenant.currency ?? 'USD',
+            input.tenant.locale ?? 'en_US',
+            'suspended',
           ],
         );
+        await platformClient.query(
+          `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
+           SELECT $1, id, true, NOW()
+             FROM modules
+            ON CONFLICT (tenant_id, module_id) DO UPDATE
+              SET enabled = true,
+                  enabled_at = NOW(),
+                  disabled_at = NULL,
+                  disabled_by = NULL`,
+          [tenantId],
+        );
+        await platformClient.query('COMMIT');
+        platformTenantCreated = true;
+      } catch (error) {
+        await platformClient.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        platformClient.release();
       }
-      await client.query(
-        "INSERT INTO users (id,tenant_id,default_branch_id,username,email,password_hash,status) VALUES ($1,$2,$3,$4,$5,$6,'active')",
-        [
-          userId,
-          tenantId,
-          input.administrator.defaultBranchId ?? branchId,
-          input.administrator.username,
-          input.administrator.email,
-          input.administrator.password,
-        ],
+
+      // Tenant-owned bootstrap data is created in one RLS-scoped application
+      // transaction. The tenant remains suspended until all tenant data commits.
+      await withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+        await client.query(
+          'INSERT INTO branches (id,tenant_id,code,name,status,is_head_office,is_default,city,country,timezone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [
+            branchId,
+            tenantId,
+            input.branch.code ?? `BR-${branchId.slice(0, 8)}`,
+            input.branch.name,
+            input.branch.status ?? 'active',
+            input.branch.isHeadOffice ?? true,
+            input.branch.isDefault ?? true,
+            input.branch.city ?? null,
+            input.branch.country ?? null,
+            input.branch.timezone ?? 'UTC',
+          ],
+        );
+        if (input.initialFinancialYear) {
+          await client.query(
+            `INSERT INTO financial_years (tenant_id,branch_id,name,start_date,end_date,status,is_active)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            [
+              tenantId,
+              branchId,
+              input.initialFinancialYear.name,
+              input.initialFinancialYear.startDate,
+              input.initialFinancialYear.endDate,
+              input.initialFinancialYear.status ?? 'open',
+              input.initialFinancialYear.isActive ?? true,
+            ],
+          );
+        }
+        await client.query(
+          "INSERT INTO users (id,tenant_id,default_branch_id,username,email,password_hash,status) VALUES ($1,$2,$3,$4,$5,$6,'active')",
+          [
+            userId,
+            tenantId,
+            input.administrator.defaultBranchId ?? branchId,
+            input.administrator.username,
+            input.administrator.email,
+            input.administrator.password,
+          ],
+        );
+        await client.query(
+          `INSERT INTO tenant_memberships (identity_id, tenant_id, status, activated_at)
+           SELECT identity_id, tenant_id, 'active', NOW()
+             FROM users
+            WHERE id = $1 AND tenant_id = $2
+           ON CONFLICT (identity_id, tenant_id) DO NOTHING`,
+          [userId, tenantId],
+        );
+        await client.query(
+          `INSERT INTO user_branch_access (tenant_id, user_id, branch_id)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (user_id, branch_id, tenant_id) DO NOTHING`,
+          [tenantId, userId, input.administrator.defaultBranchId ?? branchId],
+        );
+        await client.query(
+          'INSERT INTO roles (id,tenant_id,code,name,description,is_system) VALUES ($1,$2,$3,$4,$5,$6)',
+          [
+            roleId,
+            tenantId,
+            input.role.code,
+            input.role.name,
+            input.role.description ?? null,
+            input.role.isSystem ?? true,
+          ],
+        );
+        await client.query(
+          'INSERT INTO user_roles (tenant_id,user_id,role_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
+          [tenantId, userId, roleId],
+        );
+        await client.query(
+          `INSERT INTO role_permissions (tenant_id, role_id, permission_id)
+           SELECT $1, $2, p.id
+             FROM permissions p
+            WHERE p.permission_key = ANY($3::text[])
+            ON CONFLICT DO NOTHING`,
+          [tenantId, roleId, input.permissions],
+        );
+      });
+      tenantDataCommitted = true;
+
+      const activated = await this.platformPool.query(
+        `UPDATE tenants
+            SET status = $1::public.tenant_status_enum, updated_at = NOW()
+          WHERE id = $2 AND status = 'suspended'
+          RETURNING id`,
+        [requestedStatus, tenantId],
       );
-      await client.query(
-        `INSERT INTO tenant_memberships (identity_id, tenant_id, status, activated_at)
-         SELECT identity_id, tenant_id, 'active', NOW()
-           FROM users
-          WHERE id = $1 AND tenant_id = $2
-         ON CONFLICT (identity_id, tenant_id) DO NOTHING`,
-        [userId, tenantId],
-      );
-      await client.query(
-        `INSERT INTO user_branch_access (tenant_id, user_id, branch_id)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (user_id, branch_id, tenant_id) DO NOTHING`,
-        [tenantId, userId, input.administrator.defaultBranchId ?? branchId],
-      );
-      await client.query(
-        'INSERT INTO roles (id,tenant_id,code,name,description,is_system) VALUES ($1,$2,$3,$4,$5,$6)',
-        [
-          roleId,
-          tenantId,
-          input.role.code,
-          input.role.name,
-          input.role.description ?? null,
-          input.role.isSystem ?? true,
-        ],
-      );
-      await client.query(
-        'INSERT INTO user_roles (tenant_id,user_id,role_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
-        [tenantId, userId, roleId],
-      );
-      await client.query(
-        `INSERT INTO role_permissions (tenant_id, role_id, permission_id)
-         SELECT $1, $2, p.id
-           FROM permissions p
-          WHERE p.permission_key = ANY($3::text[])
-          ON CONFLICT DO NOTHING`,
-        [tenantId, roleId, input.permissions],
-      );
+      if (activated.rowCount !== 1) {
+        throw new Error('Tenant bootstrap data committed but the tenant could not be activated.');
+      }
+
       return { tenantId, branchId, userId, roleId };
-    });
+    } catch (error) {
+      if (platformTenantCreated && !tenantDataCommitted) {
+        try {
+          await this.platformPool.query('DELETE FROM tenant_modules WHERE tenant_id = $1', [tenantId]);
+          await this.platformPool.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+        } catch (cleanupError) {
+          throw new AggregateError(
+            [error, cleanupError],
+            'Tenant bootstrap failed and platform tenant cleanup also failed.',
+          );
+        }
+      }
+      if (platformTenantCreated && tenantDataCommitted) {
+        throw new Error(
+          'Tenant bootstrap data committed but final activation failed; the tenant remains suspended for safe recovery.',
+          { cause: error },
+        );
+      }
+      throw error;
+    }
   }
 
   async generateBranchCode(tenantId: string, branchId: string): Promise<string> {
