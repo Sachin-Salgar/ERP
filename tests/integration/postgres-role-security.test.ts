@@ -248,6 +248,33 @@ describe('PostgreSQL platform security boundary', () => {
     );
     expect(executorSequences.rows).toEqual([]);
 
+    const executorSessionColumns = await admin.query<{
+      can_update_refresh_hash: boolean;
+      can_update_last_activity: boolean;
+      can_update_updated_at: boolean;
+      can_update_membership: boolean;
+    }>(
+      `SELECT
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'refresh_token_hash', 'UPDATE') AS can_update_refresh_hash,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'last_activity_at', 'UPDATE') AS can_update_last_activity,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'updated_at', 'UPDATE') AS can_update_updated_at,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'platform_membership_id', 'UPDATE') AS can_update_membership`,
+    );
+    expect(executorSessionColumns.rows[0]).toEqual({
+      can_update_refresh_hash: true,
+      can_update_last_activity: true,
+      can_update_updated_at: true,
+      can_update_membership: false,
+    });
+
+    const platformSessionUpdatePolicy = await admin.query<{ cmd: string }>(
+      `SELECT cmd FROM pg_policies
+       WHERE schemaname = 'public'
+         AND tablename = 'user_sessions'
+         AND policyname = 'platform_session_update_policy'`,
+    );
+    expect(platformSessionUpdatePolicy.rows).toEqual([{ cmd: 'UPDATE' }]);
+
     const executor = new Pool({ connectionString: roleUrl('erp_platform_executor'), ssl: false });
     try {
       await expect(executor.query('SELECT permission_key FROM platform_permissions LIMIT 1')).resolves.toMatchObject({
