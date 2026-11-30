@@ -15,13 +15,15 @@ Use the repository's governance hierarchy exactly as defined by `docs/00-overvie
 5. **Source code and tests** — evidence of current implementation, not architectural authority.
 6. **AI inference** — lowest authority and never sufficient to override repository evidence.
 
-## Current Tenancy Authority
+## Current Identity and Tenancy Authority
 
-`docs/10-adr/0040-platform-identity-membership-and-context.md` is the approved
-architectural authority for Platform, Tenant, Branch, authentication, platform
-administration, deployment, and RLS boundaries.
+`docs/10-adr/0042-unified-login-and-membership-based-context-selection.md` is the
+single approved authority for identity, memberships, unified login, platform and
+tenant sessions, Platform → Tenant → Branch boundaries, authorization, audit,
+and PostgreSQL RLS. ADR-0041 remains authoritative for detailed branch working
+context and branch authorization.
 
-The current hierarchy is:
+The hierarchy is:
 
 ```text
 Platform
@@ -29,51 +31,39 @@ Platform
        └── Branch
             ├── Users
             ├── Roles
-            └── Data
+            └── Tenant-owned data
 ```
 
-The ERP is multi-tenant at the platform level. Tenant is the security, authorization,
-and data-isolation boundary. A normal application user belongs to exactly one tenant,
-and normal login establishes that tenant automatically. Tenant switching and
-multi-tenant user context selection are not supported. Branch is a business
-subdivision inside a tenant and is not another security tenant. Organisation and
-Location are not current architecture levels.
+A login identity may have more than one usable tenant and/or platform context.
+The backend resolves those contexts after credential verification:
+- zero usable contexts: fail safely; issue no application session;
+- exactly one usable context: issue that context's session directly;
+- multiple usable contexts: issue only short-lived pending-selection state,
+  then revalidate the chosen context before issuing a session.
 
-### Authentication / working-context UX contract
+This is login-time context selection, not post-login tenant switching. Branch
+is a tenant-internal business working context and never a login or RLS context.
+Tenant remains the security, authorization, and data-isolation boundary.
+Organization and generic Location are not architecture hierarchy or generic
+membership levels.
+
+### Authentication and security contract
 
 - The configured API URL is connectivity configuration only and is never tenant authority.
-- Credential verification establishes the user's single tenant context automatically.
-- Normal login does not show a tenant selector and does not support tenant switching.
-- Branch access is evaluated only where a domain operation requires branch distinction.
-- Working-context changes cannot change the authenticated tenant.
-- Web and mobile clients connect to the configured ERP backend endpoint and never directly to PostgreSQL.
-- Deployment URL/API endpoint is connectivity configuration only. Hostname, custom domain, deployment configuration, or client-supplied tenant identifiers must not be treated as authoritative tenant identity.
-
-For platform work, the canonical security lifecycle is:
-
-```text
-Authenticated Identity
-  ↓
-Platform Membership
-  ↓
-Platform-scoped Session
-  ↓
-Platform Permission
-  ↓
-Dedicated Platform Executor / Approved Procedure
-```
+- Tenant and platform sessions, JWT claims, permissions, and authorization remain separate.
+- A tenant session cannot authorize platform operations; a platform session cannot establish tenant authorization or tenant RLS context.
+- The backend revalidates identity, membership, revocation, and session state; frontend state is never authorization authority.
+- Pending context-selection state is short-lived, identity-bound, single-use, and non-authorizing. It cannot access normal APIs or establish `app.current_tenant_id`.
+- PostgreSQL RLS/FORCE RLS remains the final tenant-isolation boundary. Tenant context is transaction-local on the same connection as protected queries.
+- Web/mobile clients connect to the ERP backend and never directly to PostgreSQL.
+- Deployment hostname, custom domain, client-supplied tenant IDs, query parameters, headers, and local-storage values are never authoritative tenant identity.
 
 ### Platform administration boundary
 
-The approved operator bootstrap is `npm exec tsx scripts/platform-admin.ts bootstrap <email>`.
-It creates the first identity, local credential, active platform membership, protected
-`platform_owner` role assignment, and platform audit event. The custom tenant seed does
-not create a platform administrator; it creates tenant users and tenant memberships.
-Platform recovery is the separate operator-only `recover` command.
-
-Platform administration is a distinct platform context with separate platform
-membership, session, permissions, bootstrap, and audit rules. It does not change the
-normal user's single-tenant application model.
+Platform administration uses a distinct platform context, platform membership,
+platform-scoped session, platform permissions, dedicated platform executor,
+operator bootstrap/recovery, and platform audit. It does not inherit tenant
+permissions. Tenant audit and platform audit remain separate.
 
 ## Document status
 
