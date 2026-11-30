@@ -125,11 +125,12 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE erp WITH LOGIN PASSWORD 'postgres-ci-only' NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS;
           CREATE ROLE erp_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOLOGIN;
-          CREATE DATABASE newerp_test OWNER erp;
+          CREATE ROLE newerp_test_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE DATABASE newerp_test OWNER newerp_test_owner;
           SQL
           psql -h 127.0.0.1 -U postgres -d newerp_test -v ON_ERROR_STOP=1 <<'SQL'
-          ALTER SCHEMA public OWNER TO erp;
-          GRANT ALL ON SCHEMA public TO erp;
+          ALTER SCHEMA public OWNER TO newerp_test_owner;
+          GRANT ALL ON SCHEMA public TO newerp_test_owner;
           SQL
 
       - name: Integration tests
