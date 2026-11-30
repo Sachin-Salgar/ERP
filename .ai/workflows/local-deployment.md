@@ -142,8 +142,21 @@ Configure both URL sets in `.env.local`:
 - `DATABASE_DOCKER_URL` uses `postgres:5432` and the `erp_app` role.
 - `PLATFORM_DATABASE_DOCKER_URL`, when platform procedures are enabled,
   uses `postgres:5432` and the `erp_platform_executor` role.
+- `POSTGRES_PASSWORD` is the PostgreSQL container bootstrap password.
 
-Provision the database before starting the backend container:
+Create a separate runtime-only environment file from
+`.env.runtime.example`:
+
+```bash
+cp .env.runtime.example .env.runtime
+```
+
+Replace its development placeholders. `.env.runtime` may contain only
+application runtime configuration and runtime secrets. Never copy
+`.env.local` into `.env.runtime`: the latter must not contain database
+provisioning/migration URLs, PostgreSQL administrator credentials, or
+platform-admin bootstrap secrets. The Compose PostgreSQL service receives
+only its three `POSTGRES_*` initialization variables.
 
 ```bash
 docker compose --env-file .env.local up -d postgres
@@ -151,12 +164,14 @@ npm run db:provision
 docker compose --env-file .env.local up -d --build backend
 ```
 
-The Compose backend overrides only its runtime `DATABASE_URL`,
-`PLATFORM_DATABASE_URL`, and database SSL mode. Privileged provisioning and
-migration URLs remain host-side operator configuration and are not passed to
-the backend container. Do not use `docker compose up` without
-`--env-file .env.local`; Compose needs that file to resolve the container
-connection URLs as well as to populate the service environment.
+The Compose backend reads `.env.runtime` and overrides only its runtime
+`DATABASE_URL`, `PLATFORM_DATABASE_URL`, and database SSL mode. The PostgreSQL
+container receives only `POSTGRES_DB`, `POSTGRES_USER`, and
+`POSTGRES_PASSWORD`. Privileged provisioning/migration URLs, PostgreSQL
+administrator credentials, and platform-admin bootstrap secrets remain
+host-side operator configuration and are not passed to either container.
+Do not use `docker compose up` without `--env-file .env.local`; Compose needs
+that file to resolve its service initialization and container connection URLs.
 
 ## Stop and logs
 
