@@ -95,7 +95,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       login: { enabled: true },
       capabilities: {
         apiVersion: 'v1',
-        tenantSelection: false,
+        tenantSelection: true,
+        contextSelection: true,
         platformAdministration: true,
         branchAccess: true,
       },
