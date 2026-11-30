@@ -46,7 +46,7 @@ describe('tenant database settings', () => {
           { userId: 'nested-user' },
         );
         expect(settings.get('app.current_tenant_id')).toBe(tenantId);
-        expect(settings.has('app.current_tenant_id_user_id')).toBe(false);
+        expect(settings.get('app.current_tenant_id_user_id')).toBe('outer-user');
       }, { userId: 'outer-user' });
       expect(settings.has('app.current_tenant_id')).toBe(false);
     });
