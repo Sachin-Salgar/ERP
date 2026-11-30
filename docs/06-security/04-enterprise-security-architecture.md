@@ -83,17 +83,24 @@ Identity lifecycle includes provisioning, verification, activation, role/access 
 
 ## 7. Authentication and Session Management
 
-Authentication establishes user identity and the user's single tenant context.
-Platform administration uses a distinct platform context.
+Authentication establishes identity, then resolves all currently usable tenant
+and platform contexts under ADR-0042. Zero contexts fail safely; one context
+creates a direct context-specific session; multiple contexts require secure
+login-time selection and server-side revalidation. Platform administration
+uses a distinct platform context and session.
 
 The canonical security sequence is:
 
 ```text
 Authenticate Identity
   ↓
-Validate the user's tenant membership
+Resolve usable tenant/platform memberships
   ↓
-Create tenant-scoped session
+Zero / Direct / Pending Selection
+  ↓
+Revalidate selected context
+  ↓
+Create context-specific session
 ```
 
 Session controls include validation, expiration, renewal, forced logout, revocation, and reauthentication for sensitive operations where required.
@@ -213,19 +220,20 @@ Privileged database roles that can bypass RLS are administrative exceptions and 
 ## 12. Security Invariants
 
 1. Authentication establishes identity.
-2. Tenant membership establishes eligible tenant access.
-3. The authenticated application user has exactly one tenant context.
-4. Normal login establishes that tenant automatically.
-5. Tenant switching and tenant context selection are not supported.
-6. Deployment URL/API endpoint is connectivity configuration, not tenant authorization.
-7. `TenantContext` comes from the trusted tenant-scoped session.
-8. Missing, invalid, expired, or unauthorized tenant context fails closed.
-9. Every tenant-owned DB transaction establishes `SET LOCAL app.current_tenant_id` before tenant-owned access.
-10. RLS remains mandatory for tenant-owned tables.
-11. Frontend state never constitutes tenant isolation.
-12. Mobile and web clients use the same backend security contract.
-13. PostgreSQL is never directly exposed to clients.
-14. Business modules cannot create independent tenant-resolution mechanisms.
+2. Membership and associated lifecycle state determine eligible tenant/platform contexts.
+3. Zero usable contexts fail safely without an application session.
+4. One usable context is established directly; multiple contexts require login-time selection and revalidation.
+5. Post-login tenant switching is not supported.
+6. Tenant and platform sessions, JWTs, and permissions remain separate.
+7. Deployment URL/API endpoint is connectivity configuration, not tenant authorization.
+8. `TenantContext` comes only from the trusted tenant-scoped session.
+9. Missing, invalid, expired, revoked, or unauthorized context fails closed.
+10. Every tenant-owned DB transaction establishes `SET LOCAL app.current_tenant_id` before tenant-owned access.
+11. RLS remains mandatory for tenant-owned tables.
+12. Frontend state never constitutes tenant isolation.
+13. Mobile and web clients use the same backend security contract.
+14. PostgreSQL is never directly exposed to clients.
+15. Business modules cannot create independent tenant-resolution mechanisms.
 
 ## 13. Secrets, Cryptography, and Certificates
 
