@@ -67,8 +67,6 @@ describe('fresh zero-state platform acceptance', () => {
     for (const role of ['erp_app', 'erp_platform_executor']) {
       await setupPool.query(`ALTER ROLE "${role}" LOGIN PASSWORD '${rolePassword.replaceAll("'", "''")}'`);
     }
-    await setupPool.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO erp_app');
-    await setupPool.query('GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO erp_app');
     await new PlatformBootstrapService(new PostgresPlatformRepository(setupPool)).seedReferenceData();
     const retiredPermissions = await setupPool.query(
       `SELECT permission_key
