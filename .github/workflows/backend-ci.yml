@@ -360,3 +360,30 @@ jobs:
 
       - name: Audit complete dependency tree (including development)
         run: npm audit --audit-level=moderate
+
+  pnpm-dependency-security-audit:
+    name: pnpm production and development security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.28.2
+
+      - name: Verify pnpm lockfile is frozen
+        run: pnpm install --lockfile-only --frozen-lockfile --ignore-scripts
+
+      - name: Audit production pnpm dependency tree
+        run: pnpm audit --prod --audit-level=moderate
+
+      - name: Audit development pnpm dependency tree
+        run: pnpm audit --dev --audit-level=moderate

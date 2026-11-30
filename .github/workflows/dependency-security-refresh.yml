@@ -83,6 +83,12 @@ jobs:
       - name: Audit production dependency tree
         run: npm audit --omit=dev --audit-level=moderate
 
+      - name: Audit production pnpm dependency tree
+        run: pnpm audit --prod --audit-level=moderate
+
+      - name: Audit development pnpm dependency tree
+        run: pnpm audit --dev --audit-level=moderate
+
       - name: Lint backend and tests
         run: npm run quality
 
