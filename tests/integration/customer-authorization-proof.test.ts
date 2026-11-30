@@ -54,7 +54,7 @@ function buildTenantSeed(baseName: string, suffix: string, permissions: string[]
   };
 }
 
-async function loginTenant(app: Awaited<ReturnType<typeof createApplication>>, seed: ReturnType<typeof buildTenantSeed>, tenantId: string) {
+async function loginTenant(app: Awaited<ReturnType<typeof createIntegrationApplication>>, seed: ReturnType<typeof buildTenantSeed>, tenantId: string) {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',
@@ -75,7 +75,7 @@ async function loginTenant(app: Awaited<ReturnType<typeof createApplication>>, s
 describe('Customer authorization proof', () => {
   let pool: Pool | undefined;
   let adminPool: Pool | undefined;
-  let app: Awaited<ReturnType<typeof createApplication>> | undefined;
+  let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
     if (app) {
