@@ -404,16 +404,9 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         };
       }
 
-      const rotated = await request.server.refreshTokenRotationService.rotate(body.refreshToken);
-      reply.code(200);
-      return {
-        success: true,
-        accessToken: rotated.accessToken,
-        refreshToken: rotated.refreshToken,
-        expiresAt: new Date(Date.now() + rotated.expiresIn * 1000),
-        tokenType: 'bearer',
-        user: sanitizeUser(rotated.user),
-      };
+      // Tenant refresh tokens are rotated by the application preHandler before
+      // this route handler. Only platform refresh tokens reach this branch.
+      throw new UnauthorizedError('Refresh token context is invalid or already handled.');
     },
   );
   fastify.get(
