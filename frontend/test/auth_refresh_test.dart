@@ -37,7 +37,10 @@ void main() {
     final client = MockClient((request) async {
       if (request.url.path == '/api/v1/bootstrap') {
         return http.Response(
-          jsonEncode({'success': true, 'deployment': {'environment': 'test'}}),
+          jsonEncode({
+            'success': true,
+            'deployment': {'environment': 'test'},
+          }),
           200,
           headers: {'content-type': 'application/json'},
         );
