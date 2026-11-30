@@ -1,4 +1,4 @@
-import { createHash, createPublicKey } from 'node:crypto';
+import { createHash, createPublicKey, randomUUID } from 'node:crypto';
 import jwt, { decode, type JwtPayload } from 'jsonwebtoken';
 
 import type { TokenService } from '../../application/contracts/security.js';
@@ -62,8 +62,9 @@ export class RotatingJwtTokenService implements TokenService {
     contextType?: 'tenant' | 'platform';
     membershipId?: string;
     expiresInSeconds?: number;
+    tokenId?: string;
   }): string {
-    return this.signToken('access', input);
+    return this.signToken('access', { ...input, tokenId: input.tokenId ?? randomUUID() });
   }
 
   createRefreshToken(input: {
@@ -74,8 +75,9 @@ export class RotatingJwtTokenService implements TokenService {
     contextType?: 'tenant' | 'platform';
     membershipId?: string;
     expiresInSeconds?: number;
+    tokenId?: string;
   }): string {
-    return this.signToken('refresh', input);
+    return this.signToken('refresh', { ...input, tokenId: input.tokenId ?? randomUUID() });
   }
 
   verifyAccessToken(token: string): AccessTokenClaims {
@@ -119,6 +121,7 @@ export class RotatingJwtTokenService implements TokenService {
       contextType?: 'tenant' | 'platform';
       membershipId?: string;
       expiresInSeconds?: number;
+      tokenId?: string;
     },
   ): string {
     const expiresInSeconds = input.expiresInSeconds ?? (tokenType === 'access' ? 60 * 60 : 60 * 60 * 24 * 14);
@@ -131,6 +134,7 @@ export class RotatingJwtTokenService implements TokenService {
         membershipId: input.membershipId,
         tokenType,
         iss: this.options.issuer,
+        jti: input.tokenId ?? randomUUID(),
       },
       this.activeKey.privateKeyPem!,
       {
