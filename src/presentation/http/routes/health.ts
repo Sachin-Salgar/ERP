@@ -39,7 +39,7 @@ const getHealthReport = async (fastify: Parameters<FastifyPluginAsync>[0]) => {
       uptime: Math.floor(process.uptime()),
       memory: process.memoryUsage(),
     };
-  } catch (error) {
+  } catch {
     return {
       status: 'degraded',
       database: {
