@@ -8,6 +8,7 @@ import { parseAppConfig, resolveDatabaseUrl } from '../../src/config/schema.js';
 import {
   createIntegrationAdminPool,
   createIntegrationFixturePool,
+  createIntegrationApplication,
   resolveIntegrationAdminDatabaseUrl,
   resolveIntegrationApplicationDatabaseUrl,
 } from './database.js';
