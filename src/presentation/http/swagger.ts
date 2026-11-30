@@ -311,11 +311,12 @@ export const authSchemas = {
   refreshResponse: z.object({
     success: z.boolean().describe('Always true'),
     accessToken: z.string(),
+    refreshToken: z.string(),
     expiresAt: z.string().datetime(),
     tokenType: z.string().describe('Always "bearer"'),
     user: z.object({
       id: z.string().uuid(),
-      tenantId: z.string().uuid(),
+      tenantId: z.string().uuid().nullable(),
       defaultBranchId: z.string().uuid().nullable(),
       username: z.string(),
       email: z.string().email(),
@@ -326,7 +327,7 @@ export const authSchemas = {
     success: z.boolean().describe('Always true'),
     user: z.object({
       id: z.string().uuid(),
-      tenantId: z.string().uuid(),
+      tenantId: z.string().uuid().nullable(),
       defaultBranchId: z.string().uuid().nullable(),
       username: z.string(),
       email: z.string().email(),
