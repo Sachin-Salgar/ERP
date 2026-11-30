@@ -4,52 +4,6 @@ import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { recordSecurityEvent } from '../security-audit.js';
 
 const tenantAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
-  fastify.post<{
-    Body: {
-      name: string;
-      displayName?: string;
-      subdomain: string;
-      slug: string;
-      administrator: { username: string; email: string; password: string };
-      branch: { name: string };
-      role?: { code?: string; name?: string };
-    };
-  }>('/tenants', { preHandler: [requireAuth, requirePermission('tenant.create')] }, async (request, reply) => {
-    const body = request.body;
-    if (!request.tenantId) throw new ValidationError('Platform tenant context is required.');
-    const permissions = (await request.server.authorizationService.listPermissions(request.tenantId)).map(
-      (permission) => permission.permissionKey,
-    );
-    const result = await request.server.tenantBootstrapService.bootstrapTenant({
-      tenant: {
-        name: body.name,
-        displayName: body.displayName,
-        subdomain: body.subdomain,
-        slug: body.slug,
-        status: 'active',
-      },
-      branch: { name: body.branch.name, isDefault: true, isHeadOffice: true },
-      administrator: {
-        username: body.administrator.username,
-        email: body.administrator.email,
-        password: body.administrator.password,
-      },
-      role: {
-        code: body.role?.code ?? 'tenant_admin',
-        name: body.role?.name ?? 'Tenant Administrator',
-        isSystem: true,
-      },
-      permissions,
-    });
-    reply.code(201);
-    return {
-      success: true,
-      tenantId: result.tenantId,
-      branchId: result.branchId,
-      userId: result.userId,
-      roleId: result.roleId,
-    };
-  });
   fastify.get('/tenants/current', { preHandler: [requireAuth, requirePermission('tenant.read')] }, async (request) => {
     if (!request.tenantId) throw new ValidationError('Tenant context is required.');
     const tenant = await request.server.tenantAdministrationService.get(request.tenantId);
