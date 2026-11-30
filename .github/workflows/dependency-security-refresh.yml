@@ -60,7 +60,7 @@ jobs:
           npm uninstall zod-to-json-schema --ignore-scripts
 
       - name: Upgrade vulnerable test and migration toolchain
-        run: npm install --save-dev vitest@latest drizzle-kit@latest --ignore-scripts
+        run: npm install --save-dev vitest@latest vite@latest drizzle-kit@latest --ignore-scripts
 
       - name: Clean install from regenerated npm lockfile
         run: npm ci
