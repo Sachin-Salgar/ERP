@@ -6,8 +6,8 @@ import { Client } from 'pg';
 
 import { runMigrations } from '../../src/infrastructure/database/migrate.js';
 import { resolveDatabaseUrl } from '../../src/config/schema.js';
-import { resolveIntegrationAdminDatabaseUrl } from './database.js';
-import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/platform-security.js';
+import { resolveIntegrationAdminDatabaseUrl, resolveIntegrationPlatformDatabaseUrl } from './database.js';
+import { runPlatformSecurityBootstrap, verifyPlatformSecurity } from '../../src/infrastructure/database/platform-security.js';
 
 dotenv.config({ path: '.env.local' });
 
@@ -73,6 +73,16 @@ describe('production-equivalent migration role', () => {
         await runPlatformSecurityBootstrap(securityAdmin);
       } finally {
         await securityAdmin.end();
+      }
+
+      const platformUrl = new URL(resolveIntegrationPlatformDatabaseUrl());
+      platformUrl.pathname = `/${databaseName}`;
+      const platformVerification = new Client({ connectionString: platformUrl.toString(), ssl: false });
+      await platformVerification.connect();
+      try {
+        await expect(verifyPlatformSecurity(platformVerification)).resolves.toBeUndefined();
+      } finally {
+        await platformVerification.end();
       }
 
       const verification = new Client({ connectionString: sourceUrl.toString(), ssl: false });

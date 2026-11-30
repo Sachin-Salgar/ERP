@@ -201,9 +201,11 @@ export async function verifyPlatformSecurity(
            has_schema_privilege('erp_procedure_owner', 'public', 'CREATE') AS owner_create,
 
             EXISTS (
-             SELECT 1 FROM information_schema.role_usage_grants
-             WHERE grantee = 'erp_procedure_owner'
-               AND object_type = 'SEQUENCE'
+            SELECT 1
+            FROM pg_class seq
+            CROSS JOIN LATERAL aclexplode(COALESCE(seq.relacl, acldefault('S', seq.relowner))) privilege
+            WHERE seq.relkind = 'S'
+              AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_procedure_owner')
             ) AS owner_sequence_access,
             EXISTS (
              SELECT 1 FROM pg_class
@@ -235,30 +237,35 @@ export async function verifyPlatformSecurity(
     throw new Error('Platform database, schema, or dedicated-role privileges are too broad.');
   }
   const appTablePrivileges = await database.query(
-    `SELECT privilege_type
-     FROM information_schema.role_table_grants
-     WHERE grantee = 'erp_app'
-       AND privilege_type NOT IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')`,
+    `SELECT privilege.privilege_type
+     FROM pg_class rel
+     CROSS JOIN LATERAL aclexplode(COALESCE(rel.relacl, acldefault('r', rel.relowner))) privilege
+     WHERE rel.relkind IN ('r', 'p', 'v', 'm', 'f')
+       AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_app')
+       AND privilege.privilege_type NOT IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')`,
   );
   if (appTablePrivileges.rowCount !== 0) {
     throw new Error('erp_app retains an unexpected table privilege.');
   }
   const appSequencePrivileges = await database.query(
-    `SELECT privilege_type
-     FROM information_schema.role_usage_grants
-     WHERE grantee = 'erp_app'
-       AND object_type = 'SEQUENCE'
-       AND privilege_type NOT IN ('USAGE', 'SELECT', 'UPDATE')`,
+    `SELECT privilege.privilege_type
+     FROM pg_class seq
+     CROSS JOIN LATERAL aclexplode(COALESCE(seq.relacl, acldefault('S', seq.relowner))) privilege
+     WHERE seq.relkind = 'S'
+       AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_app')
+       AND privilege.privilege_type NOT IN ('USAGE', 'SELECT', 'UPDATE')`,
   );
   if (appSequencePrivileges.rowCount !== 0) {
     throw new Error('erp_app retains an unexpected sequence privilege.');
   }
 
   const executorTablePrivileges = await database.query<{ table_name: string; privilege_type: string }>(
-    `SELECT table_name, privilege_type
-     FROM information_schema.role_table_grants
-     WHERE grantee = 'erp_platform_executor'
-     ORDER BY table_name, privilege_type`,
+    `SELECT rel.relname AS table_name, privilege.privilege_type
+     FROM pg_class rel
+     CROSS JOIN LATERAL aclexplode(COALESCE(rel.relacl, acldefault('r', rel.relowner))) privilege
+     WHERE rel.relkind IN ('r', 'p', 'v', 'm', 'f')
+       AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_platform_executor')
+     ORDER BY rel.relname, privilege.privilege_type`,
   );
   const executorCrudTables = [
     'audit_events',
@@ -289,12 +296,18 @@ export async function verifyPlatformSecurity(
   }
 
   const executorSessionColumnPrivileges = await database.query<{ column_name: string; privilege_type: string }>(
-    `SELECT column_name, privilege_type
-       FROM information_schema.column_privileges
-      WHERE grantee = 'erp_platform_executor'
-        AND table_name = 'user_sessions'
-        AND privilege_type = 'UPDATE'
-      ORDER BY column_name`,
+    `SELECT att.attname AS column_name, privilege.privilege_type
+       FROM pg_attribute att
+       JOIN pg_class rel ON rel.oid = att.attrelid
+       JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+       CROSS JOIN LATERAL aclexplode(COALESCE(att.attacl, '{}'::aclitem[])) privilege
+      WHERE ns.nspname = 'public'
+        AND rel.relname = 'user_sessions'
+        AND att.attnum > 0
+        AND NOT att.attisdropped
+        AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_platform_executor')
+        AND privilege.privilege_type = 'UPDATE'
+      ORDER BY att.attname`,
   );
   const expectedExecutorSessionColumnPrivileges = [
     { column_name: 'is_active', privilege_type: 'UPDATE' },
@@ -333,12 +346,18 @@ export async function verifyPlatformSecurity(
   }
 
   const executorSessionInsertColumns = await database.query<{ column_name: string; privilege_type: string }>(
-    `SELECT column_name, privilege_type
-       FROM information_schema.column_privileges
-      WHERE grantee = 'erp_platform_executor'
-        AND table_name = 'user_sessions'
-        AND privilege_type = 'INSERT'
-      ORDER BY column_name`,
+    `SELECT att.attname AS column_name, privilege.privilege_type
+       FROM pg_attribute att
+       JOIN pg_class rel ON rel.oid = att.attrelid
+       JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+       CROSS JOIN LATERAL aclexplode(COALESCE(att.attacl, '{}'::aclitem[])) privilege
+      WHERE ns.nspname = 'public'
+        AND rel.relname = 'user_sessions'
+        AND att.attnum > 0
+        AND NOT att.attisdropped
+        AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_platform_executor')
+        AND privilege.privilege_type = 'INSERT'
+      ORDER BY att.attname`,
   );
   const expectedExecutorSessionInsertColumns = [
     'context_type',
@@ -386,11 +405,15 @@ export async function verifyPlatformSecurity(
   if (legacyAuditPolicy.rowCount !== 0) throw new Error('Legacy unscoped audit-event policy remains installed.');
 
   const applicationGlobalTablePrivileges = await database.query<{ table_name: string; privilege_type: string }>(
-    `SELECT table_name, privilege_type
-       FROM information_schema.table_privileges
-      WHERE grantee = 'erp_app'
-        AND table_name = ANY($1::text[])
-      ORDER BY table_name, privilege_type`,
+    `SELECT rel.relname AS table_name, privilege.privilege_type
+       FROM pg_class rel
+       JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+       CROSS JOIN LATERAL aclexplode(COALESCE(rel.relacl, acldefault('r', rel.relowner))) privilege
+      WHERE ns.nspname = 'public'
+        AND rel.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND rel.relname = ANY($1::text[])
+        AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_app')
+      ORDER BY rel.relname, privilege.privilege_type`,
     [[
       'modules',
       'platform_membership_roles',
@@ -416,12 +439,18 @@ export async function verifyPlatformSecurity(
   }
 
   const applicationTenantUpdateColumns = await database.query<{ column_name: string; privilege_type: string }>(
-    `SELECT column_name, privilege_type
-       FROM information_schema.column_privileges
-      WHERE grantee = 'erp_app'
-        AND table_name = 'tenants'
-        AND privilege_type = 'UPDATE'
-      ORDER BY column_name`,
+    `SELECT att.attname AS column_name, privilege.privilege_type
+       FROM pg_attribute att
+       JOIN pg_class rel ON rel.oid = att.attrelid
+       JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+       CROSS JOIN LATERAL aclexplode(COALESCE(att.attacl, '{}'::aclitem[])) privilege
+      WHERE ns.nspname = 'public'
+        AND rel.relname = 'tenants'
+        AND att.attnum > 0
+        AND NOT att.attisdropped
+        AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_app')
+        AND privilege.privilege_type = 'UPDATE'
+      ORDER BY att.attname`,
   );
   const expectedApplicationTenantUpdateColumns = [
     'currency',
@@ -464,9 +493,12 @@ export async function verifyPlatformSecurity(
   }
   const sequencePrivileges = await database.query(
     `SELECT 1
-     FROM information_schema.role_usage_grants
-     WHERE grantee IN ('erp_platform_executor', 'erp_procedure_owner')
-       AND object_type = 'SEQUENCE'`,
+     FROM pg_class seq
+     CROSS JOIN LATERAL aclexplode(COALESCE(seq.relacl, acldefault('S', seq.relowner))) privilege
+     WHERE seq.relkind = 'S'
+       AND privilege.grantee IN (
+         SELECT oid FROM pg_roles WHERE rolname IN ('erp_platform_executor', 'erp_procedure_owner')
+       )`,
   );
   if (sequencePrivileges.rowCount !== 0) throw new Error('Dedicated platform roles retain sequence privileges.');
   const ownership = await database.query(
