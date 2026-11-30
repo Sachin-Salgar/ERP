@@ -340,7 +340,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       const claims = request.server.jwtTokenService.verifyRefreshToken(body.refreshToken);
 
       if (claims.contextType === 'platform') {
-        if (!claims.membershipId) throw new UnauthorizedError('Platform session is invalid or expired.');
+        if (!claims.membershipId || claims.tenantId !== null) throw new UnauthorizedError('Platform session is invalid or expired.');
         const platformPool = request.server.platformDbPool ?? request.server.dbPool;
         const newRefreshToken = request.server.jwtTokenService.createRefreshToken({
           userId: claims.sub,
