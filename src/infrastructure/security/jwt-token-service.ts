@@ -38,7 +38,7 @@ export class JwtTokenService implements TokenService {
     if (this.asymmetricDelegate) return this.asymmetricDelegate.createAccessToken({ ...input, tokenId });
 
     const expiresInSeconds = input.expiresInSeconds ?? 60 * 60;
-    const payload: Omit<AccessTokenClaims, 'iat' | 'exp'> & { iat?: number; exp?: number } = {
+    const payload: Omit<AccessTokenClaims, 'iat' | 'exp'> & { iat?: number; exp?: number; jti?: string } = {
       sub: input.identityId ?? input.userId,
       tenantId: input.tenantId,
       sessionId: input.sessionId,
