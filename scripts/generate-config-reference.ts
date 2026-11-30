@@ -63,7 +63,7 @@ function typeName(schema: z.ZodType): string {
   const enumValues = jsonSchema.enum;
 
   if (Array.isArray(enumValues)) {
-    return enumValues.map((value) => `\\\`\u0024{String(value)}\\\``).join(' | ');
+    return enumValues.map((value) => String(value)).join(' | ');
   }
 
   if (jsonSchema.type === 'array') {
