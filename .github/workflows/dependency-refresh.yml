@@ -48,6 +48,11 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+
       - name: Update compatible dependency versions
         run: npm update --save --ignore-scripts
 
@@ -56,8 +61,15 @@ jobs:
           npm install zod@^4.6.7 --save --ignore-scripts
           npm uninstall zod-to-json-schema --ignore-scripts
 
-      - name: Clean install from regenerated lockfile
+      - name: Clean install from regenerated npm lockfile
         run: npm ci
+
+      # This workflow commits with GITHUB_TOKEN, which does not trigger other
+      # push workflows. Keep Vercel's pnpm lockfile in sync in this same run.
+      - name: Regenerate and verify pnpm lockfile
+        run: |
+          pnpm install --lockfile-only --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
