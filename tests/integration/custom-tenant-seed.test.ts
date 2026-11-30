@@ -5,10 +5,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 
 import { parseAppConfig, resolveDatabaseUrl } from '../../src/config/schema.js';
-import { createApplication } from '../../src/presentation/http/app.js';
 import {
   createIntegrationAdminPool,
-  createIntegrationApplicationPool,
+  createIntegrationFixturePool,
   resolveIntegrationAdminDatabaseUrl,
   resolveIntegrationApplicationDatabaseUrl,
 } from './database.js';
@@ -85,7 +84,7 @@ describe('custom tenant seed vertical slice', () => {
       manufacturingEnabled: 1,
     });
 
-    applicationPool = createIntegrationApplicationPool();
+    applicationPool = createIntegrationFixturePool();
     const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
     const config = parseAppConfig({
       ...process.env,
@@ -96,7 +95,7 @@ describe('custom tenant seed vertical slice', () => {
       JWT_ISSUER: 'new-erp-final',
       API_PREFIX: '/api/v1',
     });
-    app = await createApplication(config, applicationPool);
+    app = await createIntegrationApplication(config);
 
     const login = await app.inject({
       method: 'POST',
