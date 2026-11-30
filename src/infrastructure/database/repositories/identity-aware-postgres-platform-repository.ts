@@ -10,8 +10,8 @@ import { PostgresPlatformRepository } from './postgres-platform-repository.js';
  * tenant-owned user reads continue through PostgresPlatformRepository under RLS tenant context.
  */
 export class IdentityAwarePostgresPlatformRepository extends PostgresPlatformRepository {
-  constructor(pool: Pool, tenantContextKey = 'app.current_tenant_id') {
-    super(pool, tenantContextKey);
+  constructor(pool: Pool, tenantContextKey = 'app.current_tenant_id', platformPool: Pool = pool) {
+    super(pool, tenantContextKey, platformPool);
     this.poolForIdentityLookup = pool;
   }
 
