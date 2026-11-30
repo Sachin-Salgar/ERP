@@ -17,7 +17,7 @@ import { UnitOfWork } from '../../src/infrastructure/database/unit-of-work.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { resolveDatabaseUrl } from '../../src/config/schema.js';
-import { createIntegrationAdminPool, createIntegrationApplicationPool } from './database.js';
+import { createIntegrationAdminPool, createIntegrationFixturePool } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const tenantContextKey = 'app.current_tenant_id';
@@ -33,7 +33,7 @@ describe('operational worker and outbox database boundaries', () => {
 
   it('enforces application-role worker isolation and proves transactional outbox behavior', async () => {
     if (!databaseUrl) return;
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     adminPool = createIntegrationAdminPool();
 
     const platform = new PostgresPlatformRepository(adminPool);
