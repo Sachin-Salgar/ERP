@@ -2,117 +2,84 @@
 
 **Document Purpose:** Define the deployment architecture and release principles for the Enterprise ERP Platform.
 
-## 1. Introduction
+## 1. Development topology
 
-Deployment architecture defines how application components are packaged, released, operated, and recovered across supported environments.
-
-The platform supports containerized deployment and may operate on on-premises or cloud infrastructure according to deployment requirements.
-
-## 2. Objectives
-
-- Repeatable deployments.
-- Reliable releases.
-- Controlled operational risk.
-- Appropriate scalability.
-- Recovery and rollback capability.
-- Post-deployment validation.
-
-## 3. Environment Progression
-
-The deployment lifecycle may progress through isolated environments such as:
+The current development target is intentionally simple:
 
 ```text
-Development → Testing → Staging → Production
+Browser
+  |
+  | HTTPS — Vercel-hosted Flutter Web
+  v
+Vercel — frontend only
+  |
+  | HTTP(S) API calls to configured API_BASE_URL
+  v
+Self-hosted Fastify backend
+  |
+  | PostgreSQL connection using DATABASE_URL
+  v
+Developer-managed PostgreSQL on the same machine
 ```
 
-The exact environment topology is defined by environment-management requirements. Production data and secrets shall not be shared casually across environments.
+- Vercel builds and serves the Flutter Web frontend only.
+- The Fastify backend runs on the developer's machine.
+- PostgreSQL is self-hosted and developer-managed on that same machine.
+- The backend connects to PostgreSQL; the browser and Vercel frontend never connect directly to the database.
+- `API_BASE_URL` is connectivity configuration only. It is never tenant authority.
+- The backend endpoint must be reachable from every browser/device that uses the hosted frontend. A localhost URL works only for a browser running on the same machine as the backend.
+- CORS must explicitly allow the frontend origin. Do not use wildcard origins with credentials.
 
-## 4. Deployment Components
+This is the development topology, not a production availability commitment. A production hosting topology will be decided separately when required.
 
-A deployment may contain:
+## 2. Local development
+
+The developer owns the local PostgreSQL installation, database, roles, credentials, backups, and availability. The repository must not create or replace local database infrastructure automatically.
+
+Local configuration belongs in the uncommitted `.env.local`. Use the existing configuration loader and `npm run db:diagnose` to verify connectivity. Do not put secrets in source control.
+
+The normal development flow is:
+
+1. Start the developer-managed PostgreSQL service.
+2. Verify `.env.local` and run `npm run db:diagnose`.
+3. When schema/security setup is required, deliberately run `npm run db:provision`.
+4. Start the backend with `npm run dev`.
+5. Run or build the Flutter frontend with `API_BASE_URL` pointing to the reachable backend.
+6. Deploy only the Flutter Web build to Vercel.
+
+Database provisioning is an explicit developer operation. It is not part of normal backend startup.
+
+## 3. Vercel frontend
+
+The repository's `vercel.json` configures the Flutter Web build output and SPA rewrite. The Vercel project must supply the appropriate `API_BASE_URL` build value.
+
+Vercel does not host or proxy PostgreSQL connections. Do not put database URLs, database credentials, provisioning credentials, or platform executor credentials in frontend build variables.
+
+## 4. Backend and database
+
+The Fastify backend is a normal Node.js application and can be run directly from the repository:
 
 ```text
-Load Balancer / Reverse Proxy
-          ↓
-Application Services
-          ↓
-PostgreSQL
-          ↓
-Cache / Queue Workers / Object Storage
-          ↓
-Monitoring and Logging
+npm run dev
 ```
 
-The actual topology depends on deployment size and infrastructure choices.
-
-## 5. Containerization
-
-Application services should use the repository's containerization standards where containers are selected as the deployment mechanism. Application containers should remain stateless where practical; persistent business data belongs in persistent infrastructure.
-
-## 6. CI/CD Integration
-
-Deployments should be driven by the established CI/CD process:
+The production build command is:
 
 ```text
-Source Change
-    ↓
-Validation / Tests
-    ↓
-Build Artifact
-    ↓
-Deployment
-    ↓
-Health Validation
-    ↓
-Monitoring
+npm run build
+node dist/main.js
 ```
 
-Production release gates and approvals are governed by the repository's actual CI/CD and operational policy.
+The backend uses the configured `DATABASE_URL` runtime role and `PLATFORM_DATABASE_URL` platform executor role. Privileged provisioning and migration connections are used only by the explicit provisioning operation and must not be exposed to the running application.
 
-## 7. Deployment Strategies
+The Dockerfile remains an optional generic backend image build. It is not tied to a hosting provider and does not provision the database during container startup.
 
-Rolling, blue-green, canary, or maintenance-window deployment may be used where the infrastructure and operational requirements justify them. No single strategy is mandatory for every deployment.
+## 5. Canonical database provisioning
 
-## 8. Database Changes
-
-Deployments involving schema changes shall follow the database migration process, including validation and recovery planning. Backup and recovery requirements are defined by the backup/disaster-recovery architecture.
-
-## 9. Post-Deployment Validation
-
-Validation should include, as applicable:
-- Application/API health.
-- Database connectivity.
-- Background processing.
-- Authentication.
-- Error and performance indicators.
-
-## 10. Summary
-
-Deployment architecture provides a controlled path from validated software changes to reliable operation while preserving environment isolation, recovery capability, and operational observability.
-
-## 11. Current Deployment Boundaries
-
-The current development topology is a Windows developer machine running the
-Flutter frontend, backend service, and PostgreSQL 17. The Vercel configuration
-builds the Flutter web output and rewrites browser routes to the frontend entry
-point; it does not establish tenant identity or connect directly to PostgreSQL.
-The backend endpoint and CORS allowlist remain deployment configuration concerns.
-
-Production is currently deployed using Vercel for Flutter Web, Render for the Fastify backend, and Render PostgreSQL. The architecture remains provider-portable; provider-specific operational facts are recorded in `docs/07-devops/12-current-deployment-topology.md`.
-
-## 11. Canonical Database Provisioning
-
-All supported PostgreSQL environments use one repository-controlled provisioning
-pipeline. There is no provider-specific manual migration/seed sequence.
+All supported PostgreSQL environments use one repository-controlled provisioning pipeline:
 
 ```text
 npm run db:provision
-```
-
-Compiled deployment images use:
-
-```text
-npm run db:provision:compiled
 ```
 
 The pipeline performs, in order:
@@ -126,49 +93,29 @@ preflight
   → database ready
 ```
 
-The pipeline requires three separate connections:
-- `DB_PROVISIONING_DATABASE_URL`: privileged security/provisioning operator.
-- `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`.
-- `DATABASE_URL`: runtime application connection, normally `erp_app`.
+It uses three separate credential boundaries:
+- `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator.
+- `DB_MIGRATION_DATABASE_URL`: migration/object-creating role.
+- `DATABASE_URL`: runtime application role.
 
-The three connections must point to the same target database. The privileged
-provisioning credential must never be exposed to the running application.
+All three connections must target the same intended database. Never place the privileged provisioning connection in normal backend runtime configuration.
 
-A clean database and an existing database use the same pipeline. Migrations are
-journal-driven and idempotent; security/bootstrap converges on the declared
-contract; the platform administrator seed is idempotent and does not overwrite
-an existing administrator password; final verification must pass before the
-database is declared ready.
+## 6. CI/CD and validation
 
-The backend start command remains runtime-only:
+CI validates source, tests, migrations, database security, and build artifacts. Vercel deploys the frontend. Backend and database operations remain self-hosted and developer-controlled for the current development stage.
 
-```text
-node dist/main.js
-```
+A successful frontend deployment does not prove backend availability or database readiness. Validate API health, database connectivity, authentication, and targeted business flows independently.
 
-It does not run migrations, create roles, alter grants, or perform privileged
-security bootstrap.
+## 7. Security and operational rules
 
-For Render paid services, `npm run db:provision:compiled` is the intended
-pre-deploy command. Render documents pre-deploy as the deployment stage for
-database migrations and other release prerequisites and runs it separately from
-the running web service. The current Free Render service cannot use native
-pre-deploy; this is a provider-plan limitation. The canonical architecture
-must not be weakened by moving privileged provisioning into web startup.
+- PostgreSQL RLS/FORCE RLS and the role boundaries remain mandatory.
+- Do not weaken RLS or use a privileged role as the application runtime.
+- Do not expose PostgreSQL directly to browser clients.
+- Do not expose database credentials in Vercel or frontend assets.
+- Do not run privileged provisioning as an implicit side effect of normal backend startup.
+- Keep database backups and restore procedures under developer/operator control.
+- Do not claim production readiness from local development or frontend deployment evidence.
 
-The same repository pipeline is used for local PostgreSQL, CI PostgreSQL,
-Render PostgreSQL, and other supported PostgreSQL providers. Provider-specific
-credential acquisition is configuration; the provisioning sequence and
-verification contract are not provider-specific.
+## 8. Future production decision
 
-
-## Cross References
-
-- [DevOps Architecture](./01-devops-architecture.md)
-- [Environment Management](./03-environment-management.md)
-- [Containerization](./04-containerization.md)
-- [CI/CD Pipeline](./05-ci-cd-pipeline.md)
-- [Backup & Disaster Recovery](./09-backup-disaster-recovery.md)
-- [Observability](./08-observability.md)
-- [Current Deployment Topology](./12-current-deployment-topology.md)
-- [Deployment Audit 2026-09-21](./13-deployment-audit-2026-09-21.md)
+The development choice does not select a future production backend/database provider. Before public production use, explicitly decide backend hosting, database hosting, network exposure, TLS, backups, monitoring, recovery, and deployment automation.
