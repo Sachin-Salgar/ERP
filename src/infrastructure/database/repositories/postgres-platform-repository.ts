@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { Pool } from 'pg';
 import { v7 as uuidV7 } from 'uuid';
-import { ValidationError } from '../../../domain/errors.js';
+import { ForbiddenError, ValidationError } from '../../../domain/errors.js';
 
 import type { PermissionDescriptor, UserPermissionRecord } from '../../../domain/contracts/authorization.js';
 import type { CreateSessionInput, SessionRecord } from '../../../domain/contracts/authentication.js';
@@ -1120,9 +1120,20 @@ export class PostgresPlatformRepository
     }
 
     const result = await withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
-      const permissionRows = await client.query(`SELECT id FROM permissions WHERE permission_key = ANY($1)`, [
-        normalized,
-      ]);
+      const permissionRows = await client.query(
+        `SELECT id, permission_key AS "permissionKey", scope
+           FROM permissions
+          WHERE permission_key = ANY($1)`,
+        [normalized],
+      );
+      const globalPermissions = permissionRows.rows
+        .filter((permission: { scope: string }) => permission.scope === 'global')
+        .map((permission: { permissionKey: string }) => permission.permissionKey);
+      if (globalPermissions.length > 0) {
+        throw new ForbiddenError(
+          `Global permissions cannot be assigned to tenant roles: ${globalPermissions.join(', ')}`,
+        );
+      }
       if (permissionRows.rows.length === 0) {
         return { count: 0 };
       }
@@ -1192,9 +1203,19 @@ export class PostgresPlatformRepository
       }
 
       const permissionRows = await client.query(
-        `SELECT id, permission_key as "permissionKey" FROM permissions WHERE permission_key = ANY($1)`,
+        `SELECT id, permission_key AS "permissionKey", scope
+           FROM permissions
+          WHERE permission_key = ANY($1)`,
         [normalized],
       );
+      const globalPermissions = permissionRows.rows
+        .filter((permission: { scope: string }) => permission.scope === 'global')
+        .map((permission: { permissionKey: string }) => permission.permissionKey);
+      if (globalPermissions.length > 0) {
+        throw new ForbiddenError(
+          `Global permissions cannot be assigned to tenant roles: ${globalPermissions.join(', ')}`,
+        );
+      }
       const validKeys = new Set(permissionRows.rows.map((row) => row.permissionKey));
       const invalidKeys = normalized.filter((key) => !validKeys.has(key));
       if (invalidKeys.length > 0) {
