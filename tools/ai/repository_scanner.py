@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic repository inventory/context generator for NEW_ERP_FINAL.
+"""Deterministic repository inventory/context generator for ERP.
 
 This tool does not use an LLM and does not decide architecture. It inventories
 repository facts and selected documentation metadata so an AI assistant can

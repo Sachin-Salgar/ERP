@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provide a repeatable, repository-aware workflow for building NEW_ERP_FINAL with an AI coding assistant while keeping the ERP documentation authoritative and preventing silent invention.
+Provide a repeatable, repository-aware workflow for building ERP with an AI coding assistant while keeping the ERP documentation authoritative and preventing silent invention.
 
 ## Layers
 

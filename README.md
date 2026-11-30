@@ -1,6 +1,6 @@
-# NEW_ERP_FINAL
+# ERP
 
-NEW_ERP_FINAL is a modular-monolith ERP platform with a TypeScript/Fastify
+This repository contains a modular-monolith ERP platform with a TypeScript/Fastify
 backend, PostgreSQL persistence with tenant isolation through RLS, and a
 Flutter client.
 

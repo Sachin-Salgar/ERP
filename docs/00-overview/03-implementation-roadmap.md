@@ -152,7 +152,12 @@ run explicitly identifies that branch.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Select the next bounded implementation unit through roadmap reconciliation.**
+**Reconcile the remaining implementation queue against current approved module specifications, then select a bounded implementation unit.**
+
+Audit Query is not a pending implementation unit: the bounded API and the
+Security Administration UI filters and pagination are implemented. The
+September frontend gap below is retained as historical evidence and marked as
+superseded by the later reconciliation.
 
 The bounded Purchase v1 implementation and its dedicated hardening validation
 are complete for suppliers, requisitions, purchase orders, receipts, lifecycle
@@ -193,7 +198,10 @@ Remaining blockers and residuals:
 - **Legacy approval surface audit:** the removed Procurement and Sales Return approval endpoints/permissions are absent from the branch source/bootstrap fixtures, and migration 0014 removes the legacy permission records. Domain lifecycle transitions and non-approval operations remain module-owned.
 - **Procurement no-workflow behavior:** when no published approval workflow is configured, submission is treated as requiring no approval and the module completes the domain transition to APPROVED. When a published workflow exists, submission remains SUBMITTED until the canonical workflow callback applies the outcome. This preserves configurable approval policy without restoring module-local approval endpoints.
 
-Validation for this audit is **PENDING** until the currently running GitHub Backend CI and Postgres integration workflows complete. The AI Workflow Validation run for the latest documentation commit has already succeeded. Vercel remains an unrelated build-rate-limit/plan failure.
+**Historical validation status:** validation was pending when this audit was
+recorded; that note does not describe the current Actions state. Current branch
+CI evidence is recorded in section 8. The general CI results do not imply that
+advanced Workflow/BPM capabilities are implemented or independently validated.
 
 ## Workflow/BPM adoption
 
@@ -268,10 +276,10 @@ Validation for this audit is **PENDING** until the currently running GitHub Back
 | PostgreSQL/Drizzle database layer                          | **IMPLEMENTED — VALIDATION PENDING**         | Current schema, repositories, migrations, connection and RLS infrastructure exist.                                                                                                                                                   |
 | Migration system                                           | **IMPLEMENTED**                              | Migration runner and migration set exist.                                                                                                                                                                                            |
 | Tenant RLS integration tests                               | **COMPLETED**                                | Current integration coverage proves tested transaction-local tenant isolation behavior.                                                                                                                                              |
-| Backend unit/integration CI                                | **COMPLETED**                                | GitHub Actions Postgres workflow successfully created Postgres 17, created the non-superuser test role/database, ran migrations, seeded fixtures, started the backend, and completed the E2E stages successfully in run 33486274877. |
+| Backend unit/integration CI                                | **COMPLETED**                                | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46464937441](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937441) passed quality/typecheck/unit/build/Docker, dependency audit, PostgreSQL integration, and Browser E2E. |
 | Flutter unit/widget tests                                  | **IMPLEMENTED — VALIDATION PENDING**         | Auth/AuthZ, role, user, permission and routing tests exist; full browser matrix remains separate.                                                                                                                                    |
 | Flutter frontend→backend E2E                               | **IMPLEMENTED — VALIDATION PENDING**         | Admin and limited-user browser E2E scenarios pass in CI; broader navigation/session/responsive matrix remains.                                                                                                                       |
-| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Repository controls pass static review, local tests, npm audit, Backend CI, and Trivy. Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence.                                |
+| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Full and production dependency audits passed at the configured moderate threshold on commit `b07ed44` (Backend CI run [46458187754](https://github.com/Sachin-Salgar/ERP/actions/runs/46458187754)); the full audit also passed on `89ec8dd` (run [46464937441](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937441)). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence. |
 | CORE final completion audit                                | **COMPLETED WITH KNOWN VALIDATION RESIDUAL** | Final audit found no functional/security blocker; Browser Matrix E2E remains an isolated teardown validation residual.                                                                                                               |
 | Production deployment validation                           | **IMPLEMENTED — VALIDATION PENDING**         | Frontend/backend/database deployment remains provider-specific; broader release validation remains.                                                                                                                                |
 
@@ -407,17 +415,29 @@ E2E, and browser navigation matrix E2E; AI Workflow Validation run
 `34677763002` also passed. These run IDs must be checked against their recorded
 branch and commit before being used as evidence for another ref.
 
-**Current branch verification:** For commit
-`1600d600b39c4934772aad64fea4c56d9b6c31df`, AI Workflow Validation and
-Frontend CI passed. Backend quality, typecheck, unit tests, build, Docker
-validation, and PostgreSQL integration tests also passed; the integration
-suite completed with 27 test files and 38 tests passing. Backend CI's overall
-run remains failed only because the separate full dependency audit still
-reports existing vulnerabilities. Production deployment and any required
-developer-local verification remain outstanding. Historical results do not
-satisfy those remaining gates. The previously recorded shared-local-PostgreSQL
-contamination and concurrent RLS setup issue remain historical environment
-notes, not proof of a current-branch failure.
+**Historical branch verification:** Commit
+`1600d600b39c4934772aad64fea4c56d9b6c31df` passed its backend quality and
+PostgreSQL integration jobs, but its overall Backend CI run failed because the
+full dependency audit reported vulnerabilities. That finding was subsequently
+remediated; the old result is not the current dependency status. The previously
+recorded shared-local-PostgreSQL contamination and concurrent RLS setup issue
+remain historical environment notes, not proof of a current-branch failure.
+
+**Current repository-audit verification (2026-11-30):** Full and
+production-only dependency audits passed at the configured moderate threshold
+on commit `b07ed44f1b89b95cabe5d07849a9378621af9b5d` (Backend CI
+[46458187754](https://github.com/Sachin-Salgar/ERP/actions/runs/46458187754)
+and Frontend CI
+[46458194477](https://github.com/Sachin-Salgar/ERP/actions/runs/46458194477)
+both passed). The consolidated PostgreSQL 18 integration and Browser E2E
+workflow, including its quality and full dependency-audit jobs, passed on
+`89ec8ddf39e345b0485a2833b7671f17b06cbcbc` (Backend CI
+[46464937441](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937441));
+Frontend CI [46464937150](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937150)
+and AI Workflow Validation
+[46464937158](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937158)
+also passed. These runs validate the named commits only. Production deployment
+and any required developer-local verification remain outstanding.
 
 **Roadmap rule:** a verification item is not marked COMPLETED until actual repository/CI/deployment evidence supports it.
 
@@ -449,8 +469,8 @@ Functional Specification v1.4 manufacturing slice status: FEAT-009 Machine / Ass
 - **Evidence inspected:** manufacturing machine/execution routes and services, workflow routes/service/contracts, existing Flutter manufacturing/workflow clients/screens, frontend route metadata, and the branch's main-vs-feature diff.
 - **Implemented:** ManufacturingService now exposes machine get/update/soft-delete operations in addition to the existing creation/execution APIs. Manufacturing UI now exposes the machine master fields, status, version-aware edit/delete actions, and machine detail loading instead of only machine creation.
 - **Validation:** GitHub Frontend CI and PostgreSQL Integration CI were triggered for commit `b40ff11be1aff70247464fef1c2260860c2f75d9`; both were running at reconciliation time. No pass is claimed until the runs complete.
-- **Remaining UI gap identified:** the canonical Workflow/BPM UI is present for inbox/definition creation/publishing/decisions, but the current backend ADR-0043 foundation is intentionally bounded. Advanced BPM capabilities are not to be fabricated in the frontend. Audit Query filtering/pagination remains a separate UI enhancement and is not claimed complete by this step.
-- **Immediate next step:** complete the remaining frontend reconciliation against backend routes added by the current feature branch, prioritizing the bounded audit-query UI and any backend capability with no corresponding navigable Flutter surface, then run Flutter analyze/test and CI again.
+- **Historical gap note:** the canonical Workflow/BPM UI was present for inbox/definition creation/publishing/decisions, while the backend ADR-0043 foundation remained intentionally bounded. The audit-query filtering/pagination gap recorded at that time was later closed; advanced BPM capabilities remain out of scope unless supported by approved architecture.
+- **Historical immediate next step:** reconcile backend routes against Flutter surfaces and prioritize the audit-query UI. This next step was superseded by the continued reconciliation recorded below; do not treat it as current work.
 
 
 ## Frontend Functional UI Reconciliation — 2026-09-20 (continued)
@@ -461,7 +481,7 @@ Functional Specification v1.4 manufacturing slice status: FEAT-009 Machine / Ass
 - The implementation preserves the existing architecture boundary: platform tenant lifecycle remains a platform capability and does not introduce a second tenant/workflow engine in the frontend.
 - Commit: `ab561046e6291219b10e3847861b8b7180d11d21`.
 - CI status at reconciliation: AI Workflow Validation passed; Backend CI, PostgreSQL Integration CI, and Frontend CI were still running. No green claim is made until those runs complete.
-- Audit Query is already present in the current Security Administration UI, so it was not duplicated.
+- The Security Administration UI includes Audit Query filters for actor, action, resource type/ID, and correlation ID, plus ordering and page-size controls; the bounded API supports tenant-scoped filters and pagination. The earlier September audit-query gap is therefore historical, not pending work.
 
 
 ## Development deployment direction — 2026-11-30
@@ -505,14 +525,14 @@ Production hosting and operations remain a future decision.
   after which the platform executor applies the requested status. Failed
   tenant-data bootstrap triggers cleanup of the platform-owned rows.
 - **Validation evidence:** Backend CI run
-  [46422567105](https://github.com/Sachin-Salgar/NEW_ERP_FINAL/actions/runs/46422567105)
+  [46422567105](https://github.com/Sachin-Salgar/ERP/actions/runs/46422567105)
   completed the quality/build job and PostgreSQL integration job successfully.
   The PostgreSQL suite passed **27/27 files and 38/38 tests**. AI Workflow
   Validation run
-  [46422567168](https://github.com/Sachin-Salgar/NEW_ERP_FINAL/actions/runs/46422567168)
+  [46422567168](https://github.com/Sachin-Salgar/ERP/actions/runs/46422567168)
   and Frontend CI run
-  [46422567315](https://github.com/Sachin-Salgar/NEW_ERP_FINAL/actions/runs/46422567315)
+  [46422567315](https://github.com/Sachin-Salgar/ERP/actions/runs/46422567315)
   also passed for the same commit.
-- **Remaining independent finding:** the full dependency security audit still
-  fails. Dependency remediation remains a separate next task and was not
-  bypassed or hidden by the PostgreSQL fixes.
+- **Historical independent finding:** at this checkpoint, the full dependency
+  security audit still failed. It was subsequently remediated and verified as
+  recorded in the current repository-audit verification above.

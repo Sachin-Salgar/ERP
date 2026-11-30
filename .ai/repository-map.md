@@ -1,4 +1,4 @@
-# NEW_ERP_FINAL Repository Map
+# ERP Repository Map
 
 ## Repository root
 

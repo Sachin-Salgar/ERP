@@ -2,7 +2,7 @@
 
 ## Purpose
 
-These rules teach AI coding assistants how NEW_ERP_FINAL uses Workflow/BPM across business modules.
+These rules teach AI coding assistants how ERP uses Workflow/BPM across business modules.
 
 The authoritative architecture remains under `docs/`. This file is an AI operating rule, not a replacement architecture document.
 

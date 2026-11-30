@@ -1,6 +1,6 @@
 ---
 name: erp-feature-development
-description: Implement NEW_ERP_FINAL ERP features using authoritative docs, repository evidence, deterministic context, existing patterns, and mandatory validation. Use when the user asks to build, add, change, or fix an ERP feature in this repository.
+description: Implement ERP features using authoritative docs, repository evidence, deterministic context, existing patterns, and mandatory validation. Use when the user asks to build, add, change, or fix an ERP feature in this repository.
 ---
 
 # ERP Feature Development Skill

@@ -1,4 +1,4 @@
-# NEW_ERP_FINAL — Agent Contract
+# ERP — Agent Contract
 
 This repository is documentation-first. The ERP documentation under `docs/` is the authoritative source of truth. AI workflow files are process/navigation aids and must never become a competing architecture.
 

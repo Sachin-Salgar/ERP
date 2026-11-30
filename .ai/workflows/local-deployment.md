@@ -1,6 +1,6 @@
 # Local Deployment and Startup Runbook
 
-This runbook is the canonical local deployment procedure for NEW_ERP_FINAL. Follow it before starting local backend or frontend work.
+This runbook is the canonical local deployment procedure for ERP. Follow it before starting local backend or frontend work.
 
 ## Required local authority
 

@@ -3,7 +3,7 @@
 ## 1. Purpose
 
 Define the database backup and recovery requirements for deployments of
-NEW_ERP_FINAL. This document describes required operational controls; it does
+ERP. This document describes required operational controls; it does
 not claim that backup automation, off-site replication, or point-in-time
 recovery is already configured.
 

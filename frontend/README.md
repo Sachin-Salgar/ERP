@@ -1,4 +1,4 @@
-Frontend scaffold for NEW_ERP_FINAL
+Frontend scaffold for ERP
 
 This folder contains the Flutter frontend scaffold for the ERP platform. It includes:
 

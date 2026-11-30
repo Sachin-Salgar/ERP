@@ -72,9 +72,20 @@ The audit follows the current security documentation, approved ADRs, and governa
 - Admin Flutter Web E2E login/dashboard flow passes in CI.
 - Limited-user Flutter Web E2E login/dashboard flow passes in CI.
 - Flutter unit/widget test suite and analyzer have passed in the current validation cycle.
-- Local `npm audit --omit=dev --audit-level=high` reports 0 vulnerabilities.
+- At the time of this 2026-09-05 audit, the production-only
+  `npm audit --omit=dev --audit-level=high` reported 0 vulnerabilities. This
+  historical check did not audit the complete development dependency tree and
+  is not current dependency-security evidence.
 - Backend CI run `33948006381` passed dependency audit, lint, typecheck, unit tests, build, Docker build, and Trivy for commit `53ec31ddd635b5b1c0a971e4f060f055da2f67a2`.
 - Postgres CI run `33948006417` passed migrations, deterministic fixture seeding, backend startup, admin E2E, and limited-user E2E. Its only failure was the separate browser navigation matrix teardown residual.
+- Current dependency evidence: the full dependency audit and production-only
+  audit at the configured moderate threshold passed on commit `b07ed44`
+  (Backend CI run
+  [46458187754](https://github.com/Sachin-Salgar/ERP/actions/runs/46458187754));
+  the full audit also passed on `89ec8dd` (run
+  [46464937441](https://github.com/Sachin-Salgar/ERP/actions/runs/46464937441)).
+  These results apply to the named commits and thresholds, not future dependency
+  advisories.
 
 ## 4. No confirmed critical/high findings
 
@@ -111,7 +122,7 @@ The implementation is aligned with the current security architecture for the ins
 | Secrets and cryptography | PASS WITH DEPLOYMENT-ONLY ITEMS | AES-256-GCM, password/token hashing, fail-closed production placeholders, and tests; production key rotation remains operational |
 | API validation, errors, pagination, tenant boundaries | PASS | Unit/integration tests and route inspection |
 | Audit, outbox, notifications, worker tenant scope | PASS WITH DEPLOYMENT-ONLY ITEMS | Repository abstractions and tests exist; worker supervision/retention/monitoring remain operational |
-| Dependency/container/CI security | PASS | `npm audit` clean, Backend CI Docker/Trivy passed; published-image registry/runtime evidence remains deployment-specific |
+| Dependency/container/CI security | PASS AT MODERATE THRESHOLD | Full and production-only dependency audits passed on the cited commits; Docker CI passed on the latest cited Backend CI run. Published-image registry/runtime evidence remains deployment-specific. |
 | Browser Matrix E2E | VALIDATION GAP | Isolated Flutter teardown assertion after test completion; no functional/security blocker evidenced |
 
 ## 7. Reconciled Audit Disposition

@@ -1,6 +1,6 @@
 # Deployment and Environment Audit Workflow
 
-This is the canonical AI workflow for deployment, infrastructure, database-role, and environment changes in NEW_ERP_FINAL.
+This is the canonical AI workflow for deployment, infrastructure, database-role, and environment changes in ERP.
 
 ## 1. Authority
 1. Read `.ai/authority.md`.

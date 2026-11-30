@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define which repository information an AI coding assistant may rely on when understanding or changing NEW_ERP_FINAL.
+Define which repository information an AI coding assistant may rely on when understanding or changing ERP.
 
 ## Authority hierarchy
 

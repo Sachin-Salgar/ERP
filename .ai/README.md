@@ -1,4 +1,4 @@
-# NEW_ERP_FINAL AI Development System
+# ERP AI Development System
 
 This directory contains repository-aware AI workflow artifacts. It is **not** a second source of truth for ERP architecture.
 

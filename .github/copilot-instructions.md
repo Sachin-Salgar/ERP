@@ -1,4 +1,4 @@
-# NEW_ERP_FINAL — AI Development Contract
+# ERP — AI Development Contract
 
 ## Database ownership rule
 

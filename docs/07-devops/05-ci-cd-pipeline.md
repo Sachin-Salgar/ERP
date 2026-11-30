@@ -97,7 +97,9 @@ The current backend CI and release workflows provide the repository-controlled e
 - migration-recovery verification;
 - typecheck, unit tests, build, and PostgreSQL integration tests using an application-like `NOSUPERUSER NOBYPASSRLS` role;
 - production container build and Trivy HIGH/CRITICAL vulnerability scanning;
-- dependency auditing at the configured severity threshold;
+- a production-only dependency audit and a full dependency audit including
+  development dependencies, both run at the configured moderate threshold and
+  reported as distinct checks;
 - immutable image tags, SBOM generation, and build provenance on release images.
 
 The backend integration and browser E2E jobs each use an isolated PostgreSQL

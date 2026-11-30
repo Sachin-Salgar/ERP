@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Mandatory AI implementation workflow for every new business module, major module expansion, or newly exposed module capability in NEW_ERP_FINAL.
+Mandatory AI implementation workflow for every new business module, major module expansion, or newly exposed module capability in ERP.
 
 The authoritative architecture remains in `docs/`, approved ADRs, and affected module specifications.
 
