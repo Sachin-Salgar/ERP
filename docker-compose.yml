@@ -3,8 +3,10 @@ services:
     image: postgres:18
     container_name: newerp-postgres
     restart: unless-stopped
-    env_file:
-      - .env.local
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-newerp}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.local}
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
@@ -22,7 +24,7 @@ services:
     container_name: newerp-backend
     restart: unless-stopped
     env_file:
-      - .env.local
+      - .env.runtime
     environment:
       # Container-to-container traffic must use Compose DNS, not host localhost.
       DATABASE_URL: ${DATABASE_DOCKER_URL:?Set DATABASE_DOCKER_URL to the erp_app URL using host postgres}
