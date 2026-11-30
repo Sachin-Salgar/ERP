@@ -1,0 +1,171 @@
+name: Dependency Security Refresh
+
+on:
+  push:
+    branches:
+      - 'chore/**'
+    paths:
+      - '.github/workflows/dependency-security-refresh.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: dependency-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh-and-verify:
+    name: Refresh dependencies and run backend verification
+    if: github.ref == 'refs/heads/chore/adr42-self-hosted-deployment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres-ci-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: chore/adr42-self-hosted-deployment
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+
+      - name: Upgrade Zod to patched v4 and remove legacy converter
+        run: |
+          npm install zod@^4.6.7 --save --ignore-scripts
+          npm uninstall zod-to-json-schema --ignore-scripts
+
+      - name: Upgrade vulnerable test and migration toolchain
+        run: npm install --save-dev vitest@latest drizzle-kit@latest --ignore-scripts
+
+      - name: Clean install from regenerated npm lockfile
+        run: npm ci
+
+      # This workflow commits with GITHUB_TOKEN, which does not trigger other
+      # push workflows. Keep Vercel's pnpm lockfile in sync in this same run.
+      - name: Regenerate and verify pnpm lockfile
+        run: |
+          pnpm install --lockfile-only --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Audit all npm dependencies
+        run: npm audit --audit-level=high
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Lint backend and tests
+        run: npm run quality
+
+      - name: Verify generated configuration reference
+        run: |
+          npm run docs:config
+          git diff --exit-code -- docs/04-backend/configuration-reference.md
+
+      - name: Verify migration recovery manifest
+        run: npm run db:verify-recovery
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Build backend
+        run: npm run build
+
+      - name: Build production container
+        run: docker build --tag newerp-backend:ci .
+
+      - name: Scan production container
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: newerp-backend:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client
+
+      - name: Create isolated non-superuser test database
+        env:
+          PGPASSWORD: postgres-ci-only
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE erp WITH LOGIN PASSWORD 'postgres-ci-only' NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE newerp_test_runner WITH LOGIN PASSWORD 'newerp-test-runner-ci-only' NOSUPERUSER NOBYPASSRLS;
+          CREATE ROLE erp_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOLOGIN;
+          CREATE DATABASE newerp_test OWNER newerp_test_runner;
+          SQL
+          psql -h 127.0.0.1 -U postgres -d newerp_test -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER SCHEMA public OWNER TO newerp_test_runner;
+          GRANT ALL ON SCHEMA public TO newerp_test_runner;
+          SQL
+
+      - name: PostgreSQL integration tests
+        env:
+          NODE_ENV: test
+          TEST_DATABASE_URL: postgresql://newerp_test_runner:newerp-test-runner-ci-only@127.0.0.1:5432/newerp_test
+          DATABASE_URL: postgresql://postgres:postgres-ci-only@127.0.0.1:5432/postgres
+          INTEGRATION_ADMIN_DATABASE_URL: postgresql://postgres:postgres-ci-only@127.0.0.1:5432/newerp_test
+          SECURITY_ROLE_PASSWORD: postgres-ci-only
+          DATABASE_SSL_MODE: disable
+          JWT_SECRET: integration-test-jwt-secret-change-me-123456789
+        run: npm run test:integration
+
+      - name: Commit verified dependency updates
+        id: commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "No dependency file changes to commit."
+            echo "committed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "chore(deps): refresh and secure backend dependencies"
+          git push origin HEAD:chore/adr42-self-hosted-deployment
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN pushes do not automatically trigger push workflows.
+      # Dispatch the normal checks explicitly against the newly committed SHA.
+      - name: Dispatch CI for committed dependency revision
+        if: steps.commit.outputs.committed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run backend-ci.yml --ref chore/adr42-self-hosted-deployment
+          gh workflow run frontend-ci.yml --ref chore/adr42-self-hosted-deployment
