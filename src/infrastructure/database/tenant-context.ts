@@ -90,24 +90,24 @@ async function setTenantSettingsForClient(
   tenantId: string,
   context?: Partial<TenantContext>,
 ): Promise<void> {
-  const safeKey = tenantContextKey.replace(/"/g, '""');
-  await client.query(`SET LOCAL "${safeKey}" = '${tenantId.replace(/'/g, "''")}'`);
+  await client.query('SELECT set_config($1, $2, true)', [tenantContextKey, tenantId]);
 
   if (!context) {
     return;
   }
 
-  await client.query(
-    `SELECT set_config('${tenantContextKey}_context', '${JSON.stringify(context).replace(/'/g, "''")}', true)`,
-  );
+  await client.query('SELECT set_config($1, $2, true)', [
+    `${tenantContextKey}_context`,
+    JSON.stringify(context),
+  ]);
   const contextEntries: Array<[string, string | null]> = [[`${tenantContextKey}_user_id`, context.userId ?? null]];
 
   for (const [settingKey, rawValue] of contextEntries) {
     if (rawValue === null || rawValue === undefined || rawValue.trim() === '') {
-      await client.query(`SELECT set_config('${settingKey}', NULL, true)`);
+      await client.query('SELECT set_config($1, NULL, true)', [settingKey]);
       continue;
     }
-    await client.query(`SELECT set_config('${settingKey}', '${String(rawValue).replace(/'/g, "''")}', true)`);
+    await client.query('SELECT set_config($1, $2, true)', [settingKey, rawValue]);
   }
 }
 
