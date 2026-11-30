@@ -1766,6 +1766,7 @@ export class PostgresPlatformRepository
       const platformClient = await this.platformPool.connect();
       try {
         await platformClient.query('BEGIN');
+        await platformClient.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);
         await platformClient.query(
           'INSERT INTO tenants (id,name,display_name,subdomain,slug,timezone,currency,locale,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
           [
@@ -1899,8 +1900,19 @@ export class PostgresPlatformRepository
     } catch (error) {
       if (platformTenantCreated && !tenantDataCommitted) {
         try {
-          await this.platformPool.query('DELETE FROM tenant_modules WHERE tenant_id = $1', [tenantId]);
-          await this.platformPool.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+          const cleanupClient = await this.platformPool.connect();
+          try {
+            await cleanupClient.query('BEGIN');
+            await cleanupClient.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);
+            await cleanupClient.query('DELETE FROM tenant_modules WHERE tenant_id = $1', [tenantId]);
+            await cleanupClient.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+            await cleanupClient.query('COMMIT');
+          } catch (cleanupError) {
+            await cleanupClient.query('ROLLBACK').catch(() => undefined);
+            throw cleanupError;
+          } finally {
+            cleanupClient.release();
+          }
         } catch (cleanupError) {
           throw new AggregateError(
             [error, cleanupError],
