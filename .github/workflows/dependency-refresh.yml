@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: dependency-refresh-${{ github.ref }}
@@ -143,8 +144,7 @@ jobs:
         run: npm run test:integration
 
       - name: Commit verified dependency updates
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        id: commit
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -152,7 +152,20 @@ jobs:
           git add package.json package-lock.json pnpm-lock.yaml
           if git diff --cached --quiet; then
             echo "No dependency file changes to commit."
+            echo "committed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git commit -m "chore(deps): refresh and secure backend dependencies"
           git push origin HEAD:chore/adr42-self-hosted-deployment
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN pushes do not automatically trigger push workflows.
+      # Dispatch the normal checks explicitly against the newly committed SHA.
+      - name: Dispatch CI for committed dependency revision
+        if: steps.commit.outputs.committed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run backend-ci.yml --ref chore/adr42-self-hosted-deployment
+          gh workflow run frontend-ci.yml --ref chore/adr42-self-hosted-deployment
