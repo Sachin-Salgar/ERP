@@ -176,6 +176,28 @@ export class UnifiedAuthenticationService {
     return { context: authorized, authentication: await this.issuePlatformContext(authorized) };
   }
 
+  async authenticatePlatform(identifier: string, password: string): Promise<AuthenticationResult | null> {
+    const credential = await this.repository.findLoginIdentity(identifier.trim());
+    if (!credential || (credential.lockedUntil && credential.lockedUntil.getTime() > Date.now())) {
+      return null;
+    }
+
+    const validPassword = await this.passwordHasher.verify(password, credential.secretHash);
+    if (!validPassword) {
+      await this.repository.recordFailedIdentityLogin?.(credential.identityId, this.lockoutOptions);
+      return null;
+    }
+    await this.repository.resetFailedIdentityLogin?.(credential.identityId);
+
+    const resolved = await this.repository.resolveUsableLoginContexts(credential.identityId);
+    const platformContexts = resolved.contexts.filter((context) => context.contextType === 'platform');
+    if (platformContexts.length !== 1) return null;
+
+    const issued = await this.issueContext(platformContexts[0]);
+    if (!issued || issued.context.contextType !== 'platform') return null;
+    return issued.authentication;
+  }
+
   async authenticate(identifier: string, password: string): Promise<UnifiedLoginResult> {
     const credential = await this.repository.findLoginIdentity(identifier.trim());
     if (!credential) return { resolution: 'ZERO' };
