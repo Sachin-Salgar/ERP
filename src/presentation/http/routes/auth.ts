@@ -392,15 +392,35 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
           membershipId: rotated.rows[0].platformMembershipId,
           expiresInSeconds: 60 * 60,
         });
+        const identity = await platformPool.query<{
+          id: string;
+          username: string;
+          email: string;
+          status: string;
+        }>(
+          `SELECT i.id, c.username, c.email, i.status
+             FROM identities i
+             JOIN identity_credentials c ON c.identity_id = i.id
+            WHERE i.id = $1`,
+          [rotated.rows[0].identityId],
+        );
+        if (identity.rowCount !== 1) throw new UnauthorizedError('Platform identity is invalid or expired.');
+
         reply.code(200);
         return {
           success: true,
-          contextType: 'platform',
-          tenantId: null,
           accessToken,
           refreshToken: newRefreshToken,
           expiresAt: new Date(Date.now() + 1000 * 60 * 60),
           tokenType: 'bearer',
+          user: {
+            id: identity.rows[0].id,
+            tenantId: null,
+            defaultBranchId: null,
+            username: identity.rows[0].username,
+            email: identity.rows[0].email,
+            status: identity.rows[0].status,
+          },
         };
       }
 
