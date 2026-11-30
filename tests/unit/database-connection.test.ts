@@ -18,8 +18,8 @@ describe('database connection policy', () => {
       connectionString: 'postgresql://db.internal/app',
       ssl: undefined,
     });
-    expect(createDatabaseClientOptions('postgresql://db.render/app', 'require', 'render-ca')).toEqual({
-      connectionString: 'postgresql://db.render/app',
+    expect(createDatabaseClientOptions('postgresql://db.remote/app', 'require', 'remote-ca')).toEqual({
+      connectionString: 'postgresql://db.remote/app',
       ssl: { rejectUnauthorized: false },
     });
   });
