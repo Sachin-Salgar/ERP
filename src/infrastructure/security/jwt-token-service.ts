@@ -68,7 +68,7 @@ export class JwtTokenService implements TokenService {
     if (this.asymmetricDelegate) return this.asymmetricDelegate.createRefreshToken({ ...input, tokenId });
 
     const expiresInSeconds = input.expiresInSeconds ?? 60 * 60 * 24 * 14;
-    const payload: Omit<RefreshTokenClaims, 'iat' | 'exp'> & { iat?: number; exp?: number } = {
+    const payload: Omit<RefreshTokenClaims, 'iat' | 'exp'> & { iat?: number; exp?: number; jti?: string } = {
       sub: input.identityId ?? input.userId,
       tenantId: input.tenantId,
       sessionId: input.sessionId,
