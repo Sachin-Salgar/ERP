@@ -111,16 +111,22 @@ jobs:
 
       - name: Compute image tags
         id: image
+        env:
+          IMAGE_TAG_INPUT: ${{ inputs.image_tag }}
         shell: bash
         run: |
           set -euo pipefail
           repository="ghcr.io/${GITHUB_REPOSITORY,,}/backend"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             release_tag="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.image_tag }}" ]]; then
-            release_tag="${{ inputs.image_tag }}"
+          elif [[ -n "${IMAGE_TAG_INPUT}" ]]; then
+            release_tag="${IMAGE_TAG_INPUT}"
           else
             release_tag="manual-${GITHUB_SHA::12}"
+          fi
+          if [[ ! "${release_tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "Invalid Docker image tag: ${release_tag}" >&2
+            exit 1
           fi
           candidate_tag="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "repository=${repository}" >> "$GITHUB_OUTPUT"
