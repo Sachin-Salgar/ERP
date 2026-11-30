@@ -24,11 +24,13 @@ describe('fresh zero-state platform acceptance', () => {
   let adminPool: Pool | undefined;
   let setupPool: Pool | undefined;
   let appPool: Pool | undefined;
+  let platformPool: Pool | undefined;
   let app: Awaited<ReturnType<typeof createApplication>> | undefined;
 
   afterAll(async () => {
     await app?.close().catch(() => undefined);
     await appPool?.end();
+    await platformPool?.end();
     await setupPool?.end();
     if (adminPool && databaseName) {
       await adminPool.query(
@@ -150,8 +152,12 @@ describe('fresh zero-state platform acceptance', () => {
     applicationUrl.username = 'erp_app';
     applicationUrl.password = rolePassword;
     appPool = new Pool({ connectionString: applicationUrl.toString(), ssl: false });
+    const platformUrl = new URL(databaseUrl);
+    platformUrl.username = 'erp_platform_executor';
+    platformUrl.password = rolePassword;
+    platformPool = new Pool({ connectionString: platformUrl.toString(), ssl: false });
     const platformConfig = parseAppConfig({ ...process.env, DATABASE_URL: databaseUrl, NODE_ENV: 'test' });
-    app = await createApplication(platformConfig, setupPool);
+    app = await createApplication(platformConfig, appPool, platformPool);
     await app.ready();
     const request = async (
       method: 'GET' | 'POST' | 'PATCH',
