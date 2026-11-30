@@ -475,7 +475,7 @@ describe('Customer authorization proof', () => {
     expect(rlsTenantB.rows).toHaveLength(0);
 
     await expect(
-      pool.query(`SELECT id FROM customers WHERE tenant_id = $1 AND id = $2 AND is_deleted = false`, [
+      applicationPool!.query(`SELECT id FROM customers WHERE tenant_id = $1 AND id = $2 AND is_deleted = false`, [
         tenantAResult.tenantId,
         customer.id,
       ]),
