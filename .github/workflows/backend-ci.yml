@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify Vercel frontend-only deployment filtering
+        run: bash scripts/test-vercel-ignore-build.sh
+
       - name: Audit production npm dependencies
         run: npm audit --omit=dev --audit-level=high
 
