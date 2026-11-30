@@ -65,7 +65,7 @@ function buildSeed(name: string, suffix: string, permissions: string[]) {
   };
 }
 
-async function login(app: Awaited<ReturnType<typeof createApplication>>, seed: ReturnType<typeof buildSeed>, tenantId: string) {
+async function login(app: Awaited<ReturnType<typeof createIntegrationApplication>>, seed: ReturnType<typeof buildSeed>, tenantId: string) {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',
@@ -81,7 +81,7 @@ async function login(app: Awaited<ReturnType<typeof createApplication>>, seed: R
 describe('Sales authorization proof', () => {
   let pool: Pool | undefined;
   let adminPool: Pool | undefined;
-  let app: Awaited<ReturnType<typeof createApplication>> | undefined;
+  let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
     await app?.close();
