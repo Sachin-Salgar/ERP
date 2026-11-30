@@ -63,7 +63,18 @@ describe('PostgresAuditLogger', () => {
     });
 
     expect(pool.connect).not.toHaveBeenCalled();
-    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('SET LOCAL "app.current_tenant_id"'));
+    expect(client.query).toHaveBeenCalledWith('SELECT set_config($1, $2, true)', [
+      'app.current_tenant_id',
+      TENANT_ID,
+    ]);
+    expect(client.query).toHaveBeenCalledWith('SELECT set_config($1, $2, true)', [
+      'app.current_tenant_id_context',
+      JSON.stringify({ tenantId: TENANT_ID, userId: USER_ID }),
+    ]);
+    expect(client.query).toHaveBeenCalledWith('SELECT set_config($1, $2, true)', [
+      'app.current_tenant_id_user_id',
+      USER_ID,
+    ]);
     expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_events'), [
       TENANT_ID,
       USER_ID,
