@@ -94,7 +94,7 @@ describe('identity-based tenant authentication', () => {
     expect(result.reason).toBe('INVALID_CREDENTIALS');
   });
 
-  it('invalidates a session when branch access has been revoked', async () => {
+  it('denies a revoked branch context without invalidating the session', async () => {
     const repository = {
       findSession: vi.fn(async () => ({
         id: 'session-1',
@@ -113,8 +113,8 @@ describe('identity-based tenant authentication', () => {
     } as any;
     const service = new AuthenticationService(repository, {} as any);
 
-    await expect(service.validateSession('session-1', 'tenant-1')).resolves.toBeNull();
-    expect(repository.invalidateSession).toHaveBeenCalledWith('session-1', 'tenant-1');
+    await expect(service.validateSession('session-1', 'tenant-1')).rejects.toThrow('Branch access denied.');
+    expect(repository.invalidateSession).not.toHaveBeenCalled();
   });
 
   it('reloads the persisted session branch and financial year instead of user defaults', async () => {
