@@ -20,6 +20,7 @@ beforeAll(async () => {
   if (!password) {
     throw new Error('SECURITY_ROLE_PASSWORD must be configured for PostgreSQL integration tests.');
   }
+  applicationUrl.password = password;
 
   await runMigrations(targetAdminUrl, 'disable');
 
