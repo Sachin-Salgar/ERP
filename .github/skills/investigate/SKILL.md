@@ -1,8 +1,8 @@
 ---
-agent: 'agent'
-description: Investigate a NEW_ERP_FINAL ERP task without changing files
+name: investigate
+description: Investigate an ERP task without changing files
+disable-model-invocation: true
 ---
-
 # Investigate ERP Task
 
 Investigate the user's request using the repository-aware workflow.

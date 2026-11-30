@@ -12,11 +12,11 @@ REQUIRED_FILES = [
     ".github/instructions/ai-workflow.instructions.md",
     ".github/instructions/docs-authority.instructions.md",
     ".github/skills/erp-feature-development/SKILL.md",
-    ".github/prompts/investigate.prompt.md",
-    ".github/prompts/implement-feature.prompt.md",
-    ".github/prompts/review-change.prompt.md",
-    ".github/prompts/refresh-repository-context.prompt.md",
-    ".github/prompts/architecture-change.prompt.md",
+    ".github/skills/investigate/SKILL.md",
+    ".github/skills/implement-feature/SKILL.md",
+    ".github/skills/review-change/SKILL.md",
+    ".github/skills/refresh-repository-context/SKILL.md",
+    ".github/skills/architecture-change/SKILL.md",
     ".ai/README.md",
     ".ai/authority.md",
     ".ai/repository-map.md",
@@ -40,6 +40,14 @@ REQUIRED_PHRASES = {
     ".ai/workflows/repository-maintenance.md": ["deterministic", "generated inventory", "actual relevant files"],
     ".ai/workflows/ai-system.md": ["docs/", "deterministic repository facts", "stop and ask"],
     "tools/ai/repository_scanner.py": ["does not use an LLM", "not architectural authority", "ai-context.md"],
+}
+
+MANUAL_SKILLS = {
+    ".github/skills/investigate/SKILL.md": "investigate",
+    ".github/skills/implement-feature/SKILL.md": "implement-feature",
+    ".github/skills/review-change/SKILL.md": "review-change",
+    ".github/skills/refresh-repository-context/SKILL.md": "refresh-repository-context",
+    ".github/skills/architecture-change/SKILL.md": "architecture-change",
 }
 
 
@@ -73,11 +81,16 @@ def main() -> int:
             if not contains_phrase(text, phrase):
                 failures.append(f"Missing required phrase in {relative}: {phrase}")
 
-    prompt_dir = root / ".github/prompts"
-    for path in sorted(prompt_dir.glob("*.prompt.md")) if prompt_dir.exists() else []:
+    for relative, skill_name in MANUAL_SKILLS.items():
+        path = root / relative
+        if not path.is_file():
+            continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if not contains_phrase(text, "agent: 'agent'"):
-            failures.append(f"Prompt file is not configured for agent mode: {path.relative_to(root)}")
+        if not text.startswith("---\n"):
+            failures.append(f"Skill is missing SKILL.md frontmatter: {relative}")
+        for phrase in (f"name: {skill_name}", "description:", "disable-model-invocation: true"):
+            if not contains_phrase(text, phrase):
+                failures.append(f"Skill is missing required frontmatter in {relative}: {phrase}")
 
     skill = root / ".github/skills/erp-feature-development/SKILL.md"
     if skill.is_file():

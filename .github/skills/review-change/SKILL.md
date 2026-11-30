@@ -1,8 +1,8 @@
 ---
-agent: 'agent'
-description: Review a NEW_ERP_FINAL change against authoritative documentation and repository rules
+name: review-change
+description: Review an ERP change against authoritative documentation and repository rules
+disable-model-invocation: true
 ---
-
 # Review ERP Change
 
 Review the current change against the repository authority and validation contract. Do not make modifications unless the user explicitly asks for fixes.

@@ -1,6 +1,6 @@
 # ADR-0034: Minimum Inventory Foundation for Sales Fulfillment
 
-**Status:** Approved for the bounded implementation milestone  
+**Status:** Approved
 **Date:** 2026-09-05  
 **Scope:** Tenant-scoped Inventory warehouse, stock, reservation, fulfillment, and return contracts used by Sales.
 

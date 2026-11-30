@@ -1,8 +1,10 @@
 # ERP Module Implementation & Documentation Catalog
 
-**Status:** Current repository implementation/documentation baseline  
+**Status:** Point-in-time implementation/documentation audit snapshot; not a current verified baseline
 **Branch audited:** feat/complete-hr-module-2026-09-21  
 **Commit audited:** feaa8c5e6b4573fb0846561b472892c2fd623390
+
+The matrix below records evidence inspected at the audited commit above. Re-check the current source, tests, and CI before relying on any status as current.
 
 ## Purpose
 
@@ -17,9 +19,9 @@ It deliberately separates:
 
 A feature appearing in an architecture document is not treated as proof that it is implemented.
 
-## Current Module Matrix
+## Module Matrix at Audited Commit
 
-| Module | Documented feature scope | Current state | Primary evidence |
+| Module | Documented feature scope | State at audited commit | Primary evidence |
 |---|---|---|---|
 | Core Enterprise | Tenant, Branch, Identity, Users, Roles, Permissions, Membership, context | Implemented | platform/authentication/authorization services, tenant/branch/RBAC routes, migrations and integration tests |
 | Sales | Quotation, Order, Delivery, Invoice, Return, Credit Note, Pricing, Discount, Reporting | Implemented bounded slices | quotation, order, delivery, invoice, sales-return, credit-note, pricing, discount and sales-reporting services |

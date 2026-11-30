@@ -76,12 +76,26 @@ If an ADR conflicts with another authoritative document and the scope cannot be 
 | [0022](./0022-query-performance-monitoring.md) | Query Performance Monitoring | Approved | 2026-09-04 | PostgreSQL query performance measurement and diagnosis |
 | [0023](./0023-table-partitioning.md) | Table Partitioning Strategy | Approved | 2026-09-04 | Selective partitioning of high-volume PostgreSQL tables |
 | [0024](./0024-api-versioning-strategy.md) | API Versioning Strategy | Approved | 2026-09-04 | Public HTTP API compatibility and version lifecycle |
-
+| [0025](./0025-sales-transaction-context.md) | Sales Transaction Branch and Financial-Year Context | Approved | 2026-09-05 | Sales transactional documents and reusable session context |
+| [0026](./0026-sales-order-minimum-policy.md) | Sales Order Minimum Policy | Approved | 2026-09-05 | First Sales Order backend vertical slice |
+| [0027](./0027-sales-delivery-minimum-policy.md) | Sales Delivery Minimum Policy | Approved | 2026-09-05 | Sales-owned delivery traceability without Inventory execution |
+| [0028](./0028-sales-invoice-minimum-policy.md) | Sales Invoice Minimum Policy | Approved | 2026-09-05 | Initial Sales Invoice implementation |
+| [0029](./0029-sales-return-minimum-policy.md) | Sales Return Minimum Policy | Approved | 2026-09-05 | Initial Sales Return implementation |
+| [0030](./0030-sales-credit-note-minimum-policy.md) | Sales Credit Note Minimum Policy | Approved | 2026-09-05 | Initial Sales Credit Note implementation |
+| [0031](./0031-sales-pricing-minimum-policy.md) | Sales Pricing Minimum Policy | Approved | 2026-09-05 | Bounded Sales pricing implementation |
+| [0032](./0032-sales-discount-minimum-policy.md) | Sales Discount Minimum Policy | Approved | 2026-09-05 | Tenant-scoped Sales discount rules and server-resolved document snapshots |
+| [0033](./0033-sales-reporting-minimum-policy.md) | Sales Reporting Minimum Policy | Approved | 2026-09-05 | Bounded Sales reporting implementation |
+| [0034](./0034-inventory-sales-fulfillment-foundation.md) | Minimum Inventory Foundation for Sales Fulfillment | Approved | 2026-09-05 | Tenant-scoped Inventory warehouse, stock, reservation, fulfillment, and return contracts used by Sales |
+| [0035](./0035-sales-item-warehouse-integration.md) | Sales Item and Warehouse Integration | Approved | 2026-09-05 | Bounded Sales/Inventory item and warehouse integration |
+| [0036](./0036-sales-delivery-inventory-fulfillment.md) | Sales Delivery Inventory Fulfillment | Approved | 2026-09-05 | Bounded Sales/Inventory delivery fulfillment |
+| [0037](./0037-sales-return-inventory-stock.md) | Sales Return Inventory Stock Integration | Approved | 2025-03-08 | Sales Return lifecycle integration with Inventory stock-return operations |
+| [0038](./0038-bounded-tax-foundation.md) | Bounded Tax Foundation | Approved | 2026-09-05 | Tenant-scoped tax rule configuration, date resolution, and Sales snapshots |
+| [0039](./0039-bounded-finance-posting.md) | Bounded Finance Posting | Approved | 2026-09-05 | Bounded Finance receivable posting integration for Sales documents |
 | [0041](./0041-branch-working-context-and-authorization.md) | Branch Working Context and Authorization | Approved | 2026-09-09 | Tenant-scoped branch access, server-authoritative branch context, Financial Year compatibility, and branch-scoped operations |
 | [0042](./0042-unified-login-and-membership-based-context-selection.md) | Unified Login, Platform/Tenant Identity, and Context Architecture | Approved | 2026-09-10 | Identity, memberships, unified login, platform/tenant sessions, branch boundaries, authorization, audit, and PostgreSQL RLS |
 | [0043](./0043-workflow-bpm-engine.md) | Configurable Branch-Specific Workflow and Approval Engine | Approved | 2026-09-12 | Generic workflow foundation first integrated with Procurement Purchase Orders |
 
-This table is the authoritative status index for the ADRs listed above. Each ADR's `Status` field must agree with this table.
+This table is the authoritative status index for the ADRs listed above. Each ADR's `Status` field must use one of the canonical statuses and agree with this table. A bounded scope belongs in the ADR's `Scope` field, not in an alternate status value.
 
 ## ADR Lifecycle
 

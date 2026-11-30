@@ -1,7 +1,8 @@
 # ADR-0037: Sales Return Inventory Stock Integration
 
-- Date: 2025-03-08
-- Status: Approved
+**Date**: 2025-03-08
+**Status**: Approved
+**Scope**: Sales Return lifecycle integration with Inventory stock-return operations
 
 ## Context
 

@@ -1,7 +1,7 @@
 # ADR-0025: Sales Transaction Branch and Financial-Year Context
 
 **Date**: 2026-09-05  
-**Status**: Approved for Sales implementation  
+**Status**: Approved
 **Scope**: Sales transactional documents and reusable session context
 
 ## Problem

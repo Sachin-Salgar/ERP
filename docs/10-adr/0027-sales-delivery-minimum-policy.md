@@ -1,7 +1,7 @@
 # ADR-0027: Sales Delivery Minimum Policy
 
 **Date:** 2026-09-05  
-**Status:** Approved for initial Sales Delivery implementation  
+**Status:** Approved
 **Scope:** Sales-owned delivery traceability without Inventory execution
 
 ## Decision

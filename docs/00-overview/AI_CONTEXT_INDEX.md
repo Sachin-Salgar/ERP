@@ -4,7 +4,7 @@
 
 This file is a human-maintained navigation index for AI assistants and semantic-search tooling. It identifies the canonical ERP documentation locations so an assistant can load minimal, relevant context instead of reading the entire repository.
 
-**Last Updated:** 2026-08-18  
+**Last Updated:** 2026-11-30
 **Owner:** Architecture / Documentation Team  
 **Status:** Authoritative navigation index
 
@@ -79,12 +79,6 @@ This index is **navigation metadata**, not an independent source of architectura
 
 - Platform Architecture: `docs/09-platform-services/`
 - Individual platform-service specifications must be treated as authoritative within their stated scope.
-
-### Traceability
-
-- Migration/traceability documents: `docs/migration-traceability/`
-
-Traceability documents explain how prior architecture material was refactored into the current repository. They are not a competing architecture source.
 
 ## Guidance for AI Assistants
 

@@ -1,13 +1,13 @@
 ---
-agent: 'agent'
-description: Implement a clear NEW_ERP_FINAL ERP feature using repository authority, existing patterns, and mandatory validation
+name: implement-feature
+description: "Implement a clear ERP feature using repository authority, existing patterns, and mandatory validation"
+disable-model-invocation: true
 ---
-
 # Implement ERP Feature
 
 Use `.ai/workflows/feature-development.md` and the `erp-feature-development` skill when relevant.
 
-The user will provide the feature request after invoking this prompt. Do not require the user to repeat repository rules.
+The user will provide the feature request after invoking this skill. Do not require the user to repeat repository rules.
 
 ## Before editing
 

@@ -1,7 +1,8 @@
 # ADR-0033: Sales Reporting Minimum Policy
 
 **Date:** 2026-09-05  
-**Status:** Approved for bounded Sales reporting implementation
+**Status:** Approved
+**Scope:** Bounded Sales reporting implementation
 
 ## Decision
 

@@ -1,7 +1,8 @@
 # ADR-0038: Bounded Tax Foundation
 
-- Date: 2026-09-05
-- Status: Approved
+**Date**: 2026-09-05
+**Status**: Approved
+**Scope**: Tenant-scoped tax rule configuration, date resolution, and Sales snapshots
 
 ## Decision
 

@@ -1,7 +1,8 @@
 # ADR-0036: Sales Delivery Inventory Fulfillment
 
 **Date:** 2026-09-05  
-**Status:** Approved for the bounded Sales/Inventory activation
+**Status:** Approved
+**Scope:** Bounded Sales/Inventory delivery fulfillment
 
 ## Decision
 

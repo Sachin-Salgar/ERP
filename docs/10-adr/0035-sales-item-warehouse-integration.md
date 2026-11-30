@@ -1,7 +1,8 @@
 # ADR-0035: Sales Item and Warehouse Integration
 
 **Date:** 2026-09-05  
-**Status:** Approved for the bounded Sales/Inventory integration milestone
+**Status:** Approved
+**Scope:** Bounded Sales/Inventory item and warehouse integration
 
 ## Decision
 

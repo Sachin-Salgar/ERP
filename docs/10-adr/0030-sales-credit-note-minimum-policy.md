@@ -1,7 +1,8 @@
 # ADR-0030: Sales Credit Note Minimum Policy
 
 **Date:** 2026-09-05  
-**Status:** Approved for initial Sales Credit Note implementation
+**Status:** Approved
+**Scope:** Initial Sales Credit Note implementation
 
 ## Decision
 

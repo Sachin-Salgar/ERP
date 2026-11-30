@@ -1,7 +1,8 @@
 # ADR-0039: Bounded Finance Posting
 
-- Date: 2026-09-05
-- Status: Approved
+**Date**: 2026-09-05
+**Status**: Approved
+**Scope**: Bounded Finance receivable posting integration for Sales documents
 
 ## Decision
 

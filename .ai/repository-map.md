@@ -28,7 +28,6 @@
 | ADRs | `docs/10-adr/` | approved architectural decisions and exceptions |
 | Archive | `docs/archive/` | historical/reference material only |
 | Assets | `docs/assets/` | diagrams and supporting artifacts |
-| Migration traceability | `docs/migration-traceability/` | migration/audit traceability |
 
 ## Documentation entry points
 
@@ -44,6 +43,6 @@ Do not read every document by default. Follow the domain map and task dependenci
 
 ## Current implementation visibility
 
-This branch currently serves as the AI-workflow construction branch. The AI must inspect the actual implementation tree before assuming that backend/frontend/database source directories exist or are complete.
+The repository includes backend, frontend, database, and CI implementation. The AI must inspect the actual implementation tree and tests before assessing whether a specific area exists or is complete.
 
-When implementation is added, update this map only when a stable repository structure or module boundary has been established. Do not use the map as a substitute for inspecting actual source files.
+Update this map only when a stable repository structure or module boundary has been established. Do not use the map as a substitute for inspecting actual source files.

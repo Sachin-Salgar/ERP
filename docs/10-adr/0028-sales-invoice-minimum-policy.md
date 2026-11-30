@@ -1,7 +1,8 @@
 # ADR-0028: Sales Invoice Minimum Policy
 
 **Date:** 2026-09-05  
-**Status:** Approved for initial Sales Invoice implementation
+**Status:** Approved
+**Scope:** Initial Sales Invoice implementation
 
 ## Decision
 

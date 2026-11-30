@@ -1,7 +1,8 @@
 # ADR-0031: Sales Pricing Minimum Policy
 
-**Status:** Approved for the bounded Sales implementation  
+**Status:** Approved
 **Date:** 2026-09-05
+**Scope:** Bounded Sales pricing implementation
 
 Sales owns the initial pricing capability until an authoritative Pricing module
 exists. A price list is tenant-scoped, optionally branch-scoped, and

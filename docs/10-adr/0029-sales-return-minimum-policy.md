@@ -1,7 +1,8 @@
 # ADR-0029: Sales Return Minimum Policy
 
 **Date:** 2026-09-05  
-**Status:** Approved for initial Sales Return implementation
+**Status:** Approved
+**Scope:** Initial Sales Return implementation
 
 ## Decision
 

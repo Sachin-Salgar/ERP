@@ -77,15 +77,12 @@ run explicitly identifies that branch.
   non-RLS-bypassing `erp_app` role in every remaining backend integration
   workflow. GitHub Actions integration run **34678706337** and AI Workflow
   Validation run **34678706323** both passed on commit `9a1776b`.
-- The ADR terminology audit confirmed `Approved` as the only authoritative
-  binding status vocabulary. ADR-0037, ADR-0038, ADR-0039, and ADR-0042,
-  their index reference, and the ADR-0042 roadmap reference now use
-  `Approved`; ADR-0043 is now indexed and the next available identifier is
-  ADR-0044.
-  ADR-0032 has no status metadata and ADR-0025 through ADR-0039 are absent
-  from the ADR index; these remain governance/documentation follow-ups because
-  the repository does not provide enough authoritative metadata to invent
-  their status or index scope.
+- The ADR terminology audit confirms `Approved` as the only authoritative
+  binding status vocabulary. ADR-0025 through ADR-0039 are now indexed with
+  canonical statuses and explicit scopes. ADR-0032's `Approved` status was
+  confirmed by the repository owner; its 2026-09-05 date is supported by the
+  original feature/ADR commit, and its scope is taken from the decision text.
+  ADR-0043 is indexed and ADR-0044 remains the next available identifier.
 - `npx vitest run tests/integration/authentication-flow.test.ts tests/integration/rbac-role-permissions.test.ts --reporter=basic` → exit code 0 on the current `main` branch.
 - ADR-0041 defines the branch working-context and authorization model. The
   implementation is in place on the feature branch, with unit, typecheck, lint,
@@ -498,7 +495,7 @@ The Core Enterprise frontend has the planned persistent shell and Router 2.0 imp
 
 ### Functional Specification v1.4 implementation trace
 
-Functional Specification v1.4 manufacturing slice status: FEAT-009 Machine / Asset Master, FEAT-010 Machine Process Capability Matrix, FEAT-011 Product Process Details / Routing, FEAT-001 Work Order / Scheduling, FEAT-002 Task Sheet / Route Card, FEAT-003 Material Requisition / Issue, FEAT-004 Machine & Tooling Readiness Gate, FEAT-005 Production Output Punching, FEAT-006 Quality Output Punching, FEAT-007 Material Return Note, and FEAT-008 Rework / Rejection Variance Cost are implemented in the feature branch with tenant-safe persistence, authorization, audit logging, transaction boundaries, PostgreSQL RLS, idempotency where applicable, and Flutter execution UI. CI and integration validation are intentionally deferred until the full implementation slice is complete.
+The original Functional Specification v1.4 implementation report listed FEAT-009 Machine / Asset Master, FEAT-010 Machine Process Capability Matrix, FEAT-011 Product Process Details / Routing, FEAT-001 Work Order / Scheduling, FEAT-002 Task Sheet / Route Card, FEAT-003 Material Requisition / Issue, FEAT-004 Machine & Tooling Readiness Gate, FEAT-005 Production Output Punching, FEAT-006 Quality Output Punching, FEAT-007 Material Return Note, and FEAT-008 Rework / Rejection Variance Cost. Its statement that CI and integration validation were deferred is historical, not current: the integration suite contains `tests/integration/manufacturing-functional-spec.test.ts`, and Backend CI run [46470028738](https://github.com/Sachin-Salgar/ERP/actions/runs/46470028738) passed on commit `22a2a90e5645b93395ca96dd6888520d73cc514e`. That test covers a bounded capability-to-quality execution path; it does not by itself verify every listed feature or establish production deployment evidence.
 
 
 ## Frontend Functional UI Reconciliation — 2026-09-20
