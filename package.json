@@ -7,11 +7,10 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "quality:install": "npm install --no-save --package-lock=false eslint@9.39.1 @eslint/js@9.39.1 typescript-eslint@8.46.3 prettier@3.6.2",
     "lint": "eslint src tests scripts drizzle.config.ts vitest.config.ts vitest.unit.config.ts vitest.integration.config.ts",
     "format": "prettier --write src tests scripts .github *.ts *.json *.md",
     "format:check": "prettier --check src tests scripts .github *.ts *.json *.md",
-    "quality": "npm run quality:install && npm run lint",
+    "quality": "npm run lint",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
@@ -52,7 +51,11 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@eslint/js": "9.39.1",
+    "eslint": "9.39.1",
+    "prettier": "3.6.2",
+    "typescript-eslint": "8.46.3"
   },
   "packageManager": "pnpm@10.28.2"
 }
