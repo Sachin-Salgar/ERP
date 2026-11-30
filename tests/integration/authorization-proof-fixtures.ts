@@ -6,8 +6,7 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
-import { createApplication } from '../../src/presentation/http/app.js';
-import { createIntegrationAdminPool, createIntegrationApplicationPool } from './database.js';
+import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
 
 export const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 export const suffix = `${Date.now()}-${uuidV7()}`;
@@ -52,7 +51,7 @@ export function seed(name: string, permissions: string[]) {
 }
 
 export async function fixture() {
-  const pool = createIntegrationApplicationPool();
+  const pool = createIntegrationFixturePool();
   const adminPool = createIntegrationAdminPool();
   const repository = new PostgresPlatformRepository(pool);
   const hasher = new BcryptPasswordHasher();
@@ -69,7 +68,7 @@ export async function fixture() {
     API_PREFIX: '/api/v1', LOG_LEVEL: 'info', DATABASE_URL: databaseUrl!, DATABASE_POOL_MIN: '1', DATABASE_POOL_MAX: '10',
     JWT_SECRET: '12345678901234567890123456789012', JWT_ISSUER: 'new-erp-final', TENANT_HEADER: 'x-tenant-id', TENANT_CONTEXT_KEY: 'app.current_tenant_id',
   });
-  const app = await createApplication(config, pool);
+  const app = await createIntegrationApplication(config);
   return { app, pool, adminPool, tenantA, tenantB, missing, tenantASeed, tenantBSeed, missingSeed };
 }
 
