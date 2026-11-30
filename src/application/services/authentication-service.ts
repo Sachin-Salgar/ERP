@@ -147,7 +147,7 @@ export class AuthenticationService {
     const branchAuthorized = user.defaultBranchId
       ? this.authenticationRepository.validateBranchAccess
         ? await this.authenticationRepository.validateBranchAccess(resolvedTenantId, user.id, user.defaultBranchId)
-        : true
+        : false
       : false;
     const branchId = branchAuthorized ? user.defaultBranchId ?? null : null;
     const session = await this.authenticationRepository.createSession({
@@ -212,7 +212,7 @@ export class AuthenticationService {
     const branchAuthorized = user.defaultBranchId
       ? this.authenticationRepository.validateBranchAccess
         ? await this.authenticationRepository.validateBranchAccess(tenantId, user.id, user.defaultBranchId)
-        : true
+        : false
       : false;
     const session = await this.authenticationRepository.createSession({
       id: sessionId,
@@ -291,6 +291,16 @@ export class AuthenticationService {
     const user = await this.authenticationRepository.findById(tenantId, session.userId);
     if (!user || user.status !== 'active') {
       return null;
+    }
+
+    if (session.branchId) {
+      const branchAccessValid = this.authenticationRepository.validateBranchAccess
+        ? await this.authenticationRepository.validateBranchAccess(tenantId, user.id, session.branchId)
+        : false;
+      if (!branchAccessValid) {
+        await this.authenticationRepository.invalidateSession(sessionId, tenantId);
+        return null;
+      }
     }
 
     return {
