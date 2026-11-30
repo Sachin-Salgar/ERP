@@ -23,6 +23,11 @@ services:
     restart: unless-stopped
     env_file:
       - .env.local
+    environment:
+      # Container-to-container traffic must use Compose DNS, not host localhost.
+      DATABASE_URL: ${DATABASE_DOCKER_URL:?Set DATABASE_DOCKER_URL to the erp_app URL using host postgres}
+      PLATFORM_DATABASE_URL: ${PLATFORM_DATABASE_DOCKER_URL:-}
+      DATABASE_SSL_MODE: ${DATABASE_DOCKER_SSL_MODE:-disable}
     depends_on:
       postgres:
         condition: service_healthy
