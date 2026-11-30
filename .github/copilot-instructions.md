@@ -56,20 +56,19 @@ The detailed lifecycle is defined in `.ai/workflows/feature-development.md` and 
 
 ## 2A. Canonical authentication and working-context UX
 
-For tenancy and authentication work, follow ADR-0040 and the roadmap's current
-Platform → Tenant → Branch baseline:
+For identity and tenancy work, follow ADR-0042 and the roadmap:
 
 - The configured API URL identifies the ERP backend only; it is never tenant authority.
-- A normal application user belongs to exactly one tenant.
-- Successful normal authentication establishes that tenant automatically from trusted server state.
-- Normal login MUST go directly to Dashboard after successful authentication.
-- There is no normal-user tenant selector, tenant switching, or multi-tenant context-selection flow.
-- Branch is the only business subdivision below Tenant and may be used for domain-level access where required.
-- Branch is not a tenant, security boundary, or PostgreSQL RLS boundary, and never replaces `tenant_id`.
-- Organisation/Organization and Location are not architecture hierarchy, membership, authorization, working-context, or login levels.
-- Platform administration is separate and requires a platform-authenticated session and platform authorization.
-- Mobile and on-premises web clients connect to the configured ERP backend endpoint; they never connect directly to PostgreSQL.
-- PostgreSQL RLS remains the final tenant-isolation boundary.
+- After credential verification, the backend resolves all currently usable tenant and platform contexts for the identity.
+- Zero contexts fail safely without an application session.
+- Exactly one context creates its context-specific session and routes directly to its allowlisted destination.
+- Multiple contexts return only server-authorized choices and short-lived pending-selection state; the selected context is revalidated before session issuance.
+- Pending selection state is not an application session, cannot authorize APIs, and cannot establish PostgreSQL tenant RLS context.
+- Login-time context selection is not post-login tenant switching.
+- Platform and tenant sessions, JWTs, permissions, and authorization remain separate.
+- Tenant is the data-isolation boundary; Branch is a tenant-internal business context, not a tenant or RLS boundary. ADR-0041 defines detailed branch access.
+- Backend authorization and PostgreSQL RLS are authoritative. Frontend state is UX only.
+- Clients connect to the configured ERP backend and never directly to PostgreSQL.
 
 ## 3. No invention rule
 
