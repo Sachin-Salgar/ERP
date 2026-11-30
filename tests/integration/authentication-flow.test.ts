@@ -8,9 +8,8 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
-import { createApplication } from '../../src/presentation/http/app.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
-import { createIntegrationApplicationPool } from './database.js';
+import { createIntegrationFixturePool, createIntegrationApplication } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -29,7 +28,7 @@ describe('Authentication vertical slice', () => {
   });
 
   runIfDatabase('implements register-login-me-refresh-logout protected access flow', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
 
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
@@ -96,7 +95,7 @@ describe('Authentication vertical slice', () => {
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
 
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     const tenantHost = tenantInput.tenant.subdomain;
     const newUserUsername = `newuser${uniqueSuffix}`;
@@ -419,7 +418,7 @@ describe('Authentication vertical slice', () => {
 
   runIfDatabase('rejects authentication for inactive users', async () => {
     if (!pool) {
-      pool = createIntegrationApplicationPool();
+      pool = createIntegrationFixturePool();
     }
 
     const repository = new PostgresPlatformRepository(pool);
@@ -488,7 +487,7 @@ describe('Authentication vertical slice', () => {
     });
 
     if (!app) {
-      app = await createApplication(config, pool);
+      app = await createIntegrationApplication(config);
     }
 
     // Create a test user
@@ -538,7 +537,7 @@ describe('Authentication vertical slice', () => {
 
   runIfDatabase('rejects authentication for deleted users', async () => {
     if (!pool) {
-      pool = createIntegrationApplicationPool();
+      pool = createIntegrationFixturePool();
     }
 
     const repository = new PostgresPlatformRepository(pool);
@@ -607,7 +606,7 @@ describe('Authentication vertical slice', () => {
     });
 
     if (!app) {
-      app = await createApplication(config, pool);
+      app = await createIntegrationApplication(config);
     }
 
     // Create a test user
