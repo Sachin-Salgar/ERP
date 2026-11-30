@@ -282,6 +282,28 @@ describe('fresh zero-state platform acceptance', () => {
     });
     expect(tenantLogin.statusCode).toBe(200);
     const tenantToken = tenantLogin.json().accessToken as string;
+    // Tenant-scoped identities must not be able to call platform tenant provisioning.
+    expect(
+      (await request('POST', '/api/v1/tenants', tenantToken, {
+        name: `Unauthorized tenant ${suffix}`,
+        subdomain: `unauthorized-${suffix}`,
+        slug: `unauthorized-${suffix}`,
+        administrator: { username: `unauthorized-${suffix}`, email: `unauthorized-${suffix}@example.com`, password },
+        branch: { name: 'Unauthorized branch' },
+      })).statusCode,
+    ).toBe(404);
+    const tenantAdminRole = await setupPool!.query<{ id: string }>(
+      `SELECT id FROM roles WHERE tenant_id = $1 AND code = 'tenant_admin' AND is_deleted = false LIMIT 1`,
+      [tenantA],
+    );
+    expect(tenantAdminRole.rowCount).toBe(1);
+    const globalPermissionGrant = await request(
+      'POST',
+      `/api/v1/rbac/roles/${tenantAdminRole.rows[0].id}/permissions`,
+      tenantToken,
+      { permissionKeys: ['tenant.create'] },
+    );
+    expect(globalPermissionGrant.statusCode, globalPermissionGrant.body).toBe(403);
     expect(
       (await request('POST', '/api/v1/auth/context', tenantToken, { contextType: 'tenant', tenantId: tenantB }))
         .statusCode,
