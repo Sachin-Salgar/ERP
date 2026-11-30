@@ -7,9 +7,8 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
-import { createApplication } from '../../src/presentation/http/app.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
-import { createIntegrationAdminPool, createIntegrationApplicationPool } from './database.js';
+import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -91,7 +90,7 @@ describe('Customer authorization proof', () => {
   });
 
   runIfDatabase('proves tenant isolation, module entitlement, permission checks, and RLS enforcement for Customer APIs', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     adminPool = createIntegrationAdminPool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
@@ -146,7 +145,7 @@ describe('Customer authorization proof', () => {
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
 
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     const platformEmail = `customer-proof-platform-${Date.now()}-${uuidV7()}@example.com`;
     const platformPassword = 'CustomerProofPlatformPassword123!';
