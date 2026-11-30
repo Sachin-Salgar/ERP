@@ -529,6 +529,17 @@ platform audit records through tenant authorization. Platform bootstrap,
 recovery, and lifecycle operations remain operator-controlled and use the
 repository's approved security procedures.
 
+Tenant provisioning preserves the same database boundary. The platform executor
+creates the tenant root and module entitlements; tenant-owned bootstrap records
+are then created by the tenant application role inside a transaction-local RLS
+context. The new tenant remains suspended until its tenant-owned bootstrap
+transaction commits, after which the platform executor applies the requested
+lifecycle status. If tenant-owned bootstrap fails, platform-owned rows are
+cleaned up; if final activation fails after tenant data commits, the tenant
+remains suspended for safe recovery. The platform executor's tenant-module
+operations set only the target tenant's RLS scope and do not establish a tenant
+user session or tenant authorization context.
+
 ### Branch and post-login context
 
 Branch is a tenant-internal working context, not a login context. Login-time
