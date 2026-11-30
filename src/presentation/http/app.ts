@@ -208,7 +208,7 @@ export async function createApplication(
       'operation',
     ],
   });
-  const repository = new IdentityAwarePostgresPlatformRepository(pool);
+  const repository = new IdentityAwarePostgresPlatformRepository(pool, config.TENANT_CONTEXT_KEY, platformAuthorizationPool);
   const platformAuthorizationService = new PlatformAuthorizationService(
     new PostgresPlatformAuthorizationRepository(platformAuthorizationPool),
   );
