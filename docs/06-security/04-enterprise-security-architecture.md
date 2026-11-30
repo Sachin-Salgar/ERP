@@ -313,7 +313,7 @@ Deployment location determines how clients reach the backend. It does not determ
 - [Security Operations](./03-security-operations.md)
 - [Backend Authentication and Authorization](../04-backend/07-authentication-and-authorization.md)
 - [Multi-Tenant Architecture](../03-database/11-multi-tenancy.md)
-- [ADR-0040: Platform, Tenant, and Branch Architecture](../10-adr/0040-platform-identity-membership-and-context.md)
+- [ADR-0042: Unified Login, Platform/Tenant Identity, and Context Architecture](../10-adr/0042-unified-login-and-membership-based-context-selection.md)
 
 ## Maintenance Rules
 
