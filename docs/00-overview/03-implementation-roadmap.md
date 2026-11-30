@@ -3,8 +3,8 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-09-21
-**Branch:** `audit/deployment-architecture-2026-09-21`
+**Last reconciled:** 2026-11-30
+**Branch:** `chore/adr42-self-hosted-deployment`
 
 ## Status definitions
 
@@ -19,13 +19,12 @@
 
 The system is a **layered modular monolith** with Flutter clients, REST API, backend services, repositories/data access, and PostgreSQL.
 
-The current approved architecture follows **ADR-0040: Platform, Tenant, and
-Branch Architecture**. The platform is the system administration boundary;
-Tenant is the security, authorization, data-isolation, and PostgreSQL RLS
-boundary; Branch is the only business subdivision below Tenant. A normal
-application user currently belongs to exactly one tenant and normal login
-establishes that tenant automatically. Tenant switching and post-login tenant
-switching remain unsupported.
+The current consolidated identity and tenancy authority is **ADR-0042**. The
+platform is the system administration boundary; Tenant is the security,
+authorization, data-isolation, and PostgreSQL RLS boundary; Branch is the only
+business subdivision below Tenant. Unified login resolves zero, one, or multiple
+usable tenant/platform contexts. Multiple contexts require login-time selection;
+post-login tenant switching remains unsupported.
 
 **ADR-0042 is Approved architecture. Phase 1 backend implementation is complete
 for identity-wide usable-context resolution, pending-selection challenges, and
@@ -105,8 +104,8 @@ specifications and dependency boundaries before implementation is selected.
 - The successful CI run completed the Postgres setup/migration/fixture/backend startup path and both Flutter Web E2E steps: **Run admin E2E test → success** and **Run limited-user E2E test → success**.
 - This CI run validates the repository-controlled test environment; it does not use or depend on future managed deployment configuration.
 - Remaining browser validation item: the broader authenticated browser navigation matrix is a **KNOWN VALIDATION RESIDUAL**; run `33948006417` fails after navigation assertions with `FocusManager was used after being disposed` during Flutter teardown.
-- ADR-0040 fresh zero-state acceptance passed against a temporary local PostgreSQL database: all migrations from zero, production bootstrap CLI, platform and tenant HTTP authentication/context, tenant isolation, platform-to-tenant separation, membership revocation, audit attribution, and audit-failure rollback.
-- Focused ADR-0040 proof on `audit/strict-architecture-proof-20260908`: `npx vitest run --config vitest.integration.config.ts tests/integration/authentication-flow.test.ts tests/integration/authorization-flow.test.ts tests/integration/phase2-platform-security.test.ts tests/integration/zero-state-platform-acceptance.test.ts tests/integration/tenant-rls.test.ts tests/integration/custom-tenant-seed.test.ts --reporter=basic` → **6 files / 9 tests passed**. The zero-state test now resolves its temporary database through the administrative integration configuration rather than application `DATABASE_URL`.
+- ADR-0042 consolidated identity/tenancy zero-state acceptance passed against a temporary local PostgreSQL database: all migrations from zero, production bootstrap CLI, platform and tenant HTTP authentication/context, tenant isolation, platform-to-tenant separation, membership revocation, audit attribution, and audit-failure rollback.
+- Focused ADR-0042 proof on `audit/strict-architecture-proof-20260908`: `npx vitest run --config vitest.integration.config.ts tests/integration/authentication-flow.test.ts tests/integration/authorization-flow.test.ts tests/integration/phase2-platform-security.test.ts tests/integration/zero-state-platform-acceptance.test.ts tests/integration/tenant-rls.test.ts tests/integration/custom-tenant-seed.test.ts --reporter=basic` → **6 files / 9 tests passed**. The zero-state test now resolves its temporary database through the administrative integration configuration rather than application `DATABASE_URL`.
 - `npm run typecheck`, `npm run lint -- --no-fix`, `python tools/ai/validate_ai_workflow.py`, `python tools/ai/repository_scanner.py`, `npm run db:diagnose`, and `git diff --check` passed for this proof run.
 - Machine-derived permission inventory passed with zero catalog-only or missing enforcement references.
 - Phase 4C seed cleanup now uses Tenant → Branch fixtures only; targeted seed lint and JavaScript syntax validation pass. The custom-tenant integration test remains blocked before test execution by migration `0009_tenant_branch_architecture.sql` failing with `ON CONFLICT DO UPDATE command cannot affect row a second time`.
@@ -142,7 +141,7 @@ specifications and dependency boundaries before implementation is selected.
 - No authoritative retention or cleanup period is defined for expired or
   consumed `pending_login_challenges`; lifecycle policy remains a documentation
   and governance gap, so no purge mechanism has been invented.
-- Production deployment and operational security evidence remains deployment-only.
+- Production deployment and operational security evidence remains deferred; the current development target is Vercel Flutter Web with a self-hosted backend and PostgreSQL on the developer's machine.
 - Full business-module implementation.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
@@ -161,7 +160,7 @@ Prerequisites already satisfied:
 
 - Core Enterprise architecture and security gate is complete with the known
   browser teardown residual retained.
-- ADR-0040 tenant/platform identity, session, and RLS foundations are in place.
+- ADR-0042 tenant/platform identity, session, and RLS foundations are in place.
 - ADR-0041 branch working-context and authorization implementation and focused
   proofs are in place.
 - ADR-0042 Unified Login Phase 1 backend and Phase 2 Flutter integration are
