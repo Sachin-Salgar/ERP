@@ -6,9 +6,13 @@ on:
       - main
       - 'feat/**'
       - 'chore/**'
+      - 'ai/**'
   pull_request:
     branches:
       - main
+      - 'feat/**'
+      - 'chore/**'
+      - 'ai/**'
   workflow_dispatch: {}
 
 permissions:
@@ -146,6 +150,196 @@ jobs:
           DATABASE_SSL_MODE: disable
           JWT_SECRET: integration-test-jwt-secret-change-me-123456789
         run: npm run test:integration
+
+  browser-e2e:
+    name: Browser E2E (PostgreSQL 18)
+    runs-on: ubuntu-latest
+    needs: integration
+    timeout-minutes: 45
+    env:
+      CI_TEST_DB: newerp_test
+      CI_TEST_ROLE_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client
+
+      - name: Create isolated non-superuser E2E database
+        env:
+          PGPASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v db_name="${CI_TEST_DB}" -v role_password="${CI_TEST_ROLE_PASSWORD}" <<'SQL'
+          SELECT format('CREATE ROLE erp LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS', :'role_password') \gexec
+          SELECT format('CREATE ROLE erp_app LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION', :'role_password') \gexec
+          SELECT format('CREATE DATABASE %I OWNER erp', :'db_name') \gexec
+          SQL
+          psql -h 127.0.0.1 -U postgres -d "${CI_TEST_DB}" -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER SCHEMA public OWNER TO erp;
+          SQL
+
+      - name: Export database URLs
+        env:
+          CI_POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import os, urllib.parse
+          password = urllib.parse.quote(os.environ['CI_TEST_ROLE_PASSWORD'], safe='')
+          admin_password = urllib.parse.quote(os.environ['CI_POSTGRES_PASSWORD'], safe='')
+          db = os.environ['CI_TEST_DB']
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write(f'TEST_DATABASE_URL=postgres://erp_app:{password}@localhost:5432/{db}\n')
+              f.write(f'DATABASE_URL=postgres://erp_app:{password}@localhost:5432/{db}\n')
+              f.write(f'INTEGRATION_ADMIN_DATABASE_URL=postgres://postgres:{admin_password}@localhost:5432/{db}\n')
+              f.write(f'DB_PROVISIONING_DATABASE_URL=postgres://postgres:{admin_password}@localhost:5432/{db}\n')
+              f.write(f'DB_MIGRATION_DATABASE_URL=postgres://erp:{password}@localhost:5432/{db}\n')
+              f.write(f'PLATFORM_DATABASE_URL=postgres://erp_platform_executor:{password}@localhost:5432/{db}\n')
+          PY
+
+      - name: Provision database through canonical pipeline
+        env:
+          DATABASE_SSL_MODE: disable
+          PLATFORM_ADMIN_USERNAME: ci-platform-admin
+          PLATFORM_ADMIN_PASSWORD: CI-platform-admin-password-123!
+          PLATFORM_ADMIN_EMAIL: ci-platform-admin@example.invalid
+        run: npm run db:provision
+
+      - name: Set platform executor password
+        env:
+          PGPASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+        run: |
+          psql -h 127.0.0.1 -U postgres -d "${CI_TEST_DB}" -v ON_ERROR_STOP=1 -v role_password="${CI_TEST_ROLE_PASSWORD}" <<'SQL'
+          SELECT format('ALTER ROLE erp_platform_executor PASSWORD %L', :'role_password') \gexec
+          SQL
+
+      - name: Seed deterministic E2E fixtures
+        run: node --trace-warnings --trace-uncaught scripts/ci/seed-e2e.js
+
+      - name: Start backend API
+        env:
+          DATABASE_SSL_MODE: disable
+          NODE_ENV: test
+          HOST: 0.0.0.0
+          PORT: 3000
+          API_PREFIX: /api/v1
+          JWT_SECRET: e2e-test-jwt-secret-should-be-long-enough
+          CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080,http://localhost:8081,http://127.0.0.1:8081,http://localhost:8082,http://127.0.0.1:8082
+        run: |
+          set -euo pipefail
+          nohup env DATABASE_URL="$DATABASE_URL" TEST_DATABASE_URL="$TEST_DATABASE_URL" PLATFORM_DATABASE_URL="$PLATFORM_DATABASE_URL" DATABASE_SSL_MODE="$DATABASE_SSL_MODE" NODE_ENV="$NODE_ENV" HOST="$HOST" PORT="$PORT" API_PREFIX="$API_PREFIX" JWT_SECRET="$JWT_SECRET" CORS_ALLOWED_ORIGINS="$CORS_ALLOWED_ORIGINS" npm run dev > backend-e2e.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/v1/bootstrap >/tmp/backend-bootstrap.json; then cat /tmp/backend-bootstrap.json; exit 0; fi
+            sleep 2
+          done
+          cat backend-e2e.log
+          exit 1
+
+      - name: Set up Flutter web SDK
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.1'
+
+      - name: Enable Flutter web
+        run: flutter config --enable-web
+
+      - name: Install Flutter dependencies
+        working-directory: frontend
+        run: flutter pub get --enforce-lockfile
+
+      - name: Set up ChromeDriver
+        run: |
+          set -euo pipefail
+          CHROME_VERSION=$(google-chrome --version | awk '{print $3}')
+          CHROME_MAJOR=${CHROME_VERSION%%.*}
+          DRIVER_VERSION=$(curl -fsSL "https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_${CHROME_MAJOR}")
+          wget -q "https://storage.googleapis.com/chrome-for-testing-public/${DRIVER_VERSION}/linux64/chromedriver-linux64.zip"
+          unzip -q chromedriver-linux64.zip
+          sudo mv chromedriver-linux64/chromedriver /usr/local/bin/chromedriver
+          sudo chmod +x /usr/local/bin/chromedriver
+          chromedriver --version
+
+      - name: Start ChromeDriver
+        run: |
+          set -euo pipefail
+          nohup chromedriver --port=4444 --host=127.0.0.1 > chromedriver.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4444/status >/tmp/chromedriver-status.json; then cat /tmp/chromedriver-status.json; exit 0; fi
+            sleep 1
+          done
+          cat chromedriver.log
+          exit 1
+
+      - name: Run admin E2E test
+        working-directory: frontend
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: |
+          set -o pipefail
+          flutter drive --driver=test_driver/integration_test.dart --target=integration_test/admin_login_e2e_test.dart -d web-server --browser-name=chrome --driver-port=4444 --web-port=8080 --dart-define=API_BASE_URL=http://localhost:3000 2>&1 | tee admin-e2e-test.log
+
+      - name: Run limited-user E2E test
+        working-directory: frontend
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: |
+          set -o pipefail
+          flutter drive --driver=test_driver/integration_test.dart --target=integration_test/limited_user_login_e2e_test.dart -d web-server --browser-name=chrome --driver-port=4444 --web-port=8081 --dart-define=API_BASE_URL=http://localhost:3000 2>&1 | tee limited-user-e2e-test.log
+
+      - name: Run browser navigation matrix E2E test
+        working-directory: frontend
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: |
+          set -o pipefail
+          flutter drive --driver=test_driver/integration_test.dart --target=integration_test/navigation_matrix_e2e_test.dart -d web-server --browser-name=chrome --driver-port=4444 --web-port=8082 --dart-define=API_BASE_URL=http://localhost:3000 2>&1 | tee navigation-matrix-e2e-test.log
+
+      - name: Upload E2E logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: flutter-e2e-logs
+          path: frontend/*-e2e-test.log
+
+      - name: Upload backend log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-e2e-log
+          path: backend-e2e.log
+
+      - name: Upload ChromeDriver log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: chromedriver-log
+          path: chromedriver.log
 
   dependency-security-audit:
     name: Full dependency security audit

@@ -100,11 +100,13 @@ The current backend CI and release workflows provide the repository-controlled e
 - dependency auditing at the configured severity threshold;
 - immutable image tags, SBOM generation, and build provenance on release images.
 
-The PostgreSQL integration workflow uses separate disposable credentials for
-the migration role (`erp`) and the privileged platform-security bootstrap role.
-The migration role is `NOSUPERUSER NOBYPASSRLS CREATEROLE`; the bootstrap role is
-the isolated privileged operator. The bootstrap credential is not used as the
-application runtime role or as the migration credential.
+The backend integration and browser E2E jobs each use an isolated PostgreSQL
+18 service; they do not repeat the same test suite. The E2E job provisions its
+database through the canonical provisioning command, using `erp` for
+migrations and the temporary PostgreSQL operator account for security
+bootstrap and fixture seeding. The API runs with `erp_app` for tenant traffic
+and `erp_platform_executor` for platform procedures. These CI credentials are
+independent of developer credentials.
 
 These workflow controls document repository capability. Successful execution, registry publication, deployment configuration, provider delivery, production key rotation, backup restoration, and operational monitoring remain environment-specific evidence.
 

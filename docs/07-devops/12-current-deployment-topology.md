@@ -97,9 +97,14 @@ backend.
 
 ## 6. CI
 
-CI uses disposable PostgreSQL to validate migrations, role/RLS behavior,
-backend integration tests, and Flutter Web build/tests. CI credentials are
-independent from developer credentials.
+Backend CI defines separate disposable PostgreSQL 18 jobs for backend
+integration tests and browser E2E. Each job has isolated database state, and
+the integration suite is not repeated in the E2E job. The E2E job provisions
+its database through the canonical provisioning command; migration and
+bootstrap/fixture access are separate from API runtime access. Tenant API
+traffic uses `erp_app`, while platform API traffic uses
+`erp_platform_executor`. CI credentials are independent from developer
+credentials.
 
 ## 7. Production status
 

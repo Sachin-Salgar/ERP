@@ -29,8 +29,10 @@ const CORE_MODULES = [
 ];
 
 async function main() {
-  const databaseUrl = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;
-  if (!databaseUrl) process.exit(2);
+  const databaseUrl = process.env.INTEGRATION_ADMIN_DATABASE_URL?.trim();
+  if (!databaseUrl) {
+    throw new Error('INTEGRATION_ADMIN_DATABASE_URL is required to seed E2E fixtures.');
+  }
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   try {
@@ -244,4 +246,7 @@ async function main() {
   }
 }
 
-main();
+main().catch((error) => {
+  console.error('E2E seed failed:', error?.stack ?? error);
+  process.exitCode = 3;
+});
