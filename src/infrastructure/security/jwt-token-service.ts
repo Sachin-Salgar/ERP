@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import jwt, { decode, type JwtPayload } from 'jsonwebtoken';
 
 import type { AppConfig } from '../../config/schema.js';
@@ -34,7 +34,8 @@ export class JwtTokenService implements TokenService {
     membershipId?: string;
     expiresInSeconds?: number;
   }): string {
-    if (this.asymmetricDelegate) return this.asymmetricDelegate.createAccessToken(input);
+    const tokenId = randomUUID();
+    if (this.asymmetricDelegate) return this.asymmetricDelegate.createAccessToken({ ...input, tokenId });
 
     const expiresInSeconds = input.expiresInSeconds ?? 60 * 60;
     const payload: Omit<AccessTokenClaims, 'iat' | 'exp'> & { iat?: number; exp?: number } = {
@@ -45,6 +46,7 @@ export class JwtTokenService implements TokenService {
       membershipId: input.membershipId,
       tokenType: 'access',
       iss: this.config.JWT_ISSUER,
+      jti: tokenId,
     };
 
     return jwt.sign(payload, this.config.JWT_SECRET, {
@@ -62,7 +64,8 @@ export class JwtTokenService implements TokenService {
     membershipId?: string;
     expiresInSeconds?: number;
   }): string {
-    if (this.asymmetricDelegate) return this.asymmetricDelegate.createRefreshToken(input);
+    const tokenId = randomUUID();
+    if (this.asymmetricDelegate) return this.asymmetricDelegate.createRefreshToken({ ...input, tokenId });
 
     const expiresInSeconds = input.expiresInSeconds ?? 60 * 60 * 24 * 14;
     const payload: Omit<RefreshTokenClaims, 'iat' | 'exp'> & { iat?: number; exp?: number } = {
@@ -73,6 +76,7 @@ export class JwtTokenService implements TokenService {
       membershipId: input.membershipId,
       tokenType: 'refresh',
       iss: this.config.JWT_ISSUER,
+      jti: tokenId,
     };
 
     return jwt.sign(payload, this.config.JWT_SECRET, {
