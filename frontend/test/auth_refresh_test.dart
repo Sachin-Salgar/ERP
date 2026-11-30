@@ -71,11 +71,8 @@ void main() {
     late AuthService auth;
     auth = AuthService(
       secureStorage: storage,
-      apiClientFactory: (baseUrl) => ApiClient(
-        baseUrl: baseUrl,
-        httpClient: client,
-        authOverride: auth,
-      ),
+      apiClientFactory: (baseUrl) =>
+          ApiClient(baseUrl: baseUrl, httpClient: client, authOverride: auth),
     );
 
     await auth.init();
