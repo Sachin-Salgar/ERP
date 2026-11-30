@@ -52,6 +52,8 @@ describe('health endpoints', () => {
       const payload = response.json();
       expect(payload.status).toBe('not-ready');
       expect(payload.database.connected).toBe(false);
+      expect(payload.database.error).toBe('Database connection failed.');
+      expect(JSON.stringify(payload)).not.toContain('database unavailable');
     } finally {
       await app.close();
     }
