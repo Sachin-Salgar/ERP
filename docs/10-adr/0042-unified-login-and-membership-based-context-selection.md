@@ -541,16 +541,10 @@ financial-year compatibility, and branch authorization contract.
 
 ## 19. Roadmap Impact
 
-ADR-0042 is accepted architecture. The roadmap should:
-
-- move identity-wide usable-context resolution from deferred/retired to
-  approved/planned work;
-- add login-time context selection as approved/planned work;
-- retain the prohibition on post-login tenant switching;
-- retain branch working context as a separate capability;
-- add the implementation sequence below;
-- retain current tenant and platform login behavior as the implementation
-  baseline until migration work is complete.
+ADR-0042 is accepted architecture and its unified-login capability is recorded
+as implemented in the roadmap. The roadmap must distinguish implementation
+from validation evidence, retain the prohibition on post-login tenant switching,
+and keep branch working context as a separate capability.
 
 ## 20. Implementation Status
 
@@ -568,7 +562,6 @@ passed every test.
 ## 21. Approval Requirement
 
 This authentication-flow and session-management change has been accepted by
-the Architecture Review Board. ADR-0042 authorizes implementation planning and
-implementation of the bounded decision, but does not claim implementation
-completion. This ADR is the consolidated authority for the identity and tenancy rules above.
+the Architecture Review Board. This ADR is the consolidated authority for the
+identity and tenancy rules above.
 It does not authorize unrelated business-module or infrastructure changes.
