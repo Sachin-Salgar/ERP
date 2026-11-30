@@ -8,7 +8,7 @@ import { TenantBootstrapService } from '../../src/application/services/tenant-bo
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
-import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
+import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication, createIntegrationApplicationPool } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -80,17 +80,20 @@ async function login(app: Awaited<ReturnType<typeof createIntegrationApplication
 
 describe('Sales authorization proof', () => {
   let pool: Pool | undefined;
+  let applicationPool: Pool | undefined;
   let adminPool: Pool | undefined;
   let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
     await app?.close();
     await pool?.end();
+    await applicationPool?.end();
     await adminPool?.end();
   });
 
   runIfDatabase('proves Sales authentication, entitlement, RBAC, tenant/branch scope, reporting scope, and RLS', async () => {
     pool = createIntegrationFixturePool();
+    applicationPool = createIntegrationApplicationPool();
     adminPool = createIntegrationAdminPool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
@@ -321,11 +324,11 @@ describe('Sales authorization proof', () => {
     expect(reportBody.documents.map((item) => item.documentId)).not.toContain(quotationA2);
     expect(reportBody.documents.map((item) => item.documentId)).not.toContain(quotationB);
 
-    const rlsVisible = await withTenantContext(pool, 'app.current_tenant_id', tenantA.tenantId, (client) =>
+    const rlsVisible = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantA.tenantId, (client) =>
       client.query(`SELECT id FROM sales_quotations WHERE id = $1`, [quotation]),
     );
     expect(rlsVisible.rows).toHaveLength(1);
-    const rlsHidden = await withTenantContext(pool, 'app.current_tenant_id', tenantB.tenantId, (client) =>
+    const rlsHidden = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantB.tenantId, (client) =>
       client.query(`SELECT id FROM sales_quotations WHERE id = $1`, [quotation]),
     );
     expect(rlsHidden.rows).toHaveLength(0);
