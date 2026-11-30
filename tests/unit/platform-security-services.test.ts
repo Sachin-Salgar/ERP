@@ -50,6 +50,14 @@ class FakeAuthRepository {
     };
   }
 
+  async validateBranchAccess() {
+    return true;
+  }
+
+  async invalidateSession() {
+    return undefined;
+  }
+
   async getPermissionKeysForUser() {
     return [
       { tenantId: 'tenant-1', userId: 'user-1', permissionKey: 'role.manage', source: 'role' as const },
