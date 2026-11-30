@@ -300,7 +300,7 @@ export async function verifyPlatformSecurity(
        FROM pg_attribute att
        JOIN pg_class rel ON rel.oid = att.attrelid
        JOIN pg_namespace ns ON ns.oid = rel.relnamespace
-       CROSS JOIN LATERAL aclexplode(COALESCE(att.attacl, '{}'::aclitem[])) privilege
+       CROSS JOIN LATERAL aclexplode(att.attacl) privilege
       WHERE ns.nspname = 'public'
         AND rel.relname = 'user_sessions'
         AND att.attnum > 0
@@ -350,7 +350,7 @@ export async function verifyPlatformSecurity(
        FROM pg_attribute att
        JOIN pg_class rel ON rel.oid = att.attrelid
        JOIN pg_namespace ns ON ns.oid = rel.relnamespace
-       CROSS JOIN LATERAL aclexplode(COALESCE(att.attacl, '{}'::aclitem[])) privilege
+       CROSS JOIN LATERAL aclexplode(att.attacl) privilege
       WHERE ns.nspname = 'public'
         AND rel.relname = 'user_sessions'
         AND att.attnum > 0
@@ -443,7 +443,7 @@ export async function verifyPlatformSecurity(
        FROM pg_attribute att
        JOIN pg_class rel ON rel.oid = att.attrelid
        JOIN pg_namespace ns ON ns.oid = rel.relnamespace
-       CROSS JOIN LATERAL aclexplode(COALESCE(att.attacl, '{}'::aclitem[])) privilege
+       CROSS JOIN LATERAL aclexplode(att.attacl) privilege
       WHERE ns.nspname = 'public'
         AND rel.relname = 'tenants'
         AND att.attnum > 0
