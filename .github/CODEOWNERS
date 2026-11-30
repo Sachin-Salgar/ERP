@@ -1,0 +1,10 @@
+# Default review owner for every repository change.
+* @Sachin-Salgar
+
+# Explicit ownership for security- and release-critical surfaces.
+/.github/ @Sachin-Salgar
+/src/application/ @Sachin-Salgar
+/src/domain/ @Sachin-Salgar
+/src/infrastructure/database/ @Sachin-Salgar
+/src/infrastructure/security/ @Sachin-Salgar
+/scripts/platform-security.sql @Sachin-Salgar
