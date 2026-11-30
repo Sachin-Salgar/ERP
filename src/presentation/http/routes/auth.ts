@@ -1,5 +1,4 @@
 import { type FastifyPluginAsync } from 'fastify';
-import { compare } from 'bcryptjs';
 import { z } from 'zod';
 import { ValidationError, UnauthorizedError } from '../../../domain/errors.js';
 import { getBearerToken, requireAuth, requirePermission } from '../middleware/auth.js';
