@@ -27,7 +27,7 @@ describe('database connection policy', () => {
     });
     expect(createDatabaseClientOptions('postgresql://db.remote/app', 'require', 'remote-ca')).toEqual({
       connectionString: 'postgresql://db.remote/app',
-      ssl: { rejectUnauthorized: true },
+      ssl: { ca: 'remote-ca', rejectUnauthorized: true },
     });
   });
 });
