@@ -379,6 +379,36 @@ export async function verifyPlatformSecurity(
   );
   if (legacyAuditPolicy.rowCount !== 0) throw new Error('Legacy unscoped audit-event policy remains installed.');
 
+  const applicationGlobalTablePrivileges = await database.query<{ table_name: string; privilege_type: string }>(
+    `SELECT table_name, privilege_type
+       FROM information_schema.table_privileges
+      WHERE grantee = 'erp_app'
+        AND table_name = ANY($1::text[])
+      ORDER BY table_name, privilege_type`,
+    [[
+      'modules',
+      'platform_membership_roles',
+      'platform_memberships',
+      'platform_permissions',
+      'platform_role_permissions',
+      'platform_roles',
+      'platform_security_policy',
+      'tenant_modules',
+      'tenants',
+    ]],
+  );
+  const expectedApplicationGlobalTablePrivileges = [
+    { table_name: 'modules', privilege_type: 'SELECT' },
+    { table_name: 'tenant_modules', privilege_type: 'SELECT' },
+    { table_name: 'tenants', privilege_type: 'SELECT' },
+  ];
+  if (
+    JSON.stringify(applicationGlobalTablePrivileges.rows) !==
+    JSON.stringify(expectedApplicationGlobalTablePrivileges)
+  ) {
+    throw new Error('erp_app global table privileges exceed the tenant runtime allowlist.');
+  }
+
   const ownerTables = await database.query<{ table_name: string; privilege_type: string }>(
     `SELECT table_name, privilege_type
      FROM (
