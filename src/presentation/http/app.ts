@@ -10,6 +10,7 @@ import { AuthorizationService } from '../../application/services/authorization-s
 import { BranchService } from '../../application/services/branch-service.js';
 import { ModuleAccessService } from '../../application/services/module-access-service.js';
 import { RefreshTokenRotationService } from '../../application/services/refresh-token-rotation-service.js';
+import { PlatformRefreshTokenRotationService } from '../../application/services/platform-refresh-token-rotation-service.js';
 import { UserRegistrationService } from '../../application/services/user-registration-service.js';
 import { AccountSecurityService } from '../../application/services/account-security-service.js';
 import { MfaService } from '../../application/services/mfa-service.js';
@@ -439,6 +440,10 @@ export async function createApplication(
     transactionRunner,
   );
   const refreshTokenRotationService = new RefreshTokenRotationService(pool, config.TENANT_CONTEXT_KEY, jwtTokenService);
+  const platformRefreshTokenRotationService = new PlatformRefreshTokenRotationService(
+    platformAuthorizationPool,
+    jwtTokenService,
+  );
   const registrationService = new UserRegistrationService(
     repository,
     passwordHasher,
@@ -522,6 +527,7 @@ export async function createApplication(
   app.decorate('moduleAccessService', moduleAccessService);
   app.decorate('registrationService', registrationService);
   app.decorate('jwtTokenService', jwtTokenService);
+  app.decorate('platformRefreshTokenRotationService', platformRefreshTokenRotationService);
   app.decorate('accountSecurityService', accountSecurityService);
   app.decorate('mfaService', mfaService);
   app.decorate('auditLogger', auditLogger);

@@ -35,6 +35,7 @@ import type { ManufacturingMachineService } from '../../../application/services/
 import type { ManufacturingExecutionService } from '../../../application/services/manufacturing-execution-service.js';
 import type { HrService } from '../../../application/services/hr-service.js';
 import type { IdentityProvisioningService } from '../../../application/services/identity-provisioning-service.js';
+import type { PlatformRefreshTokenRotationService } from '../../../application/services/platform-refresh-token-rotation-service.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -71,6 +72,7 @@ declare module 'fastify' {
     tenantBootstrapService: TenantBootstrapService;
     platformAuthorizationService: PlatformAuthorizationService;
     unifiedAuthenticationService: UnifiedAuthenticationService;
+    platformRefreshTokenRotationService: PlatformRefreshTokenRotationService;
     workflowService: WorkflowService;
     manufacturingMachineService: ManufacturingMachineService;
     manufacturingExecutionService: ManufacturingExecutionService;

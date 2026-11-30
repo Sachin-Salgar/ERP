@@ -337,102 +337,18 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const body = authSchemas.refreshRequest.parse(request.body);
-      const claims = request.server.jwtTokenService.verifyRefreshToken(body.refreshToken);
+      const rotated = await request.server.platformRefreshTokenRotationService.rotate(body.refreshToken);
 
-      if (claims.contextType === 'platform') {
-        if (!claims.membershipId || claims.tenantId !== null) throw new UnauthorizedError('Platform session is invalid or expired.');
-        const platformPool = request.server.platformDbPool ?? request.server.dbPool;
-        const newRefreshToken = request.server.jwtTokenService.createRefreshToken({
-          userId: claims.sub,
-          identityId: claims.sub,
-          tenantId: null,
-          sessionId: claims.sessionId,
-          contextType: 'platform',
-          membershipId: claims.membershipId,
-          expiresInSeconds: 60 * 60 * 24 * 14,
-        });
-        const oldHash = request.server.jwtTokenService.hashTokenValue(body.refreshToken);
-        const newHash = request.server.jwtTokenService.hashTokenValue(newRefreshToken);
-        const rotated = await platformPool.query<{
-          platformMembershipId: string;
-          identityId: string;
-        }>(
-          `UPDATE user_sessions s
-              SET refresh_token_hash = $1,
-                  last_activity_at = NOW(),
-                  updated_at = NOW()
-            WHERE s.id = $2
-              AND s.context_type = 'platform'
-              AND s.refresh_token_hash = $3
-              AND s.is_active = true
-              AND s.expires_at > NOW()
-              AND s.identity_id = $4
-              AND s.platform_membership_id = $5
-              AND EXISTS (
-                SELECT 1
-                  FROM platform_memberships pm
-                  JOIN identities i ON i.id = pm.identity_id
-                 WHERE pm.id = s.platform_membership_id
-                   AND pm.identity_id = s.identity_id
-                   AND pm.status = 'active'
-                   AND i.status = 'active'
-              )
-            RETURNING s.platform_membership_id AS "platformMembershipId",
-                      s.identity_id AS "identityId"`,
-          [newHash, claims.sessionId, oldHash, claims.sub, claims.membershipId],
-        );
-        if (rotated.rowCount !== 1) throw new UnauthorizedError('Session is invalid, expired, or already rotated.');
-
-        const accessToken = request.server.jwtTokenService.createAccessToken({
-          userId: claims.sub,
-          identityId: rotated.rows[0].identityId,
-          tenantId: null,
-          sessionId: claims.sessionId,
-          contextType: 'platform',
-          membershipId: rotated.rows[0].platformMembershipId,
-          expiresInSeconds: 60 * 60,
-        });
-        const identity = await platformPool.query<{
-          id: string;
-          username: string;
-          email: string;
-          status: string;
-        }>(
-          `SELECT x.id,
-                  MAX(CASE WHEN li.identifier_type = 'username' THEN li.identifier::text END) AS username,
-                  MAX(CASE WHEN li.identifier_type = 'email' THEN li.identifier::text END) AS email,
-                  x.status
-             FROM identities x
-             JOIN platform_memberships m ON m.identity_id = x.id AND m.status = 'active'
-             LEFT JOIN auth_login_identifiers li ON li.identity_id = x.id AND li.is_active = true
-            WHERE x.id = $1
-            GROUP BY x.id, x.status`,
-          [rotated.rows[0].identityId],
-        );
-        if (identity.rowCount !== 1) throw new UnauthorizedError('Platform identity is invalid or expired.');
-
-        reply.code(200);
-        return {
-          success: true,
-          contextType: 'platform',
-          accessToken,
-          refreshToken: newRefreshToken,
-          expiresAt: new Date(Date.now() + 1000 * 60 * 60),
-          tokenType: 'bearer',
-          user: {
-            id: identity.rows[0].id,
-            tenantId: null,
-            defaultBranchId: null,
-            username: identity.rows[0].username,
-            email: identity.rows[0].email,
-            status: identity.rows[0].status,
-          },
-        };
-      }
-
-      // Tenant refresh tokens are rotated by the application preHandler before
-      // this route handler. Only platform refresh tokens reach this branch.
-      throw new UnauthorizedError('Refresh token context is invalid or already handled.');
+      reply.code(200);
+      return {
+        success: true,
+        contextType: 'platform',
+        accessToken: rotated.accessToken,
+        refreshToken: rotated.refreshToken,
+        expiresAt: rotated.accessTokenExpiresAt,
+        tokenType: 'bearer',
+        user: rotated.user,
+      };
     },
   );
   fastify.get(
