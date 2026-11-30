@@ -10,8 +10,9 @@ The authoritative ERP definition remains under `docs/` according to the governan
 - `docs/00-overview/02-governance.md`
 - `docs/10-adr/README.md`
 
-For identity, tenancy, platform administration, deployment boundary, and RLS work, the
-approved decision is `docs/10-adr/0040-platform-identity-membership-and-context.md`.
+For identity, tenancy, platform administration, and RLS work, the single approved
+authority is `docs/10-adr/0042-unified-login-and-membership-based-context-selection.md`.
+ADR-0041 remains authoritative for detailed branch working-context and branch authorization.
 ADR-0006 is a superseded historical decision and must not guide current implementation.
 ADR-0010, ADR-0011, and ADR-0012 are current approved architecture decisions for
 Tenant module entitlement, Tenant/Branch context, and Branch access representation.
@@ -56,9 +57,9 @@ AI workflow files in `.ai/` explain **how an AI coding assistant should navigate
 9. A feature is not complete until applicable validation has actually run and passed.
 10. Deployment URL/API endpoint is connectivity configuration only; it is not authoritative tenant identity.
 11. The ERP is multi-tenant at the platform level. Tenant is the security, authorization, and data-isolation boundary.
-12. A normal application user belongs to exactly one tenant. Normal login establishes that tenant automatically; tenant switching and multi-tenant user context selection are not supported.
+12. A login identity may have multiple usable tenant/platform contexts. ADR-0042 governs zero/direct/selection resolution; post-login tenant switching is not supported.
 13. Branch is the only business subdivision below Tenant. Branch is not a security tenant. Organisation and Location are not current architecture levels.
-14. Platform administration remains a distinct platform context with separate authorization.
+14. Platform administration remains a distinct platform context with separate membership, session, authorization, executor, and audit boundaries.
 15. PostgreSQL RLS remains mandatory for tenant-owned data.
 
 ### Platform administration and module entitlement contract
