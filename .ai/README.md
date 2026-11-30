@@ -163,11 +163,11 @@ The three credential boundaries are explicit:
 - `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`.
 - `DATABASE_URL`: runtime application connection, normally `erp_app`.
 
-The privileged provisioning credential must not be exposed to the web runtime in real production. The current Free Render development deployment intentionally supplies it to the startup deployment stage because native pre-deploy is unavailable; this exception must be removed before real production.
+The privileged provisioning credential must never be exposed to the normal backend runtime.
 
 Manual sequences of migration/security/seed commands are not supported. AI must not reintroduce them.
 
-Render deployment mode is environment-specific. On the current Free Render development service, `scripts/render-start.sh` runs the canonical provisioner first and starts the application only after provisioning succeeds. This intentionally exposes deployment credentials during startup for development only. On paid Render, move the provisioner to native pre-deploy; on self-hosted production, run it in the isolated deployment pipeline. Remove privileged provisioning credentials from the web runtime before real production.
+The current development topology uses Vercel for Flutter Web and a self-hosted Fastify backend plus developer-managed PostgreSQL on the developer's machine. Run `npm run db:provision` deliberately when provisioning is required; normal backend startup remains runtime-only. Vercel must never receive database credentials.
 
 A database is not green until the canonical provisioner has completed and verification has passed. A successful Docker build or backend health check alone is insufficient.
 
