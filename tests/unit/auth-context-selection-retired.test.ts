@@ -83,5 +83,18 @@ describe('retired tenant context-selection endpoints', () => {
 
     expect(response.statusCode).toBe(404);
   });
+
+  it('advertises the implemented unified context-selection capability', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/bootstrap',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().capabilities).toMatchObject({
+      tenantSelection: true,
+      contextSelection: true,
+    });
+  });
 });
 
