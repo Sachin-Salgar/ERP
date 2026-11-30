@@ -6,7 +6,7 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
-import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
+import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication, createIntegrationApplicationPool } from './database.js';
 
 export const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 export const suffix = `${Date.now()}-${uuidV7()}`;
@@ -53,6 +53,7 @@ export function seed(name: string, permissions: string[]) {
 export async function fixture() {
   const pool = createIntegrationFixturePool();
   const adminPool = createIntegrationAdminPool();
+  const applicationPool = createIntegrationApplicationPool();
   const repository = new PostgresPlatformRepository(pool);
   const hasher = new BcryptPasswordHasher();
   await new PlatformBootstrapService(repository).seedReferenceData();
@@ -69,7 +70,7 @@ export async function fixture() {
     JWT_SECRET: '12345678901234567890123456789012', JWT_ISSUER: 'new-erp-final', TENANT_HEADER: 'x-tenant-id', TENANT_CONTEXT_KEY: 'app.current_tenant_id',
   });
   const app = await createIntegrationApplication(config);
-  return { app, pool, adminPool, tenantA, tenantB, missing, tenantASeed, tenantBSeed, missingSeed };
+  return { app, pool, adminPool, applicationPool, tenantA, tenantB, missing, tenantASeed, tenantBSeed, missingSeed };
 }
 
 export async function login(app: Awaited<ReturnType<typeof createIntegrationApplication>>, value: ReturnType<typeof seed>, tenantId: string) {
@@ -90,4 +91,5 @@ export async function closeFixture(value: Awaited<ReturnType<typeof fixture>>) {
   await value.app.close();
   await value.pool.end();
   await value.adminPool.end();
+  await value.applicationPool.end();
 }
