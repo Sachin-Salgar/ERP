@@ -131,6 +131,7 @@ REVOKE INSERT, UPDATE, DELETE ON TABLE
   public.tenant_modules
 FROM erp_app;
 GRANT SELECT ON TABLE public.tenants, public.modules, public.tenant_modules TO erp_app;
+GRANT UPDATE (name, display_name, timezone, currency, locale, status, is_deleted, deleted_at, updated_at) ON TABLE public.tenants TO erp_app;
 DO $$
 DECLARE
   object_owner text;
