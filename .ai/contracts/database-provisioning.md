@@ -1,7 +1,7 @@
 # Database Provisioning Contract
 
 **Status:** Canonical  
-**Scope:** Local PostgreSQL, CI PostgreSQL, Render PostgreSQL, and other supported PostgreSQL deployments.
+**Scope:** Developer-managed PostgreSQL and disposable CI PostgreSQL.
 
 ## Principle
 
@@ -20,7 +20,7 @@ npm run build
 npm run db:provision:compiled
 ```
 
-The provisioner is provider-independent. Render, local PostgreSQL, CI, and other PostgreSQL providers may supply different connection URLs and credentials, but they must execute the same repository provisioning flow.
+The provisioner is environment-independent. Developer-managed PostgreSQL and CI PostgreSQL use the same repository provisioning flow with separate environment-specific credentials.
 
 
 ## Migration journal contract
@@ -87,23 +87,30 @@ Provisioning must be safe to run repeatedly:
 
 A clean PostgreSQL database must be able to reach the same final schema/security state by running the canonical pipeline. Required database roles, permissions, RLS, lifecycle functions, platform configuration, and initial platform administrator must all be represented by repository-controlled provisioning code.
 
-## Deployment boundary
+## Backend startup and provisioning boundary
 
-The web start script is currently also the deployment-stage boundary because the project is on the Free Render plan and native Render pre-deploy is unavailable.
-
-For the current development deployment, `scripts/render-start.sh` runs:
+Normal backend startup is runtime-only:
 
 ```text
-node dist/infrastructure/database/provision.js
-  ↓
+npm run dev
+```
+
+A compiled backend starts with:
+
+```text
 node dist/main.js
 ```
 
-The minimal runtime image intentionally contains Node.js but not npm. Render startup therefore invokes the compiled provisioner directly with `node`; `npm run db:provision:compiled` remains the local/standard command, not the runtime-image command.
+Neither command runs migrations, creates roles, alters grants, or performs
+privileged security bootstrap. Run `npm run db:provision` deliberately when
+the developer intends to initialize a clean database or apply required
+database/security changes. The provisioning credentials must not be inherited
+by the running backend process.
 
-Provisioning must complete successfully before the application starts. A provisioning failure stops the container and therefore prevents the application from serving traffic.
-
-This is an intentional development-stage exception: `DB_PROVISIONING_DATABASE_URL` and `DB_MIGRATION_DATABASE_URL` are supplied to the Render service so the startup deployment stage can execute the canonical provisioner. These credentials must not be retained in a real production web runtime.
+The current development topology uses Vercel for Flutter Web and
+developer-managed PostgreSQL plus a self-hosted Fastify backend on the
+developer's machine. Vercel receives frontend build configuration only; it
+never receives database credentials.
 
 ## AI implementation rules
 
@@ -115,8 +122,8 @@ AI agents must:
 4. Never use `drizzle-kit push` as a production deployment mechanism.
 5. Never grant DDL privileges to `erp_app` to make provisioning pass.
 6. Never place the privileged provisioning URL in application runtime configuration.
-7. Never move provisioning back into an ad-hoc application startup path outside the documented Free Render development exception.
-8. Remember that the Render minimal runtime image has no npm; invoke the compiled provisioner with `node dist/infrastructure/database/provision.js`.
+7. Never move privileged provisioning into normal application startup.
+8. Keep normal backend startup runtime-only; run provisioning explicitly through the canonical provisioning command.
 9. Treat `PLATFORM_ADMIN_PASSWORD` as initial-bootstrap input, not an implicit password-reset command.
 10. Use `PLATFORM_ADMIN_RESET_PASSWORD=true` only for an intentional one-shot recovery/reset, then return it to false/unset.
 11. Test the clean-database path in CI before declaring database architecture green.
