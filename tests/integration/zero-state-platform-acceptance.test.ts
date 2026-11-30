@@ -184,6 +184,16 @@ describe('fresh zero-state platform acceptance', () => {
       [platformSessionId],
     );
     expect(tenantRolePlatformSessionUpdate.rowCount).toBe(0);
+    const tenantRoleClient = await appPool!.connect();
+    try {
+      await tenantRoleClient.query("SELECT set_config('app.platform_audit_enabled', 'true', false)");
+      const tenantRolePlatformAuditRead = await tenantRoleClient.query(
+        "SELECT id FROM audit_events WHERE context_type = 'platform' LIMIT 1",
+      );
+      expect(tenantRolePlatformAuditRead.rows).toEqual([]);
+    } finally {
+      tenantRoleClient.release();
+    }
 
     const platformRefresh = await request('POST', '/api/v1/auth/refresh', undefined, {
       refreshToken: platformLogin.json().refreshToken,
