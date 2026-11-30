@@ -51,7 +51,8 @@
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vitest": "^2.1.9"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.28.2"
 }
