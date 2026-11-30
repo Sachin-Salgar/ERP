@@ -1,0 +1,71 @@
+import type { Pool } from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import { v7 as uuidV7 } from 'uuid';
+
+import { HrService } from '../../src/application/services/hr-service.js';
+
+function createService() {
+  const authorization = {
+    hasPermission: vi.fn(async () => true),
+    hasBranchAccess: vi.fn(async () => true),
+  };
+  const modules = { isModuleEnabled: vi.fn(async () => true) };
+  const service = new HrService(
+    {} as Pool,
+    'app.current_tenant_id',
+    authorization,
+    modules,
+  );
+  return { service, authorization, modules };
+}
+
+describe('HR generic mutation safeguards', () => {
+  const context = {
+    tenantId: uuidV7(),
+    userId: uuidV7(),
+    branchId: null,
+  };
+
+  it('does not allow generic employee creation to assign a login identity', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.create(context, 'employees', {
+        employee_no: 'EMP-001',
+        user_id: uuidV7(),
+      }),
+    ).rejects.toThrow('System-managed HR fields');
+  });
+
+  it('does not allow generic HR updates to reassign branch ownership', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.update(context, 'employees', uuidV7(), {
+        branch_id: uuidV7(),
+      }),
+    ).rejects.toThrow('System-managed HR fields');
+  });
+
+  it('does not allow generic payroll updates to bypass workflow status', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.update(context, 'payrollRuns', uuidV7(), {
+        status: 'APPROVED',
+      }),
+    ).rejects.toThrow('System-managed HR fields');
+  });
+
+  it('does not allow generic leave-request creation to set an approval status', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.create(context, 'leaveRequests', {
+        employee_id: uuidV7(),
+        leave_type_id: uuidV7(),
+        status: 'APPROVED',
+      }),
+    ).rejects.toThrow('System-managed HR fields');
+  });
+});
