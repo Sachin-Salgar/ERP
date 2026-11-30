@@ -13,6 +13,28 @@ function rsaPair() {
 }
 
 describe('RotatingJwtTokenService', () => {
+  it('issues distinct refresh tokens when rotated within the same second', () => {
+    const pair = rsaPair();
+    const service = new RotatingJwtTokenService({
+      issuer: 'erp-test',
+      keys: [{ kid: 'key-active', state: 'active', ...pair }],
+    });
+    const input = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      tenantId: null,
+      sessionId: '33333333-3333-4333-8333-333333333333',
+      contextType: 'platform' as const,
+      membershipId: '44444444-4444-4444-8444-444444444444',
+      expiresInSeconds: 60 * 60 * 24 * 14,
+    };
+
+    const first = service.createRefreshToken(input);
+    const second = service.createRefreshToken(input);
+
+    expect(second).not.toBe(first);
+    expect(service.verifyRefreshToken(second).sessionId).toBe(input.sessionId);
+  });
+
   it('signs with the active RS256 key and publishes only public JWKS values', () => {
     const active = rsaPair();
     const service = new RotatingJwtTokenService({
