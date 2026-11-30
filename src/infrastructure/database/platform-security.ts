@@ -305,6 +305,27 @@ export async function verifyPlatformSecurity(
   ) {
     throw new Error('erp_platform_executor session update privileges do not match the refresh-token allowlist.');
   }
+  const platformSessionPolicies = await database.query<{ policyname: string; cmd: string; roles: string }>(
+    `SELECT policyname, cmd, array_to_string(roles, ',') AS roles
+       FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'user_sessions'
+        AND policyname IN (
+          'platform_session_context_policy',
+          'platform_session_update_policy',
+          'platform_session_insert_policy'
+        )
+      ORDER BY policyname`,
+  );
+  const expectedPlatformSessionPolicies = [
+    { policyname: 'platform_session_context_policy', cmd: 'SELECT', roles: 'erp_platform_executor' },
+    { policyname: 'platform_session_insert_policy', cmd: 'INSERT', roles: 'erp_platform_executor' },
+    { policyname: 'platform_session_update_policy', cmd: 'UPDATE', roles: 'erp_platform_executor' },
+  ];
+  if (JSON.stringify(platformSessionPolicies.rows) !== JSON.stringify(expectedPlatformSessionPolicies)) {
+    throw new Error('Platform session RLS policies must be restricted to erp_platform_executor.');
+  }
+
   const ownerTables = await database.query<{ table_name: string; privilege_type: string }>(
     `SELECT table_name, privilege_type
      FROM (
