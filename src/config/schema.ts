@@ -67,7 +67,7 @@ export const appConfigSchema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().min(1)))
-    .default(''),
+    .prefault(''),
 });
 
 export type AppConfig = z.infer<typeof appConfigSchema> & {
