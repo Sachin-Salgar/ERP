@@ -62,6 +62,9 @@ jobs:
           npm install zod@^4.6.7 --save --ignore-scripts
           npm uninstall zod-to-json-schema --ignore-scripts
 
+      - name: Resolve audited dependency advisories
+        run: npm audit fix --force --ignore-scripts
+
       - name: Clean install from regenerated npm lockfile
         run: npm ci
 
