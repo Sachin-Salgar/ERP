@@ -1,4 +1,4 @@
-name: Dependency Security Refresh
+name: Dependency Security Refresh and Lockfile Verification
 
 on:
   push:
