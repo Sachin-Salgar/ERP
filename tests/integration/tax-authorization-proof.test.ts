@@ -60,14 +60,14 @@ describe('Tax Authorization Proof', () => {
     );
     expect((await value.app.inject({ method: 'GET', url: '/api/v1/tax/rules', headers: headers(tokenB, value.tenantB.tenantId) })).statusCode).toBe(403);
     expect((await value.app.inject({ method: 'GET', url: '/api/v1/tax/rules', headers: headers(missing, value.missing.tenantId) })).statusCode).toBe(403);
-    const visibleForA = await withTenantContext(value.pool, 'app.current_tenant_id', value.tenantA.tenantId, (client) =>
+    const visibleForA = await withTenantContext(value.applicationPool, 'app.current_tenant_id', value.tenantA.tenantId, (client) =>
       client.query('SELECT id FROM tax_rules WHERE tenant_id = $1', [value.tenantA.tenantId]),
     );
-    const visibleForB = await withTenantContext(value.pool, 'app.current_tenant_id', value.tenantB.tenantId, (client) =>
+    const visibleForB = await withTenantContext(value.applicationPool, 'app.current_tenant_id', value.tenantB.tenantId, (client) =>
       client.query('SELECT id FROM tax_rules WHERE tenant_id = $1', [value.tenantA.tenantId]),
     );
     expect(visibleForA.rows.map((row) => row.id)).toContain(id);
     expect(visibleForB.rows).toHaveLength(0);
-    await expect(value.pool.query('SELECT id FROM tax_rules')).rejects.toThrow();
+    await expect(value.applicationPool.query('SELECT id FROM tax_rules')).rejects.toThrow();
   });
 });
