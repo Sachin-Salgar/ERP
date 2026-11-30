@@ -2,12 +2,11 @@ import { z } from 'zod';
 import { FastifyInstance } from 'fastify';
 import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
-import { zodToJsonSchema } from 'zod-to-json-schema';
-
-export function toJsonSchema(schema: z.ZodTypeAny, name?: string) {
-  return zodToJsonSchema(schema, {
-    name,
-    $refStrategy: 'none',
+export function toJsonSchema(schema: z.ZodType) {
+  return z.toJSONSchema(schema, {
+    target: 'openapi-3.0',
+    reused: 'inline',
+    unrepresentable: 'any',
   });
 }
 
