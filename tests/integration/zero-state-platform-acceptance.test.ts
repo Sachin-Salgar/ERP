@@ -178,6 +178,14 @@ describe('fresh zero-state platform acceptance', () => {
       tokenType: 'bearer',
     });
     expect(platformRefresh.json().accessToken).toBeTruthy();
+    expect(platformRefresh.json().refreshToken).toBeTruthy();
+    expect(platformRefresh.json().refreshToken).not.toBe(platformLogin.json().refreshToken);
+
+    const replayedRefresh = await request('POST', '/api/v1/auth/refresh', undefined, {
+      refreshToken: platformLogin.json().refreshToken,
+    });
+    expect(replayedRefresh.statusCode, replayedRefresh.body).toBe(401);
+
     const normalLoginWithPlatformCredentials = await request('POST', '/api/v1/auth/login', undefined, {
       identifier: email,
       password,
