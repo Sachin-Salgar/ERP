@@ -10,6 +10,14 @@ export function toJsonSchema(schema: z.ZodType) {
   });
 }
 
+function toFastifyJsonSchema(schema: z.ZodType) {
+  return z.toJSONSchema(schema, {
+    target: 'draft-7',
+    reused: 'inline',
+    unrepresentable: 'any',
+  });
+}
+
 const idParams = (names: string[]) =>
   z.object(Object.fromEntries(names.map((name) => [name, name === 'code' || name === 'resource' ? z.string().min(1) : z.string().uuid()])));
 
@@ -17,30 +25,30 @@ export function schemaForRoute(method: string, url: string) {
   const normalizedUrl = url.replace(/^\/(?:api\/v\d+\/)?/, '/');
   const params = [...normalizedUrl.matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => match[1]);
   const schema: { params?: object; body?: object; querystring?: object; response?: Record<number, object> } = {};
-  if (params.length > 0) schema.params = toJsonSchema(idParams(params));
+  if (params.length > 0) schema.params = toFastifyJsonSchema(idParams(params));
 
-  if (method === 'POST' && normalizedUrl === '/auth/register') schema.body = toJsonSchema(authSchemas.registerRequest);
-  else if (method === 'POST' && normalizedUrl === '/auth/login') schema.body = toJsonSchema(authSchemas.loginRequest);
+  if (method === 'POST' && normalizedUrl === '/auth/register') schema.body = toFastifyJsonSchema(authSchemas.registerRequest);
+  else if (method === 'POST' && normalizedUrl === '/auth/login') schema.body = toFastifyJsonSchema(authSchemas.loginRequest);
   else if (method === 'POST' && normalizedUrl === '/auth/refresh')
-    schema.body = toJsonSchema(authSchemas.refreshRequest);
+    schema.body = toFastifyJsonSchema(authSchemas.refreshRequest);
   else if (method === 'POST' && normalizedUrl.endsWith('/branches'))
-    schema.body = toJsonSchema(enterpriseSchemas.createBranchRequest);
+    schema.body = toFastifyJsonSchema(enterpriseSchemas.createBranchRequest);
   else if (method === 'PATCH' && normalizedUrl === '/branches/:id')
-    schema.body = toJsonSchema(enterpriseSchemas.createBranchRequest.partial());
+    schema.body = toFastifyJsonSchema(enterpriseSchemas.createBranchRequest.partial());
   else if (method === 'POST' && normalizedUrl === '/rbac/roles')
-    schema.body = toJsonSchema(rbacSchemas.createRoleRequest);
+    schema.body = toFastifyJsonSchema(rbacSchemas.createRoleRequest);
   else if (method === 'PATCH' && normalizedUrl === '/rbac/roles/:roleId')
-    schema.body = toJsonSchema(rbacSchemas.updateRoleRequest);
+    schema.body = toFastifyJsonSchema(rbacSchemas.updateRoleRequest);
   else if (method === 'POST' && normalizedUrl.endsWith('/permissions'))
-    schema.body = toJsonSchema(rbacSchemas.assignPermissionsRequest);
+    schema.body = toFastifyJsonSchema(rbacSchemas.assignPermissionsRequest);
   else if (method === 'PUT' && normalizedUrl.endsWith('/permissions'))
-    schema.body = toJsonSchema(rbacSchemas.assignPermissionsRequest);
+    schema.body = toFastifyJsonSchema(rbacSchemas.assignPermissionsRequest);
   else if (method === 'POST' && normalizedUrl.endsWith('/roles'))
-    schema.body = toJsonSchema(rbacSchemas.assignRoleRequest);
+    schema.body = toFastifyJsonSchema(rbacSchemas.assignRoleRequest);
   else if (method === 'DELETE' && normalizedUrl.endsWith('/permissions'))
-    schema.body = toJsonSchema(rbacSchemas.assignPermissionsRequest);
+    schema.body = toFastifyJsonSchema(rbacSchemas.assignPermissionsRequest);
   else if (method === 'PATCH' && normalizedUrl === '/users/:id')
-    schema.body = toJsonSchema(
+    schema.body = toFastifyJsonSchema(
       z.object({
         username: z.string().min(1).optional(),
         email: z.string().email().optional(),
@@ -49,23 +57,23 @@ export function schemaForRoute(method: string, url: string) {
       }),
     );
   else if (method === 'POST' && normalizedUrl === '/customers')
-    schema.body = toJsonSchema(customerSchemas.createRequest);
+    schema.body = toFastifyJsonSchema(customerSchemas.createRequest);
   else if (method === 'PATCH' && normalizedUrl === '/customers/:id')
-    schema.body = toJsonSchema(customerSchemas.updateRequest);
+    schema.body = toFastifyJsonSchema(customerSchemas.updateRequest);
   else if (method === 'POST' && normalizedUrl === '/sales/quotations')
-    schema.body = toJsonSchema(salesQuotationSchemas.createRequest);
+    schema.body = toFastifyJsonSchema(salesQuotationSchemas.createRequest);
   else if (method === 'PATCH' && normalizedUrl === '/sales/quotations/:id')
-    schema.body = toJsonSchema(salesQuotationSchemas.updateRequest);
+    schema.body = toFastifyJsonSchema(salesQuotationSchemas.updateRequest);
   else if (method === 'POST' && normalizedUrl === '/sales/orders')
-    schema.body = toJsonSchema(z.object({ quotationId: z.string().uuid(), warehouseId: z.string().uuid() }));
+    schema.body = toFastifyJsonSchema(z.object({ quotationId: z.string().uuid(), warehouseId: z.string().uuid() }));
   else if (method === 'PATCH' && normalizedUrl === '/sales/orders/:id')
-    schema.body = toJsonSchema(
+    schema.body = toFastifyJsonSchema(
       z.object({ notes: z.string().nullable().optional(), expectedVersion: z.number().int().positive() }),
     );
   else if (method === 'POST' && normalizedUrl.match(/^\/sales\/orders\/:id\/(confirm|cancel|close)$/))
-    schema.body = toJsonSchema(z.object({ expectedVersion: z.number().int().positive() }));
+    schema.body = toFastifyJsonSchema(z.object({ expectedVersion: z.number().int().positive() }));
   else if (normalizedUrl.startsWith('/purchase/')) {
-    schema.querystring = toJsonSchema(
+    schema.querystring = toFastifyJsonSchema(
       z.object({
         page: z.coerce.number().int().positive().optional(),
         page_size: z.coerce.number().int().positive().max(100).optional(),
@@ -85,7 +93,7 @@ export function schemaForRoute(method: string, url: string) {
     const expectedVersion = z.object({ expectedVersion: z.number().int().positive() });
     const workflow = expectedVersion.extend({ status: z.enum(['SUBMITTED', 'APPROVED', 'REJECTED', 'CANCELLED']) });
     if (method === 'POST' && normalizedUrl === '/purchase/suppliers')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({
           name: z.string().trim().min(1).max(255),
           code: z.string().trim().max(50).optional(),
@@ -93,7 +101,7 @@ export function schemaForRoute(method: string, url: string) {
         }),
       );
     else if (method === 'PATCH' && normalizedUrl === '/purchase/suppliers/:id')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({
           name: z.string().trim().min(1).max(255),
           email: z.string().email().max(255).optional(),
@@ -101,9 +109,9 @@ export function schemaForRoute(method: string, url: string) {
         }),
       );
     else if (method === 'DELETE' && normalizedUrl === '/purchase/suppliers/:id')
-      schema.body = toJsonSchema(expectedVersion);
+      schema.body = toFastifyJsonSchema(expectedVersion);
     else if (method === 'POST' && normalizedUrl === '/purchase/requisitions')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({
           requiredDate: z.string().min(1),
           justification: z.string().trim().max(500).optional(),
@@ -111,7 +119,7 @@ export function schemaForRoute(method: string, url: string) {
         }),
       );
     else if (method === 'PATCH' && normalizedUrl === '/purchase/requisitions/:id')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({
           requiredDate: z.string().min(1),
           justification: z.string().trim().max(500).optional(),
@@ -122,11 +130,11 @@ export function schemaForRoute(method: string, url: string) {
       method === 'POST' &&
       normalizedUrl.match(/^\/purchase\/requisitions\/:id\/(submit|approve|reject|cancel)$/)
     )
-      schema.body = toJsonSchema(expectedVersion);
+      schema.body = toFastifyJsonSchema(expectedVersion);
     else if (method === 'POST' && normalizedUrl === '/purchase/requisitions/:id/workflow')
-      schema.body = toJsonSchema(workflow);
+      schema.body = toFastifyJsonSchema(workflow);
     else if (method === 'POST' && normalizedUrl === '/purchase/purchase-orders')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({
           supplierId: z.string().uuid(),
           requisitionId: z.string().uuid().optional(),
@@ -135,18 +143,18 @@ export function schemaForRoute(method: string, url: string) {
         }),
       );
     else if (method === 'PATCH' && normalizedUrl === '/purchase/purchase-orders/:id')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({ orderDate: z.string().min(1), expectedVersion: z.number().int().positive() }),
       );
     else if (
       method === 'POST' &&
       normalizedUrl.match(/^\/purchase\/purchase-orders\/:id\/(submit|approve|reject|cancel)$/)
     )
-      schema.body = toJsonSchema(expectedVersion);
+      schema.body = toFastifyJsonSchema(expectedVersion);
     else if (method === 'POST' && normalizedUrl === '/purchase/purchase-orders/:id/workflow')
-      schema.body = toJsonSchema(workflow);
+      schema.body = toFastifyJsonSchema(workflow);
     else if (method === 'POST' && normalizedUrl === '/purchase/receipts')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({
           purchaseOrderId: z.string().uuid(),
           warehouseId: z.string().uuid(),
@@ -156,7 +164,7 @@ export function schemaForRoute(method: string, url: string) {
         }),
       );
     else if (method === 'PATCH' && normalizedUrl === '/purchase/receipts/:id')
-      schema.body = toJsonSchema(
+      schema.body = toFastifyJsonSchema(
         z.object({
           warehouseId: z.string().uuid(),
           receiptDate: z.string().min(1),
@@ -165,9 +173,9 @@ export function schemaForRoute(method: string, url: string) {
         }),
       );
     else if (method === 'POST' && normalizedUrl.match(/^\/purchase\/receipts\/:id\/(complete|cancel)$/))
-      schema.body = toJsonSchema(expectedVersion);
+      schema.body = toFastifyJsonSchema(expectedVersion);
     else if (method === 'POST' && normalizedUrl === '/purchase/receipts/:id/workflow')
-      schema.body = toJsonSchema(expectedVersion.extend({ status: z.literal('CANCELLED') }));
+      schema.body = toFastifyJsonSchema(expectedVersion.extend({ status: z.literal('CANCELLED') }));
     const resource = normalizedUrl.startsWith('/purchase/suppliers')
       ? 'supplier'
       : normalizedUrl.startsWith('/purchase/requisitions')
