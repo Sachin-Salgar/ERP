@@ -273,6 +273,7 @@ describe('fresh zero-state platform acceptance', () => {
     app = await createApplication(
       parseAppConfig({ ...process.env, DATABASE_URL: applicationUrl.toString(), NODE_ENV: 'test' }),
       appPool,
+      platformPool,
     );
 
     const tenantLogin = await request('POST', '/api/v1/auth/login', undefined, {
