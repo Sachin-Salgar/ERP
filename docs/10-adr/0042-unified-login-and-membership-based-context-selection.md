@@ -104,12 +104,13 @@ valid, including as applicable:
 - the associated tenant user/account is active and valid;
 - existing tenant authorization and security requirements are satisfied.
 
-The current tenant login implementation relies heavily on tenant
-user/login-identifier resolution and does not yet perform identity-wide
-membership discovery. Future implementation must explicitly revalidate tenant
-membership status and revocation during both direct context resolution and
-final context selection. A raw `tenant_memberships` row does not by itself
-create a usable context.
+The current unified login implementation performs identity-wide usable-context
+discovery after credential verification. Tenant contexts are resolved from the
+authoritative identity, credential, tenant-membership, tenant, and tenant-user
+state. Membership status, revocation, and associated security versions are
+revalidated during initial context resolution and again when a pending context
+is selected. A raw `tenant_memberships` row does not by itself create a usable
+context.
 
 ### Platform context
 
@@ -249,24 +250,22 @@ Branch is a tenant-internal working context governed by ADR-0041. It is not a
 login context, tenant, platform context, RLS boundary, or tenant-switching
 mechanism. This ADR does not introduce branch selection during login.
 
-## 10. API Direction
+## 10. API Contract and Implementation
 
-`POST /api/v1/auth/login` should evolve to perform credential authentication
-plus identity-wide usable-context resolution.
+`POST /api/v1/auth/login` is the unified credential-authentication and
+identity-wide usable-context resolution endpoint.
 
-The exact response schema remains an implementation-design concern. The
-architectural behavior is:
+Its implemented resolution contract is:
 
-- **DIRECT**: return the existing context-specific authentication/session
-  result;
-- **SELECT**: return only server-authorized context descriptors and
-  short-lived pending selection state, with no usable application
-  session/token;
-- **ZERO**: return a safe failure without unnecessary account or membership
-  enumeration.
+- **DIRECT**: exactly one usable context exists; return the corresponding
+  context-specific session and tokens, with a server-controlled destination;
+- **SELECT**: multiple usable contexts exist; return only server-authorized
+  context descriptors and short-lived pending selection state, without
+  creating an application session or issuing an application JWT;
+- **ZERO**: no usable context exists; fail safely without unnecessary account
+  or membership enumeration and without creating an application session.
 
-A dedicated `POST /api/v1/auth/select-context` is appropriate for completing
-selection. It should:
+`POST /api/v1/auth/select-context` completes a pending selection. It:
 
 - accept only server-issued pending selection state/reference;
 - treat a client-selected context reference only as a selection request;
@@ -293,18 +292,18 @@ constrained to these approved routes.
 
 `POST /api/v1/auth/platform-login` must not be removed by this ADR.
 
-The recommended migration sequence is:
+The current compatibility posture is:
 
 1. keep the existing endpoint functional for compatibility;
-2. consolidate credential verification internally where appropriate;
-3. reuse the context-specific platform session issuance path;
-4. prove unified login;
-5. deprecate the separate endpoint later through a separately governed
-   change.
+2. share context-specific platform session issuance and security validation
+   with the unified authentication path where the implementation permits;
+3. use `POST /api/v1/auth/login` as the standard unified login entry point;
+4. remove or deprecate the legacy endpoint only through a separately governed
+   change after confirming that no supported consumer depends on it.
 
 The repository does not establish external integrations, so no external
-consumer is assumed. The long-term direction is one credential-authentication
-path with context-specific session issuance.
+consumer is assumed. Unified login is implemented; the legacy endpoint remains
+available during the compatibility period.
 
 ## 12. Frontend UX
 
@@ -350,8 +349,8 @@ This decision must not weaken existing controls. Implementations must preserve:
 
 ## 14. Database Impact
 
-The accepted implementation requires one additive migration for a dedicated
-pre-session challenge table:
+The implementation uses an additive migration for a dedicated pre-session
+challenge table:
 
 ```sql
 CREATE TABLE public.pending_login_challenges (
@@ -435,9 +434,10 @@ Existing platform-login functionality remains functional during transition.
 The current tenant session model, platform session model, branch working
 context, tenant RLS, and platform authorization boundaries remain intact.
 
-## 17. Testing Requirements
+## 17. Required Regression and Validation Coverage
 
-Future implementation must test at least:
+The implementation and future changes to this decision must retain coverage
+for at least:
 
 1. one tenant membership -> direct tenant session;
 2. one platform membership -> direct platform session;
