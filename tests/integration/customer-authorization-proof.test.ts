@@ -8,7 +8,7 @@ import { TenantBootstrapService } from '../../src/application/services/tenant-bo
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
-import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
+import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication, createIntegrationApplicationPool } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -74,6 +74,7 @@ async function loginTenant(app: Awaited<ReturnType<typeof createIntegrationAppli
 
 describe('Customer authorization proof', () => {
   let pool: Pool | undefined;
+  let applicationPool: Pool | undefined;
   let adminPool: Pool | undefined;
   let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
@@ -84,6 +85,7 @@ describe('Customer authorization proof', () => {
     if (pool) {
       await pool.end();
     }
+    await applicationPool?.end();
     if (adminPool) {
       await adminPool.end();
     }
@@ -91,6 +93,7 @@ describe('Customer authorization proof', () => {
 
   runIfDatabase('proves tenant isolation, module entitlement, permission checks, and RLS enforcement for Customer APIs', async () => {
     pool = createIntegrationFixturePool();
+    applicationPool = createIntegrationApplicationPool();
     adminPool = createIntegrationAdminPool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
@@ -379,7 +382,7 @@ describe('Customer authorization proof', () => {
     expect(tenantBList.statusCode).toBe(200);
     expect(tenantBList.json().customers.some((entry: { id: string }) => entry.id === customer.id)).toBe(false);
 
-    const tenantBChildren = await withTenantContext(pool, 'app.current_tenant_id', tenantBResult.tenantId, async (client) =>
+    const tenantBChildren = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantBResult.tenantId, async (client) =>
       Promise.all([
         client.query(`SELECT id FROM customer_contacts WHERE customer_id = $1`, [customer.id]),
         client.query(`SELECT id FROM customer_offices WHERE customer_id = $1`, [customer.id]),
@@ -389,7 +392,7 @@ describe('Customer authorization proof', () => {
     );
     expect(tenantBChildren.every((result) => result.rows.length === 0)).toBe(true);
     await expect(
-      withTenantContext(pool, 'app.current_tenant_id', tenantBResult.tenantId, async (client) =>
+      withTenantContext(applicationPool!, 'app.current_tenant_id', tenantBResult.tenantId, async (client) =>
         client.query(
           `INSERT INTO customer_contacts (customer_id, tenant_id, contact_person, sort_order)
            VALUES ($1, $2, 'Cross-tenant contact', 99)`,
@@ -455,7 +458,7 @@ describe('Customer authorization proof', () => {
     expect(tenantAListAfterDelete.statusCode).toBe(200);
     expect(tenantAListAfterDelete.json().customers.some((entry: { id: string }) => entry.id === customer.id)).toBe(false);
 
-    const rlsTenantA = await withTenantContext(pool, 'app.current_tenant_id', tenantAResult.tenantId, async (client) =>
+    const rlsTenantA = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantAResult.tenantId, async (client) =>
       client.query(
         `SELECT id FROM customers WHERE tenant_id = $1 AND id = $2 AND is_deleted = false`,
         [tenantAResult.tenantId, customer.id],
@@ -463,7 +466,7 @@ describe('Customer authorization proof', () => {
     );
     expect(rlsTenantA.rows).toHaveLength(0);
 
-    const rlsTenantB = await withTenantContext(pool, 'app.current_tenant_id', tenantBResult.tenantId, async (client) =>
+    const rlsTenantB = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantBResult.tenantId, async (client) =>
       client.query(
         `SELECT id FROM customers WHERE tenant_id = $1 AND id = $2 AND is_deleted = false`,
         [tenantAResult.tenantId, customer.id],
