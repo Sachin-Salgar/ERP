@@ -103,7 +103,7 @@ At the beginning of every AI implementation session the agent must perform the f
 3. Read `.ai/workflows/feature-development.md` and `.ai/workflows/ai-system.md` to re-establish local workflow rules.
 4. Read `docs/00-overview/03-implementation-roadmap.md` and extract CURRENT IMPLEMENTATION CHECKPOINT and IMMEDIATE NEXT STEP.
 5. Use `.ai/authority.md` to determine which authoritative documents apply to the active step.
-6. For tenancy/authentication/platform work, read ADR-0040 and the affected database,
+6. For tenancy/authentication/platform work, read ADR-0042 and ADR-0041 plus the affected database,
    backend, security, frontend, and deployment documents before implementation. Read
    superseded ADRs only to understand historical rationale.
 
