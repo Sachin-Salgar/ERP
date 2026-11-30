@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { PlatformBootstrapService } from '../../src/application/services/platform-bootstrap-service.js';
-import { createIntegrationApplicationPool } from './database.js';
+import { createIntegrationFixturePool } from './database.js';
 
 async function sourceText(directory: string): Promise<string> {
   const files = await readdir(directory, { withFileTypes: true });
@@ -24,7 +24,7 @@ describe('machine-derived permission inventory', () => {
   let source = '';
 
   beforeAll(async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     await new PlatformBootstrapService(new PostgresPlatformRepository(pool)).seedReferenceData();
     source = await sourceText(join(process.cwd(), 'src'));
   });
