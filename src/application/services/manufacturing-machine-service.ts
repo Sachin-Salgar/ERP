@@ -10,7 +10,7 @@ export interface MachineContext { tenantId: string; branchId: string; userId: st
 export class ManufacturingMachineService {
   constructor(
     private readonly repository: MachineRepository,
-    private readonly authorizationService: Pick<AuthorizationService, 'hasPermission'>,
+    private readonly authorizationService: Pick<AuthorizationService, 'hasPermission' | 'hasBranchAccess'>,
     private readonly moduleAccessService: Pick<ModuleAccessService, 'isModuleEnabled'>,
     private readonly auditLogger: AuditLogger,
     private readonly transactionRunner: { runInTransaction<T>(callback: () => Promise<T>): Promise<T> },
@@ -69,6 +69,7 @@ export class ManufacturingMachineService {
 
   private async authorize(context: MachineContext, permission: MachinePermission) {
     if (!isUuid(context.tenantId) || !isUuid(context.branchId) || !isUuid(context.userId)) throw new ValidationError('Valid tenant, branch, and user context is required.');
+    if (!(await this.authorizationService.hasBranchAccess(context.tenantId, context.userId, context.branchId))) throw new ForbiddenError('User is not authorized for this manufacturing branch.');
     if (!(await this.moduleAccessService.isModuleEnabled(context.tenantId, MANUFACTURING_MODULE_CODE))) throw new ForbiddenError('Manufacturing module is not enabled for this tenant.');
     if (!(await this.authorizationService.hasPermission(context.tenantId, context.userId, permission))) throw new ForbiddenError('Insufficient permission for Machine Master operation.');
   }
