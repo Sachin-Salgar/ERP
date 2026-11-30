@@ -72,7 +72,7 @@ function buildSeed(name: string, suffix: string, permissions: string[]) {
   };
 }
 
-async function login(app: Awaited<ReturnType<typeof createApplication>>, seed: ReturnType<typeof buildSeed>, tenantId: string) {
+async function login(app: Awaited<ReturnType<typeof createIntegrationApplication>>, seed: ReturnType<typeof buildSeed>, tenantId: string) {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',
@@ -86,7 +86,7 @@ async function login(app: Awaited<ReturnType<typeof createApplication>>, seed: R
 describe('Sales order API integration', () => {
   let pool: ReturnType<typeof createIntegrationFixturePool> | undefined;
   let adminPool: ReturnType<typeof createIntegrationAdminPool> | undefined;
-  let app: Awaited<ReturnType<typeof createApplication>> | undefined;
+  let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
     await app?.close();
