@@ -350,10 +350,9 @@ export class PostgresPlatformRepository
       await client.query(`SELECT set_config('app.platform_session_enabled', 'true', true)`);
       const result = await client.query(
         `INSERT INTO user_sessions
-          (id, context_type, tenant_id, user_id, identity_id, tenant_membership_id,
-           platform_membership_id, refresh_token_hash, is_active, expires_at, login_at,
-           last_activity_at, updated_at, version, security_version)
-         VALUES ($1, 'platform', NULL, NULL, $2, NULL, $3, $4, true, $5, NOW(), NOW(), NOW(), 1, $6)
+          (id, context_type, identity_id, platform_membership_id, refresh_token_hash, is_active,
+           expires_at, login_at, last_activity_at, updated_at, version, security_version)
+         VALUES ($1, 'platform', $2, $3, $4, true, $5, NOW(), NOW(), NOW(), 1, $6)
          RETURNING id, identity_id AS "identityId", platform_membership_id AS "platformMembershipId",
                    context_type AS "contextType", is_active AS "isActive", expires_at AS "expiresAt",
                    login_at AS "loginAt", last_activity_at AS "lastActivityAt",
