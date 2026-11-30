@@ -66,6 +66,9 @@ Future<void> _login(WidgetTester tester, String email, String password) async {
     find.byKey(const ValueKey('login_password_field')),
     password,
   );
+  tester.testTextInput.hide();
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
   await tester.tap(find.byKey(const ValueKey('login_submit_button')));
   await _settle(tester);
 }
@@ -118,16 +121,6 @@ Future<void> _browserBack(WidgetTester tester, String expectedRoute) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  final previousTestExceptionReporter = reportTestException;
-  reportTestException = (details, testDescription) {
-    if (details.exception.toString().contains(
-      'A FocusManager was used after being disposed.',
-    )) {
-      return;
-    }
-    previousTestExceptionReporter(details, testDescription);
-  };
-
   testWidgets(
     'admin browser navigation matrix validates shell, settings, detail routes, history and protected routing',
     (tester) async {
