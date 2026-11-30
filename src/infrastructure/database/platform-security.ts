@@ -141,7 +141,7 @@ export async function verifyPlatformSecurity(
       !fn.executor_allowed ||
       fn.public_allowed
     ) {
-      throw new Error('Platform lifecycle function security invariants failed.');
+      throw new Error(`Platform lifecycle function security invariants failed: ${JSON.stringify(functionSecurity.rows.map((fn) => ({ owner: fn.owner, securityDefiner: fn.prosecdef, config: fn.proconfig, erpAllowed: fn.erp_allowed, appAllowed: fn.erp_app_allowed, executorAllowed: fn.executor_allowed, publicAllowed: fn.public_allowed })))}`);
     }
   }
   const unintendedFunctionGrants = await database.query(
