@@ -16,3 +16,7 @@ CREATE INDEX platform_refresh_token_history_identity_idx
 
 REVOKE ALL ON TABLE public.platform_refresh_token_history FROM PUBLIC;
 GRANT SELECT, INSERT ON TABLE public.platform_refresh_token_history TO erp_platform_executor;
+
+-- Permit the platform executor to revoke only platform session lifecycle fields.
+GRANT UPDATE (is_active, revoked_at, termination_reason, version)
+  ON TABLE public.user_sessions TO erp_platform_executor;

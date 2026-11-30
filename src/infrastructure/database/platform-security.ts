@@ -297,9 +297,13 @@ export async function verifyPlatformSecurity(
       ORDER BY column_name`,
   );
   const expectedExecutorSessionColumnPrivileges = [
+    { column_name: 'is_active', privilege_type: 'UPDATE' },
     { column_name: 'last_activity_at', privilege_type: 'UPDATE' },
     { column_name: 'refresh_token_hash', privilege_type: 'UPDATE' },
+    { column_name: 'revoked_at', privilege_type: 'UPDATE' },
+    { column_name: 'termination_reason', privilege_type: 'UPDATE' },
     { column_name: 'updated_at', privilege_type: 'UPDATE' },
+    { column_name: 'version', privilege_type: 'UPDATE' },
   ];
   if (
     JSON.stringify(executorSessionColumnPrivileges.rows) !==

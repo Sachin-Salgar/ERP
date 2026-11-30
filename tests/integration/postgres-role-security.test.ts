@@ -235,6 +235,8 @@ describe('PostgreSQL platform security boundary', () => {
         ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((privilege_type) => ({ table_name, privilege_type })),
       ),
       { table_name: 'auth_login_identifiers', privilege_type: 'SELECT' },
+      { table_name: 'platform_refresh_token_history', privilege_type: 'INSERT' },
+      { table_name: 'platform_refresh_token_history', privilege_type: 'SELECT' },
       { table_name: 'user_sessions', privilege_type: 'SELECT' },
     ].sort((left, right) =>
       left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
@@ -249,21 +251,33 @@ describe('PostgreSQL platform security boundary', () => {
     expect(executorSequences.rows).toEqual([]);
 
     const executorSessionColumns = await admin.query<{
+      can_update_is_active: boolean;
       can_update_refresh_hash: boolean;
       can_update_last_activity: boolean;
+      can_update_revoked_at: boolean;
+      can_update_termination_reason: boolean;
       can_update_updated_at: boolean;
+      can_update_version: boolean;
       can_update_membership: boolean;
     }>(
       `SELECT
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'is_active', 'UPDATE') AS can_update_is_active,
          has_column_privilege('erp_platform_executor', 'public.user_sessions', 'refresh_token_hash', 'UPDATE') AS can_update_refresh_hash,
          has_column_privilege('erp_platform_executor', 'public.user_sessions', 'last_activity_at', 'UPDATE') AS can_update_last_activity,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'revoked_at', 'UPDATE') AS can_update_revoked_at,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'termination_reason', 'UPDATE') AS can_update_termination_reason,
          has_column_privilege('erp_platform_executor', 'public.user_sessions', 'updated_at', 'UPDATE') AS can_update_updated_at,
+         has_column_privilege('erp_platform_executor', 'public.user_sessions', 'version', 'UPDATE') AS can_update_version,
          has_column_privilege('erp_platform_executor', 'public.user_sessions', 'platform_membership_id', 'UPDATE') AS can_update_membership`,
     );
     expect(executorSessionColumns.rows[0]).toEqual({
+      can_update_is_active: true,
       can_update_refresh_hash: true,
       can_update_last_activity: true,
+      can_update_revoked_at: true,
+      can_update_termination_reason: true,
       can_update_updated_at: true,
+      can_update_version: true,
       can_update_membership: false,
     });
     const executorSessionInsertColumns = await admin.query<{
