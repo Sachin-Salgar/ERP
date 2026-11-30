@@ -250,6 +250,9 @@ describe('PostgreSQL platform security boundary', () => {
 
     const executor = new Pool({ connectionString: roleUrl('erp_platform_executor'), ssl: false });
     try {
+      await expect(executor.query('SELECT permission_key FROM platform_permissions LIMIT 1')).resolves.toMatchObject({
+        command: 'SELECT',
+      });
       await expect(executor.query('SELECT id FROM customers LIMIT 1')).rejects.toMatchObject({
         code: '42501',
       });
