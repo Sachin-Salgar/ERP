@@ -7,8 +7,7 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
-import { createApplication } from '../../src/presentation/http/app.js';
-import { createIntegrationApplicationPool } from './database.js';
+import { createIntegrationFixturePool, createIntegrationApplication } from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -27,7 +26,7 @@ describe('Authorization RBAC vertical slice', () => {
   });
 
   runIfDatabase('enforces tenant-scoped role-based access control', async () => {
-    pool = createIntegrationApplicationPool();
+    pool = createIntegrationFixturePool();
     const repository = new PostgresPlatformRepository(pool);
     const passwordHasher = new BcryptPasswordHasher();
     const platformBootstrapService = new PlatformBootstrapService(repository);
@@ -134,7 +133,7 @@ describe('Authorization RBAC vertical slice', () => {
       TENANT_CONTEXT_KEY: 'app.current_tenant_id',
     });
 
-    app = await createApplication(config, pool);
+    app = await createIntegrationApplication(config);
 
     const tenantAHost = tenantAInput.tenant.subdomain;
     const tenantBHost = tenantBInput.tenant.subdomain;
