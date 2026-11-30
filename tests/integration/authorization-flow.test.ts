@@ -14,7 +14,7 @@ const runIfDatabase = it;
 
 describe('Authorization RBAC vertical slice', () => {
   let pool: Pool | undefined;
-  let app: Awaited<ReturnType<typeof createApplication>> | undefined;
+  let app: Awaited<ReturnType<typeof createIntegrationApplication>> | undefined;
 
   afterAll(async () => {
     if (app) {
