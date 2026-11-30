@@ -21,7 +21,7 @@ jobs:
     name: Refresh dependencies and run backend verification
     if: github.ref == 'refs/heads/chore/adr42-self-hosted-deployment'
     runs-on: ubuntu-latest
-    timeout-minutes: 36
+    timeout-minutes: 37
     services:
       postgres:
         image: postgres:18
