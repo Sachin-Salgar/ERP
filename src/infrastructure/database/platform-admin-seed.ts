@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
 import { resolveDatabaseUrl } from '../../config/schema.js';
+import { createDatabaseClientOptions } from './connection.js';
 
 export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable' | 'require' = 'require', sslCa?: string): Promise<void> {
   const username = process.env.PLATFORM_ADMIN_USERNAME?.trim();
@@ -12,10 +13,13 @@ export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable'
   if (!password) throw new Error('PLATFORM_ADMIN_PASSWORD is required.');
   if (!email || !email.includes('@')) throw new Error('PLATFORM_ADMIN_EMAIL must be a valid email address.');
 
-  const pool = new Pool({
-    connectionString: databaseUrl ?? resolveDatabaseUrl(process.env, { forTest: false }),
-    ssl: sslMode === 'disable' ? false : sslCa ? { ca: sslCa, rejectUnauthorized: true } : { rejectUnauthorized: false },
-  });
+  const pool = new Pool(
+    createDatabaseClientOptions(
+      databaseUrl ?? resolveDatabaseUrl(process.env, { forTest: false }),
+      sslMode,
+      sslCa,
+    ),
+  );
   const client = await pool.connect();
 
   try {
