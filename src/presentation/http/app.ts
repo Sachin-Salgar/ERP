@@ -566,6 +566,12 @@ export async function createApplication(
     const body = requestObject(request.body);
     const refreshToken = body.refreshToken;
     if (typeof refreshToken !== 'string' || refreshToken.length === 0) return;
+
+    // Platform refresh has its own session validation path in /auth/refresh.
+    // The rotation service below is tenant-only and must not intercept it.
+    const refreshClaims = jwtTokenService.verifyRefreshToken(refreshToken);
+    if (refreshClaims.contextType === 'platform') return;
+
     let rotated;
     try {
       rotated = await refreshTokenRotationService.rotate(refreshToken);
