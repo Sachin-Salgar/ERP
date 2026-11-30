@@ -153,7 +153,7 @@ describe('PostgreSQL platform security boundary', () => {
     await admin.end();
   });
 
-  it('keeps all security roles non-privileged and denies direct executor table access', async () => {
+  it('keeps security roles hardened and limits executor access to platform administration tables', async () => {
     const flags = await admin.query<{
       rolname: string;
       rolsuper: boolean;
@@ -211,12 +211,35 @@ describe('PostgreSQL platform security boundary', () => {
     );
     expect(executorSchema.rows[0]).toEqual({ usage: true, create: false });
 
-    const executorTables = await admin.query(
+    const executorTables = await admin.query<{ table_name: string; privilege_type: string }>(
       `SELECT table_name, privilege_type
        FROM information_schema.role_table_grants
-       WHERE grantee = 'erp_platform_executor'`,
+       WHERE grantee = 'erp_platform_executor'
+       ORDER BY table_name, privilege_type`,
     );
-    expect(executorTables.rows).toEqual([]);
+    const executorCrudTables = [
+      'audit_events',
+      'identities',
+      'modules',
+      'platform_membership_roles',
+      'platform_memberships',
+      'platform_permissions',
+      'platform_role_permissions',
+      'platform_roles',
+      'platform_security_policy',
+      'tenant_modules',
+      'tenants',
+    ];
+    const expectedExecutorTableGrants = [
+      ...executorCrudTables.flatMap((table_name) =>
+        ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((privilege_type) => ({ table_name, privilege_type })),
+      ),
+      { table_name: 'auth_login_identifiers', privilege_type: 'SELECT' },
+      { table_name: 'user_sessions', privilege_type: 'SELECT' },
+    ].sort((left, right) =>
+      left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
+    );
+    expect(executorTables.rows).toEqual(expectedExecutorTableGrants);
 
     const executorSequences = await admin.query(
       `SELECT object_name, privilege_type
