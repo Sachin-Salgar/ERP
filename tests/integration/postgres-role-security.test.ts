@@ -323,6 +323,30 @@ describe('PostgreSQL platform security boundary', () => {
       { policyname: 'audit_events_tenant_context_policy', cmd: 'ALL', roles: 'erp_app,erp_platform_executor,erp_procedure_owner' },
     ]);
 
+    const appGlobalPrivileges = await admin.query<{ table_name: string; privilege_type: string }>(
+      `SELECT table_name, privilege_type
+       FROM information_schema.table_privileges
+       WHERE grantee = 'erp_app'
+         AND table_name = ANY($1::text[])
+       ORDER BY table_name, privilege_type`,
+      [[
+        'modules',
+        'platform_membership_roles',
+        'platform_memberships',
+        'platform_permissions',
+        'platform_role_permissions',
+        'platform_roles',
+        'platform_security_policy',
+        'tenant_modules',
+        'tenants',
+      ]],
+    );
+    expect(appGlobalPrivileges.rows).toEqual([
+      { table_name: 'modules', privilege_type: 'SELECT' },
+      { table_name: 'tenant_modules', privilege_type: 'SELECT' },
+      { table_name: 'tenants', privilege_type: 'SELECT' },
+    ]);
+
     const executor = new Pool({ connectionString: roleUrl('erp_platform_executor'), ssl: false });
     try {
       await expect(executor.query('SELECT permission_key FROM platform_permissions LIMIT 1')).resolves.toMatchObject({
