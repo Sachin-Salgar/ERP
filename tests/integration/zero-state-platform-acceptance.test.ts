@@ -226,8 +226,21 @@ describe('fresh zero-state platform acceptance', () => {
     });
     expect(replayedRefresh.statusCode, replayedRefresh.body).toBe(401);
 
+    // Replaying the consumed refresh token revokes the entire platform session,
+    // including access tokens issued by the winning rotation.
     const platformMe = await request('GET', '/api/v1/auth/me', platformRefresh.json().accessToken);
-    expect(platformMe.statusCode, platformMe.body).toBe(200);
+    expect(platformMe.statusCode, platformMe.body).toBe(401);
+    const revokedPlatformSession = await setupPool.query<{
+      is_active: boolean;
+      termination_reason: string | null;
+    }>(
+      'SELECT is_active, termination_reason FROM user_sessions WHERE id = $1',
+      [platformSessionId],
+    );
+    expect(revokedPlatformSession.rows[0]).toMatchObject({
+      is_active: false,
+      termination_reason: 'refresh_token_reuse',
+    });
 
     const normalLoginWithPlatformCredentials = await request('POST', '/api/v1/auth/login', undefined, {
       identifier: email,
