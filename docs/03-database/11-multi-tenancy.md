@@ -18,26 +18,14 @@ users.tenant_id → tenants.id
 
 ## 11.3 Identity-Based Tenant Discovery
 
-Because the tenant is unknown before authentication, the backend uses a deployment-independent login lookup index:
-
-```text
-Login identifier
-      ↓
-auth_login_identifiers
-      ↓
-Candidate user_id + tenant_id
-      ↓
-Tenant-scoped users row
-      ↓
-Password verification
-      ↓
-Tenant-scoped session
-```
-
-The lookup index contains no password and does not grant authorization. It identifies
-the authenticated user's single tenant account. The authoritative user record is read
-through the tenant-scoped repository after the tenant is known. Normal application
-login does not present a tenant selector and does not support tenant switching.
+Because tenant RLS context does not exist before authentication, the backend
+resolves the login identity and usable contexts through the identity-wide
+authentication model. The lookup identifier and credential records do not grant
+authorization. After credential verification, the backend resolves the full
+usable tenant/platform context set and follows ADR-0042: zero contexts fail
+safely, one context creates a direct session, and multiple contexts require
+server-authorized login-time selection. The chosen tenant is revalidated before
+a tenant session is created. This does not permit post-login tenant switching.
 
 ## 11.4 Request Lifecycle and Tenant Context
 
@@ -46,15 +34,15 @@ Client connects to ERP backend endpoint
   ↓
 Login identifier + password
   ↓
-Deployment-independent login lookup
+Identity and credential verification
   ↓
-Candidate tenant user account
+Resolve usable tenant/platform contexts
   ↓
-Tenant-scoped user authentication
+Zero / direct / pending selection (ADR-0042)
   ↓
-Exactly one active credential match
+Selected context revalidation
   ↓
-Tenant-scoped Session
+Tenant-scoped session
   ↓
 TenantContext
   ↓
