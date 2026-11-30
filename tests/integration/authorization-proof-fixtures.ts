@@ -72,7 +72,7 @@ export async function fixture() {
   return { app, pool, adminPool, tenantA, tenantB, missing, tenantASeed, tenantBSeed, missingSeed };
 }
 
-export async function login(app: Awaited<ReturnType<typeof createApplication>>, value: ReturnType<typeof seed>, tenantId: string) {
+export async function login(app: Awaited<ReturnType<typeof createIntegrationApplication>>, value: ReturnType<typeof seed>, tenantId: string) {
   const response = await app.inject({
     method: 'POST', url: '/api/v1/auth/login',
     headers: { host: value.tenant.subdomain, 'x-tenant-id': tenantId },
