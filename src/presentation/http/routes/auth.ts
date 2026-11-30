@@ -338,25 +338,58 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const body = authSchemas.refreshRequest.parse(request.body);
       const claims = request.server.jwtTokenService.verifyRefreshToken(body.refreshToken);
-      const sessionHash = request.server.jwtTokenService.hashTokenValue(body.refreshToken);
+
       if (claims.contextType === 'platform') {
-        const session = await request.server.dbPool.query<{ platformMembershipId: string; identityId: string }>(
-          `SELECT platform_membership_id AS "platformMembershipId", identity_id AS "identityId" FROM user_sessions WHERE id = $1 AND context_type = 'platform' AND refresh_token_hash = $2 AND is_active = true AND expires_at > NOW()`,
-          [claims.sessionId, sessionHash],
-        );
-        if (session.rowCount !== 1) throw new UnauthorizedError('Session is invalid or expired.');
-        const context = await request.server.platformAuthorizationService.validateContext(
-          claims.sessionId,
-          session.rows[0].identityId,
-        );
-        if (!context) throw new UnauthorizedError('Session is invalid or expired.');
-        const accessToken = request.server.jwtTokenService.createAccessToken({
+        if (!claims.membershipId) throw new UnauthorizedError('Platform session is invalid or expired.');
+        const platformPool = request.server.platformDbPool ?? request.server.dbPool;
+        const newRefreshToken = request.server.jwtTokenService.createRefreshToken({
           userId: claims.sub,
-          identityId: session.rows[0].identityId,
+          identityId: claims.sub,
           tenantId: null,
           sessionId: claims.sessionId,
           contextType: 'platform',
-          membershipId: session.rows[0].platformMembershipId,
+          membershipId: claims.membershipId,
+          expiresInSeconds: 60 * 60 * 24 * 14,
+        });
+        const oldHash = request.server.jwtTokenService.hashTokenValue(body.refreshToken);
+        const newHash = request.server.jwtTokenService.hashTokenValue(newRefreshToken);
+        const rotated = await platformPool.query<{
+          platformMembershipId: string;
+          identityId: string;
+        }>(
+          `UPDATE user_sessions s
+              SET refresh_token_hash = $1,
+                  last_activity_at = NOW(),
+                  updated_at = NOW()
+            WHERE s.id = $2
+              AND s.context_type = 'platform'
+              AND s.refresh_token_hash = $3
+              AND s.is_active = true
+              AND s.expires_at > NOW()
+              AND s.identity_id = $4
+              AND s.platform_membership_id = $5
+              AND EXISTS (
+                SELECT 1
+                  FROM platform_memberships pm
+                  JOIN identities i ON i.id = pm.identity_id
+                 WHERE pm.id = s.platform_membership_id
+                   AND pm.identity_id = s.identity_id
+                   AND pm.status = 'active'
+                   AND i.status = 'active'
+              )
+            RETURNING s.platform_membership_id AS "platformMembershipId",
+                      s.identity_id AS "identityId"`,
+          [newHash, claims.sessionId, oldHash, claims.sub, claims.membershipId],
+        );
+        if (rotated.rowCount !== 1) throw new UnauthorizedError('Session is invalid, expired, or already rotated.');
+
+        const accessToken = request.server.jwtTokenService.createAccessToken({
+          userId: claims.sub,
+          identityId: rotated.rows[0].identityId,
+          tenantId: null,
+          sessionId: claims.sessionId,
+          contextType: 'platform',
+          membershipId: rotated.rows[0].platformMembershipId,
           expiresInSeconds: 60 * 60,
         });
         reply.code(200);
@@ -365,30 +398,23 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
           contextType: 'platform',
           tenantId: null,
           accessToken,
+          refreshToken: newRefreshToken,
           expiresAt: new Date(Date.now() + 1000 * 60 * 60),
           tokenType: 'bearer',
         };
       }
-      if (!claims.tenantId) throw new UnauthorizedError('Session is invalid or expired.');
-      const session = await request.server.authService.findSessionByRefreshTokenHash(claims.tenantId, sessionHash);
-      if (!session || !session.isActive || session.expiresAt.getTime() <= Date.now())
-        throw new UnauthorizedError('Session is invalid or expired.');
-      const user = await request.server.authService.validateSession(claims.sessionId, claims.tenantId);
-      if (!user) throw new UnauthorizedError('Session is invalid or expired.');
-      const accessToken = request.server.jwtTokenService.createAccessToken({
-        userId: user.id,
-        tenantId: claims.tenantId,
-        sessionId: claims.sessionId,
-        expiresInSeconds: 60 * 60,
-      });
+
+      const rotated = await request.server.refreshTokenRotationService.rotate(body.refreshToken);
       reply.code(200);
       return {
         success: true,
-        accessToken,
-        expiresAt: new Date(Date.now() + 1000 * 60 * 60),
+        accessToken: rotated.accessToken,
+        refreshToken: rotated.refreshToken,
+        expiresAt: new Date(Date.now() + rotated.expiresIn * 1000),
         tokenType: 'bearer',
-        user: sanitizeUser(user),
+        user: sanitizeUser(rotated.user),
       };
+    }
     },
   );
   fastify.get(
