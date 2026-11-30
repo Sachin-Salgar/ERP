@@ -125,11 +125,36 @@ export async function withTenantContext<T>(
   const transaction = getTransactionContext();
   if (transaction) {
     setTransactionTenant(tenantId);
+    const settingKeys = [
+      tenantContextKey,
+      `${tenantContextKey}_context`,
+      `${tenantContextKey}_user_id`,
+    ];
+    const previousSettings = await transaction.client.query<{
+      settingKey: string;
+      settingValue: string | null;
+    }>(
+      `SELECT setting_key AS "settingKey",
+              current_setting(setting_key, true) AS "settingValue"
+         FROM unnest($1::text[]) AS settings(setting_key)`,
+      [settingKeys],
+    );
+    const previousValues = new Map(
+      previousSettings.rows.map((row) => [row.settingKey, row.settingValue]),
+    );
+
     await setTenantSettingsForClient(transaction.client, tenantContextKey, tenantId, context);
     try {
       return await callback(transaction.client);
     } finally {
-      await clearTenantContextSettingsForClient(transaction.client, tenantContextKey).catch(() => undefined);
+      for (const settingKey of settingKeys) {
+        const previousValue = previousValues.get(settingKey);
+        if (previousValue === null || previousValue === undefined) {
+          await transaction.client.query('SELECT set_config($1, NULL, true)', [settingKey]);
+        } else {
+          await transaction.client.query('SELECT set_config($1, $2, true)', [settingKey, previousValue]);
+        }
+      }
     }
   }
 
