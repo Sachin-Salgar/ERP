@@ -7,19 +7,21 @@ import { PostgresAuditRepository } from '../../src/infrastructure/database/repos
 import { UnitOfWork } from '../../src/infrastructure/database/unit-of-work.js';
 import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { v7 as uuidV7 } from 'uuid';
-import { createIntegrationApplicationPool } from './database.js';
+import { createIntegrationApplicationPool, createIntegrationFixturePool } from './database.js';
 
 dotenv.config({ path: '.env.local' });
 
 describe('security mutation audit atomicity', () => {
-  let pool: Pool;
+  let fixturePool: Pool;
+  let applicationPool: Pool;
   let tenantId: string;
   let originalName: string;
 
   beforeAll(async () => {
-    pool = createIntegrationApplicationPool();
+    fixturePool = createIntegrationFixturePool();
+    applicationPool = createIntegrationApplicationPool();
     const fixtureTenantId = uuidV7();
-    await pool.query(
+    await fixturePool.query(
       `INSERT INTO tenants (id, name, subdomain, slug, status)
        VALUES ($1, $2, $3, $4, 'active')`,
       [
@@ -41,12 +43,12 @@ describe('security mutation audit atomicity', () => {
   });
 
   afterAll(async () => {
-    await pool.end();
+    await Promise.all([fixturePool.end(), applicationPool.end()]);
   });
 
   it('rolls back the protected mutation when the required audit insert fails', async () => {
-    const unitOfWork = new UnitOfWork(pool);
-    const audit = new PostgresAuditLogger(pool, {
+    const unitOfWork = new UnitOfWork(applicationPool);
+    const audit = new PostgresAuditLogger(applicationPool, {
       tenantContextKey: 'app.current_tenant_id',
     });
     const invalidTenantId = '00000000-0000-0000-0000-000000000000';
@@ -77,13 +79,13 @@ describe('security mutation audit atomicity', () => {
   });
 
   it('retrieves only the current tenant events with filters and deterministic pagination', async () => {
-    const audit = new PostgresAuditLogger(pool, {
+    const audit = new PostgresAuditLogger(applicationPool, {
       tenantContextKey: 'app.current_tenant_id',
     });
-    const repository = new PostgresAuditRepository(pool, 'app.current_tenant_id');
+    const repository = new PostgresAuditRepository(applicationPool, 'app.current_tenant_id');
     const otherTenantId = uuidV7();
 
-    await pool.query(
+    await fixturePool.query(
       `INSERT INTO tenants (id, name, subdomain, slug, status)
        VALUES ($1, $2, $3, $4, 'active')`,
       [otherTenantId, `Other Audit Tenant ${otherTenantId}`, `other-${otherTenantId}`, `other-${otherTenantId}`],
