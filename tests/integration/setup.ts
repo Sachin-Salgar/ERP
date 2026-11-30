@@ -1,5 +1,4 @@
-﻿import dotenv from 'dotenv';
-import { randomBytes } from 'node:crypto';
+import dotenv from 'dotenv';
 import { beforeAll } from 'vitest';
 import { Pool } from 'pg';
 
@@ -12,11 +11,16 @@ dotenv.config({ path: '.env.local', override: true });
 
 beforeAll(async () => {
   if (process.env.SKIP_INTEGRATION_MIGRATIONS === 'true') return;
-  const testUrl = resolveDatabaseUrl(process.env, { forTest: true });
+  const applicationUrl = new URL(resolveDatabaseUrl(process.env, { forTest: true }));
+  if (applicationUrl.username !== 'erp_app') {
+    throw new Error('TEST_DATABASE_URL must use the restricted erp_app role for PostgreSQL integration tests.');
+  }
   const targetAdminUrl = resolveIntegrationAdminDatabaseUrl();
-  const setupRole = new URL(testUrl).username;
-  const password = process.env.SECURITY_ROLE_PASSWORD ?? randomBytes(24).toString('base64url');
-  process.env.SECURITY_ROLE_PASSWORD = password;
+  const password = process.env.SECURITY_ROLE_PASSWORD;
+  if (!password) {
+    throw new Error('SECURITY_ROLE_PASSWORD must be configured for PostgreSQL integration tests.');
+  }
+
   await runMigrations(targetAdminUrl, 'disable');
 
   const pool = new Pool({ connectionString: targetAdminUrl, ssl: false });
@@ -24,17 +28,24 @@ beforeAll(async () => {
   try {
     await client.query(`SELECT pg_advisory_lock(hashtext('new-erp-final:integration-role-setup'))`);
     await runPlatformSecurityBootstrap(client);
-    if (setupRole !== 'postgres') {
-      const quotedRole = setupRole.replaceAll('"', '""');
-      await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${quotedRole}"`);
-      await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO "${quotedRole}"`);
+
+    for (const role of ['erp_app', 'erp_platform_executor']) {
+      const passwordStatement = await client.query<{ statement: string }>(
+        `SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', $1::text, $2::text) AS statement`,
+        [role, password],
+      );
+      await client.query(passwordStatement.rows[0].statement);
     }
+
     await client.query(`SELECT pg_advisory_unlock(hashtext('new-erp-final:integration-role-setup'))`);
   } finally {
     client.release();
     await pool.end();
   }
 
-
-  process.env.INTEGRATION_APPLICATION_DATABASE_URL = testUrl;
+  const platformUrl = new URL(applicationUrl);
+  platformUrl.username = 'erp_platform_executor';
+  platformUrl.password = password;
+  process.env.INTEGRATION_APPLICATION_DATABASE_URL = applicationUrl.toString();
+  process.env.INTEGRATION_PLATFORM_DATABASE_URL = platformUrl.toString();
 });
