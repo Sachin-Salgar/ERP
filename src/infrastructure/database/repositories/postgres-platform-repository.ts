@@ -42,6 +42,7 @@ export class PostgresPlatformRepository
   constructor(
     private readonly pool: Pool,
     private readonly tenantContextKey = 'app.current_tenant_id',
+    private readonly platformPool: Pool = pool,
   ) {}
 
   async findLoginIdentity(identifier: string) {
@@ -142,7 +143,7 @@ export class PostgresPlatformRepository
     const identity = identityResult.rows[0];
     if (!identity) return { identityId, identitySecurityVersion: 0, contexts: [] };
 
-    const platformResult = await this.pool.query(
+    const platformResult = await this.platformPool.query(
       `SELECT m.id AS "platformMembershipId",
               m.security_version AS "membershipSecurityVersion"
          FROM platform_memberships m
@@ -297,28 +298,32 @@ export class PostgresPlatformRepository
   }
 
   async authorizePlatformLoginContext(identityId: string, platformMembershipId: string): Promise<PlatformLoginContext | null> {
-    const result = await this.pool.query(
-      `SELECT m.id AS "platformMembershipId",
-              m.security_version AS "membershipSecurityVersion",
-              i.security_version AS "identitySecurityVersion"
-         FROM platform_memberships m
-         JOIN identities i ON i.id = m.identity_id
-        WHERE m.id = $1
-          AND m.identity_id = $2
-          AND i.status = 'active'
-          AND EXISTS (
-            SELECT 1
-              FROM identity_credentials c
-             WHERE c.identity_id = i.id
-               AND c.provider = 'local'
-               AND c.credential_type = 'password'
-               AND c.status = 'active'
-          )
-          AND m.status = 'active'
-          AND m.revoked_at IS NULL`,
-      [platformMembershipId, identityId],
-    );
+    const [result, credential] = await Promise.all([
+      this.platformPool.query(
+        `SELECT m.id AS "platformMembershipId",
+                m.security_version AS "membershipSecurityVersion",
+                i.security_version AS "identitySecurityVersion"
+           FROM platform_memberships m
+           JOIN identities i ON i.id = m.identity_id
+          WHERE m.id = $1
+            AND m.identity_id = $2
+            AND i.status = 'active'
+            AND m.status = 'active'
+            AND m.revoked_at IS NULL`,
+        [platformMembershipId, identityId],
+      ),
+      this.pool.query(
+        `SELECT 1
+           FROM identity_credentials
+          WHERE identity_id = $1
+            AND provider = 'local'
+            AND credential_type = 'password'
+            AND status = 'active'`,
+        [identityId],
+      ),
+    ]);
     const row = result.rows[0];
+    if (credential.rowCount !== 1) return null;
     if (!row) return null;
     return {
       contextType: 'platform',
@@ -339,7 +344,7 @@ export class PostgresPlatformRepository
     expiresAt: Date;
     securityVersion: number;
   }): Promise<SessionRecord> {
-    const client = await this.pool.connect();
+    const client = await this.platformPool.connect();
     try {
       await client.query('BEGIN');
       await client.query(`SELECT set_config('app.platform_session_enabled', 'true', true)`);
