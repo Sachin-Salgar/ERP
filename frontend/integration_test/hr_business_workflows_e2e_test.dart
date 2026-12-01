@@ -13,6 +13,7 @@ import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
 import 'package:new_erp_final_frontend/modules/auth/login_screen.dart';
 import 'package:new_erp_final_frontend/presentation/ui/components/settings_sidebar.dart';
 import 'package:new_erp_final_frontend/routing/app_router_delegate.dart';
+import 'package:new_erp_final_frontend/widgets/app_shell.dart';
 
 const _tenantId = '11111111-1111-4111-8111-111111111111';
 const _branchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -54,7 +55,10 @@ Future<void> _login(WidgetTester tester, String email, String password) async {
 }
 
 Future<AppRouterDelegate> _routerDelegate(WidgetTester tester) async {
-  Finder contextFinder = find.byType(DashboardScreen);
+  Finder contextFinder = find.byType(AppShell);
+  if (contextFinder.evaluate().isEmpty) {
+    contextFinder = find.byType(DashboardScreen);
+  }
   if (contextFinder.evaluate().isEmpty) {
     contextFinder = find.byType(HrScreen);
   }
