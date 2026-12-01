@@ -434,8 +434,10 @@ class _CustomerFormState extends State<CustomerForm> {
                                 validator: (value) {
                                   if (entry.key == 'contactPerson') {
                                     final rowHasValue = contacts[index].values
-                                        .any((controller) =>
-                                            controller.text.trim().isNotEmpty);
+                                        .any(
+                                          (controller) =>
+                                              controller.text.trim().isNotEmpty,
+                                        );
                                     if (rowHasValue &&
                                         (value == null ||
                                             value.trim().isEmpty)) {
@@ -447,9 +449,8 @@ class _CustomerFormState extends State<CustomerForm> {
                                   }
                                   if (entry.key == 'email' &&
                                       (value ?? '').trim().isNotEmpty &&
-                                      !RegExp(
-                                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                      ).hasMatch(value!.trim())) {
+                                      !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                          .hasMatch(value!.trim())) {
                                     return 'Enter a valid email';
                                   }
                                   return null;

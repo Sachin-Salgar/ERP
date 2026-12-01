@@ -1,6 +1,6 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 
-import { AppError } from '../../domain/errors.js';
+import { AppError, ConflictError } from '../../domain/errors.js';
 import type { AppConfig } from '../../config/schema.js';
 
 function acceptsProblemJson(request: FastifyRequest): boolean {
@@ -16,7 +16,14 @@ function acceptsProblemJson(request: FastifyRequest): boolean {
 export function buildErrorHandler(config: AppConfig) {
   return (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
     const isValidationError = error.code === 'FST_ERR_VALIDATION';
-    const appError = error instanceof AppError ? error : undefined;
+    const uniqueViolation =
+      (error as FastifyError & { code?: string }).code === '23505';
+    const appError =
+      error instanceof AppError
+        ? error
+        : uniqueViolation
+          ? new ConflictError('The resource already exists.')
+          : undefined;
     const statusCode = isValidationError ? 400 : (appError?.statusCode ?? error.statusCode ?? 500);
     const exposedMessage =
       appError?.expose === false || statusCode >= 500
