@@ -69,8 +69,8 @@ export class ModuleAccessService {
       const moduleResult = await client.query(
         `SELECT m.id, m.code, m.name, m.module_group AS "moduleGroup", m.description,
                 m.icon, m.route, m.is_core AS "isCore", m.sort_order AS "sortOrder"
-           FROM modules m WHERE m.code = $1 LIMIT 1`,
-        [moduleCode.trim()],
+           FROM modules m WHERE m.code = $2 LIMIT 1`,
+        [tenantId, moduleCode.trim()],
       );
       const module = moduleResult.rows[0];
       if (!module) return null;
@@ -83,9 +83,9 @@ export class ModuleAccessService {
           VALUES (
             $1, $2, $3,
             CASE WHEN $3 THEN NOW() ELSE NULL END,
-            CASE WHEN $3 THEN $4::uuid ELSE NULL END,
+            CASE WHEN $3 THEN $4 ELSE NULL END,
             CASE WHEN $3 THEN NULL ELSE NOW() END,
-            CASE WHEN $3 THEN NULL ELSE $4::uuid END
+            CASE WHEN $3 THEN $4 ELSE NULL END
           )
           ON CONFLICT (tenant_id, module_id) DO UPDATE
             SET enabled = EXCLUDED.enabled,

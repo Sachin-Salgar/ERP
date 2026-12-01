@@ -176,8 +176,9 @@ fails closed when the requester identity is missing. The regression test
 asserts HTTP 403 and unchanged workflow/task state, then exercises correction,
 reviewer approval, and replay through the authenticated decision route. The
 route's `workflow` module gate is now backed by a default platform module seed,
-`ModuleAccessService.setTenantModule` resolves the module correctly, and the
-fixture enables that module explicitly.
+and tenant bootstrap includes it in the module entitlements used by the
+integration fixture. Existing tenants are not backfilled by this seed; their
+Workflow entitlement rollout remains unverified.
 Typecheck, targeted ESLint, the 9 workflow-service unit tests, and
 `git diff --check` passed locally; exact-commit PostgreSQL integration CI
 remains pending. After CI
