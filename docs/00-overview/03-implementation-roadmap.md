@@ -201,7 +201,7 @@ have been implemented on PR [#63](https://github.com/Sachin-Salgar/ERP/pull/63),
 alongside PR #63 P2 security review hardening (atomic `UnitOfWork` `grant-access`
 with `ACTIVE`/`PROBATION` pre-check before user registration, `candidate_id`
 tenant validation, and migration `0028_hr_tenant_foreign_key_hardening.sql`).
-Updated CI checks for the latest PR #63 commit are running/pending. HR remains
+At commit `8524368`, Backend CI [46657355090](https://github.com/Sachin-Salgar/ERP/actions/runs/46657355090) (60 unit test files / 248 tests, 31 PostgreSQL 18 integration test files / 43 tests, Browser E2E, typecheck, lint, Docker build), Frontend CI [46657355129](https://github.com/Sachin-Salgar/ERP/actions/runs/46657355129), and AI Workflow Validation [46657355099](https://github.com/Sachin-Salgar/ERP/actions/runs/46657355099) all passed. HR remains
 PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser
 E2E scenarios, and downstream Finance GL posting integration.
 
