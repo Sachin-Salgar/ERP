@@ -138,7 +138,9 @@ Git is the source-control system. Branching, review, and commit practices are go
 
 ### npm
 
-npm is the selected Node.js package manager for the backend and CI/deployment workflows. The package manifest and `package-lock.json` are authoritative for dependency resolution.
+npm is the selected Node.js package manager for backend installation, CI, and backend deployment. The package manifest and `package-lock.json` are authoritative for that dependency graph.
+
+The root `pnpm-lock.yaml` is maintained separately for Vercel's pnpm-based install path and the repository's pnpm security audits. The root `packageManager` field selects pnpm for that path. The dependency refresh workflow keeps both lockfiles synchronized; they serve distinct consumers rather than competing as the backend's authoritative lockfile.
 
 ### Turborepo
 

@@ -5,7 +5,29 @@ import 'package:google_fonts/google_fonts.dart';
 /// abuanwar072 Responsive Admin Panel template, while remaining adaptive to
 /// ERP light/dark mode and keeping all application content theme-driven.
 class AppTheme {
-  static final TextTheme _poppins = GoogleFonts.poppinsTextTheme();
+  static final TextTheme _poppins = _flutterPoppinsTextTheme();
+
+  static TextTheme _flutterPoppinsTextTheme() {
+    // google_fonts 9 uses material_ui's TextTheme, so bridge into Flutter's.
+    final googleFontsTheme = GoogleFonts.poppinsTextTheme();
+    return TextTheme(
+      displayLarge: googleFontsTheme.displayLarge,
+      displayMedium: googleFontsTheme.displayMedium,
+      displaySmall: googleFontsTheme.displaySmall,
+      headlineLarge: googleFontsTheme.headlineLarge,
+      headlineMedium: googleFontsTheme.headlineMedium,
+      headlineSmall: googleFontsTheme.headlineSmall,
+      titleLarge: googleFontsTheme.titleLarge,
+      titleMedium: googleFontsTheme.titleMedium,
+      titleSmall: googleFontsTheme.titleSmall,
+      bodyLarge: googleFontsTheme.bodyLarge,
+      bodyMedium: googleFontsTheme.bodyMedium,
+      bodySmall: googleFontsTheme.bodySmall,
+      labelLarge: googleFontsTheme.labelLarge,
+      labelMedium: googleFontsTheme.labelMedium,
+      labelSmall: googleFontsTheme.labelSmall,
+    );
+  }
 
   static const Color primary = Color(0xFF2697FF);
   static const Color templateSecondary = Color(0xFF2A2D3E);
