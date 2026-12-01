@@ -344,6 +344,14 @@ jobs:
           set -o pipefail
           flutter drive --driver=test_driver/integration_test.dart --target=integration_test/hr_recruitment_workflow_e2e_test.dart -d web-server --browser-name=chrome --driver-port=4444 --web-port=8082 --dart-define=API_BASE_URL=http://localhost:3000 2>&1 | tee hr-recruitment-workflow-e2e-test.log
 
+      - name: Run HR employee lifecycle E2E test
+        working-directory: frontend
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: |
+          set -o pipefail
+          flutter drive --driver=test_driver/integration_test.dart --target=integration_test/hr_employee_lifecycle_e2e_test.dart -d web-server --browser-name=chrome --driver-port=4444 --web-port=8082 --dart-define=API_BASE_URL=http://localhost:3000 2>&1 | tee hr-employee-lifecycle-e2e-test.log
+
       - name: Upload E2E logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

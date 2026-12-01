@@ -171,14 +171,15 @@ branch has been deleted; references to it below are historical provenance only.
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
 **HR-E2E-04 — PostgreSQL-backed employee lifecycle acceptance (IN PROGRESS):**
-verify the existing Flutter employee detail actions for transfer, exit, and
-rejoin using the live CI API and PostgreSQL. Cover a valid sequence and reject
-an exit date before the employee's joining date. Do not infer lifecycle rules
-beyond the documented HR validation. After this slice, continue other unblocked
-HR/Sales implementation. The next Sales credit-exposure unit remains blocked
-until Finance publishes an authoritative receivable-balance and settlement
-contract. Sales must not estimate exposure from its own invoices or query
-Finance tables.
+create two same-branch departments and an employee assigned to the first;
+transfer the employee to the second through the detail UI; verify the transfer,
+exit, and rejoin history; reject an exit date before the original joining date
+without changing status; then exercise valid resignation and rejoin. Do not
+infer lifecycle rules beyond the documented HR validation. After this slice,
+continue other unblocked HR/Sales implementation. The next Sales credit-exposure
+unit remains blocked until Finance publishes an authoritative receivable-
+balance and settlement contract. Sales must not estimate exposure from its own
+invoices or query Finance tables.
 
 HR's bounded workflow submission path has also been hardened: branch context is
 required, retries reuse a running instance, corrected resubmissions use a new
@@ -264,8 +265,8 @@ Audit findings:
   and duplicate active-application rejection are verified; approval-required
   human-task coverage remains pending an authoritative deterministic fixture.
 - **HR-E2E-04 (P1, in progress):** browser acceptance will verify employee
-  transfer, exit, and rejoin, including rejection of an exit date before the
-  joining date.
+  department transfer, exit, and rejoin, including history persistence and
+  rejection of an exit date before the joining date.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently

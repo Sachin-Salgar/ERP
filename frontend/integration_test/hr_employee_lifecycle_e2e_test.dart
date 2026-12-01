@@ -1,0 +1,280 @@
+import 'package:flutter/material.dart';
+import 'package:web/web.dart' as web;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:integration_test/integration_test.dart';
+
+import 'package:new_erp_final_frontend/app/app.dart';
+import 'package:new_erp_final_frontend/core/auth/auth_service.dart';
+import 'package:new_erp_final_frontend/modules/dashboard/dashboard_screen.dart';
+import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
+import 'package:new_erp_final_frontend/routing/app_router_delegate.dart';
+import 'package:new_erp_final_frontend/widgets/app_shell.dart';
+
+const _tenantId = '11111111-1111-4111-8111-111111111111';
+const _branchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const _adminEmail = 'e2e@example.com';
+const _adminPassword = 'Password123!';
+const _sourceDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-A-2026';
+const _targetDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-B-2026';
+const _employeeNo = 'HR-E2E-LIFECYCLE-EMPLOYEE-2026';
+const _joiningDate = '2025-01-01';
+const _transferDate = '2026-01-02';
+const _exitDate = '2026-01-10';
+const _rejoiningDate = '2026-01-11';
+
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  while (DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  fail('Timed out waiting for finder: $finder');
+}
+
+Future<void> _login(WidgetTester tester) async {
+  await _waitFor(tester, find.byKey(const ValueKey('login_identifier_field')));
+  await tester.enterText(
+    find.byKey(const ValueKey('login_identifier_field')),
+    _adminEmail,
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey('login_password_field')),
+    _adminPassword,
+  );
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.tap(find.byKey(const ValueKey('login_submit_button')));
+  await _waitFor(tester, find.byType(DashboardScreen));
+}
+
+Future<AppRouterDelegate> _routerDelegate(WidgetTester tester) async {
+  final shell = find.byType(AppShell);
+  await _waitFor(tester, shell);
+  final delegate = Router.of(tester.element(shell.first)).routerDelegate;
+  if (delegate is! AppRouterDelegate) {
+    fail('Router delegate is not AppRouterDelegate: ${delegate.runtimeType}');
+  }
+  return delegate;
+}
+
+Future<void> _navigate(
+  WidgetTester tester,
+  String route,
+  Finder content,
+) async {
+  (await _routerDelegate(tester)).navigate(route);
+  await _waitFor(tester, content);
+}
+
+Future<void> _createDepartment(
+  WidgetTester tester, {
+  required String code,
+  required String name,
+}) async {
+  await tester.tap(find.text('New Departments'));
+  await _waitFor(tester, find.text('Create departments Record'));
+  final fields = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.byType(TextFormField),
+  );
+  await tester.enterText(fields.at(0), code);
+  await tester.enterText(fields.at(1), name);
+  await tester.tap(
+    find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')),
+  );
+  await _waitFor(tester, find.text('Organization record created'));
+  await _waitFor(tester, find.text(name));
+}
+
+Future<void> _fillExitForm(
+  WidgetTester tester, {
+  required String exitDate,
+}) async {
+  await tester.tap(find.text('Record Exit'));
+  await _waitFor(tester, find.text('Record Employee Exit'));
+  final fields = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.byType(TextFormField),
+  );
+  await tester.enterText(fields.at(0), exitDate);
+  await tester.enterText(fields.at(1), 'RESIGNATION');
+  await tester.enterText(fields.at(2), 'Browser lifecycle acceptance');
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Record Exit'),
+    ),
+  );
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'HR employee transfer, exit, and rejoin preserve organization and history',
+    (tester) async {
+      web.window.localStorage.clear();
+      web.window.sessionStorage.clear();
+      await GetIt.instance.reset();
+      await App.init();
+      await tester.pumpWidget(const App());
+      await _login(tester);
+
+      final auth = GetIt.instance<AuthService>();
+      expect(auth.isAuthenticated, isTrue);
+      expect(auth.currentTenantId, equals(_tenantId));
+
+      await _navigate(tester, '/hr', find.text('Add Employee'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Organization'));
+      await _waitFor(tester, find.text('New Departments'));
+      await _waitFor(tester, find.text('No Departments records found.'));
+      final hrService = GetIt.instance<HrService>();
+
+      await _createDepartment(
+        tester,
+        code: _sourceDepartmentCode,
+        name: 'HR E2E Lifecycle Source',
+      );
+      await _createDepartment(
+        tester,
+        code: _targetDepartmentCode,
+        name: 'HR E2E Lifecycle Target',
+      );
+      final sourceDepartment = hrService.data['departments']!.singleWhere(
+        (row) => row['code'] == _sourceDepartmentCode,
+      );
+      final targetDepartment = hrService.data['departments']!.singleWhere(
+        (row) => row['code'] == _targetDepartmentCode,
+      );
+      final sourceDepartmentId = sourceDepartment['id'].toString();
+      final targetDepartmentId = targetDepartment['id'].toString();
+      expect(sourceDepartment['branch_id'], equals(_branchId));
+      expect(targetDepartment['branch_id'], equals(_branchId));
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Employees'));
+      await _waitFor(tester, find.text('Add Employee'));
+      await tester.tap(find.text('Add Employee'));
+      await _waitFor(tester, find.text('Create Employee'));
+      var fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), _employeeNo);
+      await tester.enterText(fields.at(1), 'Lifecycle');
+      await tester.enterText(fields.at(2), 'Acceptance');
+      await tester.enterText(fields.at(5), _joiningDate);
+      await tester.ensureVisible(fields.at(7));
+      await tester.enterText(fields.at(7), 'ACTIVE');
+      await tester.ensureVisible(fields.at(8));
+      await tester.enterText(fields.at(8), sourceDepartmentId);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Create Employee'),
+        ),
+      );
+      await _waitFor(tester, find.text('Employee created'));
+      await _waitFor(tester, find.textContaining(_employeeNo));
+      final employee = hrService.employees.singleWhere(
+        (row) => row['employee_no'] == _employeeNo,
+      );
+      final employeeId = employee['id'].toString();
+      expect(employee['branch_id'], equals(_branchId));
+      expect(employee['department_id'], equals(sourceDepartmentId));
+
+      final employeeTile = find
+          .ancestor(
+            of: find.textContaining(_employeeNo),
+            matching: find.byType(ListTile),
+          )
+          .first;
+      await tester.tap(employeeTile);
+      await _waitFor(tester, find.text('Employee No: $_employeeNo'));
+      expect(find.text('Department: $sourceDepartmentId'), findsOneWidget);
+
+      await tester.tap(find.text('Transfer'));
+      await _waitFor(tester, find.text('Transfer Employee'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), targetDepartmentId);
+      await tester.enterText(fields.at(2), 'E2E-GRADE-2');
+      await tester.enterText(fields.at(3), _transferDate);
+      await tester.enterText(fields.at(4), 'Browser lifecycle acceptance');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Transfer'),
+        ),
+      );
+      await _waitFor(tester, find.text('Employee transferred'));
+      await _waitFor(tester, find.text('Department: $targetDepartmentId'));
+      expect(
+        hrService.data['employmentHistory']!
+            .map((row) => row['action'])
+            .contains('TRANSFER'),
+        isTrue,
+      );
+
+      await _fillExitForm(tester, exitDate: '2024-12-31');
+      await _waitFor(
+        tester,
+        find.text('Exit date cannot be before joining date.'),
+      );
+      expect(find.text('ACTIVE'), findsOneWidget);
+      await hrService.load('employmentHistory', employeeId: employeeId);
+      expect(
+        hrService.data['employmentHistory']!
+            .map((row) => row['action'])
+            .contains('RESIGNATION'),
+        isFalse,
+      );
+
+      await _fillExitForm(tester, exitDate: _exitDate);
+      await _waitFor(tester, find.text('Employee exit recorded'));
+      await _waitFor(tester, find.text('RESIGNED'));
+      await _waitFor(tester, find.text('Rejoin'));
+
+      await tester.tap(find.text('Rejoin'));
+      await _waitFor(tester, find.text('Rejoin Employee'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), _rejoiningDate);
+      await tester.enterText(fields.at(1), 'Browser lifecycle acceptance');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Rejoin'),
+        ),
+      );
+      await _waitFor(tester, find.text('Employee rejoined as ACTIVE'));
+      await _waitFor(tester, find.text('ACTIVE'));
+
+      final rejoinedEmployee = await hrService.getRecord(
+        'employees',
+        employeeId,
+      );
+      expect(rejoinedEmployee['employment_status'], equals('ACTIVE'));
+      expect(
+        rejoinedEmployee['joining_date'].toString().substring(0, 10),
+        equals(_rejoiningDate),
+      );
+      expect(rejoinedEmployee['department_id'], equals(targetDepartmentId));
+      expect(rejoinedEmployee['user_id'], isNull);
+      expect(find.text('Branch: $_branchId'), findsOneWidget);
+
+      final historyActions = hrService.data['employmentHistory']!
+          .map((row) => row['action'])
+          .toSet();
+      expect(
+        historyActions,
+        containsAll(<String>{'TRANSFER', 'RESIGNATION', 'REJOIN'}),
+      );
+      expect(tester.takeException(), isNull);
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+}
