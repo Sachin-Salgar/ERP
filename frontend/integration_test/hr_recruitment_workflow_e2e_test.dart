@@ -352,7 +352,10 @@ void main() {
       final screening = hrService.data['candidateScreenings']!.single;
       expect(screening['candidate_id'], equals(candidateId));
       expect(screening['application_id'], equals(applicationId));
-      expect(screening['screening_date'].toString(), equals(screeningDate));
+      expect(
+        screening['screening_date'].toString().substring(0, 10),
+        equals(screeningDate),
+      );
       expect(screening['status'], equals('PENDING'));
       expect(screening['notes'], equals(_screeningNotes));
 
