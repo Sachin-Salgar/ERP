@@ -26,9 +26,9 @@ export class WorkflowService implements ProcurementWorkflowPort {
     this.documentHandlers = new Map();
   }
 
-  private readonly documentHandlers: Map<string, (context: ProcurementContext, documentId: string, status: 'APPROVED' | 'REJECTED' | 'CORRECTION') => Promise<unknown>>;
+  private readonly documentHandlers: Map<string, (context: ProcurementContext, documentId: string, status: 'APPROVED' | 'REJECTED' | 'CORRECTION', expectedVersion: number) => Promise<unknown>>;
 
-  registerDocumentHandler(documentType: string, handler: (context: ProcurementContext, documentId: string, status: 'APPROVED' | 'REJECTED' | 'CORRECTION') => Promise<unknown>) {
+  registerDocumentHandler(documentType: string, handler: (context: ProcurementContext, documentId: string, status: 'APPROVED' | 'REJECTED' | 'CORRECTION', expectedVersion: number) => Promise<unknown>) {
     this.documentHandlers.set(documentType, handler);
   }
 
@@ -169,7 +169,7 @@ export class WorkflowService implements ProcurementWorkflowPort {
   ) {
     const handler = this.documentHandlers.get(documentType);
     if (handler) {
-      await handler(context, documentId, status);
+      await handler(context, documentId, status, expectedVersion);
       return;
     }
     if (!this.isPurchaseOrderDocument(documentType)) {
