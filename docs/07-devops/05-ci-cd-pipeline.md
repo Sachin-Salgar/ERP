@@ -133,10 +133,12 @@ workflow files alone do not enforce merge blocking. Until a ruleset is enabled,
 a green PR check is evidence but not a technical barrier to direct pushes.
 
 The dependency refresh workflow requires `contents: write` to push its
-automation branch and `pull-requests: write` to create/update its PR. It does
-not require `actions: write`; normal PR triggers run the checks against the
-proposed commit rather than dispatching branch-based checks that can race with
-later commits.
+automation branch and `pull-requests: write` to create/update its PR. It also requires `actions: write` because GitHub suppresses ordinary
+push/pull-request workflow events caused by `GITHUB_TOKEN`. After pushing the
+automation branch, the workflow explicitly dispatches Backend CI, Frontend CI,
+and AI Workflow Validation against that branch and verifies the remote branch
+still points at the candidate SHA before dispatch. The PR description records
+that SHA; merge only when all three runs report that exact head SHA.
 
 ## Cross References
 
