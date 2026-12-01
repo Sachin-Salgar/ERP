@@ -43,9 +43,11 @@ The old host/deployment **TenantResolver is retired** and is not a current imple
 are complete. The bounded Audit Query / Read API slice is implemented and
 validated. The approved Workflow/BPM foundation is implemented through the
 bounded Procurement Purchase Order integration and the HR/Sales document
-profiles authorized by ADR-0043. HR and Sales remain partial modules; the
-remaining implementation must follow their specifications and dependency
-boundaries.
+profiles authorized by ADR-0043. HR workflow requester self-approval and
+Workflow read-permission alignment are verified; HR-E2E-09 is blocked by the
+missing recruitment approval-policy/task-UX contract. HR and Sales remain
+partial modules; the remaining implementation must follow their specifications
+and dependency boundaries.
 
 ### Historical validation evidence captured on referenced refs
 
@@ -170,11 +172,20 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-09 — Approval-required recruitment acceptance (NEXT; audit fixture first):**
-verify the authoritative Workflow profile and deterministic CI fixture for an
-approval-required recruitment requisition before adding browser acceptance.
-Test only documented states, permissions, and transitions; if the fixture or
-contract is absent, record the blocker rather than inventing approval rules.
+**HR-E2E-10 — Payroll close lifecycle (NEXT):** extend the live payroll browser
+flow through the existing no-active-approval-policy path and verify approved
+run closure, finalized payslip, closed period, and rejection of premature close.
+This does not claim human approval acceptance or resolve HR-PAY-01; it adds no
+new payroll policy or Finance posting behavior.
+
+**HR-E2E-09 — Approval-required recruitment acceptance (BLOCKED):**
+ADR-0043 authorizes the recruitment document type and configurable required
+approvals, but does not define recruitment-specific approval rules or document
+lifecycle behavior. The browser fixture has no active required-approval profile;
+the HR Flutter workspace has no approver task discovery/decision UI, and
+Workflow instance detail does not expose task assignments. Do not invent a
+policy, UI, or task API. Resume only after an authoritative recruitment
+approval-policy and approver-interaction contract is established.
 HR-SEC-02 requester self-approval prevention is verified on commit
 `ec4e0ef8af4bb4cb0b38a9fcafbb7a36fc6cfe05` in Backend CI
 [run 46756038405](https://github.com/Sachin-Salgar/ERP/actions/runs/46756038405).
@@ -183,6 +194,11 @@ requester identity without changing task/instance state; the same regression
 exercises a distinct reviewer, correction, approval, and replay. The `workflow`
 module is seeded for new tenant bootstrap. Existing tenant entitlements are not
 backfilled and their rollout remains unverified.
+HR-SEC-03 aligns Workflow read routes with `workflow.definition.read` and
+`workflow.task.read`, with PostgreSQL-backed HR API assertions that do not grant
+Procurement read access; it passed Backend CI
+[run 46762461501](https://github.com/Sachin-Salgar/ERP/actions/runs/46762461501)
+on commit `87f21556e39425617e0e1a1cb6c0fdf395533ded`.
 HR-E2E-08 candidate screening is verified on commit
 `c2adb3c09208283b2e83b13f7d7366e06e5623de` in Backend CI
 [run 46745523034](https://github.com/Sachin-Salgar/ERP/actions/runs/46745523034),

@@ -557,6 +557,18 @@ broader HR approval workflow is complete. The authenticated decision route's
 `workflow` module gate is backed by a default platform module seed; bootstrap
 grants the module to newly created tenants, while existing tenant entitlements
 are not backfilled by this seed.
+Workflow definition reads require `workflow.definition.read`; workflow
+instance list/detail reads require `workflow.task.read`; decisions require
+`workflow.task.decide`. These routes are tenant/branch-context scoped. The
+instance detail response does not expose task assignments, and the HR Flutter
+workspace has no approver task-discovery or decision UI. ADR-0043 authorizes
+configurable HR workflow types but does not define a recruitment-specific
+approval policy or module lifecycle rules. Approval-required recruitment
+acceptance is therefore blocked pending an authoritative policy and
+approver-interaction contract; no test-only policy is presented as a product
+rule. Backend CI [run 46762461501](https://github.com/Sachin-Salgar/ERP/actions/runs/46762461501)
+passed on commit `87f21556e39425617e0e1a1cb6c0fdf395533ded` after Workflow
+read-permission alignment and PostgreSQL API regression assertions.
 These browser slices do not establish statutory calculation, payroll close,
 Finance posting, or policy for active employees without an effective salary
 assignment. Approval-required recruitment, ESS authorization, and
