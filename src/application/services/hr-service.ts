@@ -265,13 +265,13 @@ export class HrService {
 
   private async consumeLeaveWithClient(client:PoolClient,c:HrContext,id:string) {
     const req=(await client.query(
-      'SELECT employee_id,leave_type_id,days,EXTRACT(YEAR FROM start_date)::int year FROM hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+      'SELECT employee_id,leave_type_id,days,EXTRACT(YEAR FROM start_date)::int AS leave_year FROM hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
       [id,c.tenantId]
     )).rows[0];
     if(!req)throw new NotFoundError('Leave request not found.');
     const balance=(await client.query(
       'SELECT * FROM hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4 FOR UPDATE',
-      [c.tenantId,req.employee_id,req.leave_type_id,req.year]
+      [c.tenantId,req.employee_id,req.leave_type_id,req.leave_year]
     )).rows[0];
     if(!balance)throw new ValidationError('Leave balance is not initialized.');
     const available=Number(balance.opening)+Number(balance.accrued)+Number(balance.adjusted)-Number(balance.used)-Number(balance.encashed);
@@ -279,7 +279,7 @@ export class HrService {
     await client.query('UPDATE hr_leave_balances SET used=used+$1 WHERE id=$2',[req.days,balance.id]);
     await client.query(
       "INSERT INTO hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,created_by) VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,$8)",
-      [uuidV7(),c.tenantId,req.employee_id,req.leave_type_id,req.year,req.days,id,c.userId]
+      [uuidV7(),c.tenantId,req.employee_id,req.leave_type_id,req.leave_year,req.days,id,c.userId]
     );
   }
 
