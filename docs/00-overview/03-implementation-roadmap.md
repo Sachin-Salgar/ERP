@@ -170,16 +170,16 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-04 — PostgreSQL-backed employee lifecycle acceptance (IN PROGRESS):**
-create two same-branch departments and an employee assigned to the first;
-transfer the employee to the second through the detail UI; verify the transfer,
-exit, and rejoin history; reject an exit date before the original joining date
-without changing status; then exercise valid resignation and rejoin. Do not
-infer lifecycle rules beyond the documented HR validation. After this slice,
-continue other unblocked HR/Sales implementation. The next Sales credit-exposure
-unit remains blocked until Finance publishes an authoritative receivable-
-balance and settlement contract. Sales must not estimate exposure from its own
-invoices or query Finance tables.
+**HR-E2E-05 — PostgreSQL-backed accepted-offer onboarding (IN PROGRESS):**
+continue the live recruitment flow through offer acceptance and candidate
+onboarding. Verify branch-scoped employee creation, the hired application,
+open onboarding record, and recruitment employment history; reject conversion
+before acceptance and duplicate conversion without creating extra records.
+Follow the existing accepted-offer and vacancy rules; do not invent additional
+recruitment policy. HR remains PARTIAL. The next Sales credit-exposure unit
+remains blocked until Finance publishes an authoritative receivable-balance
+and settlement contract. Sales must not estimate exposure from its own invoices
+or query Finance tables.
 
 HR's bounded workflow submission path has also been hardened: branch context is
 required, retries reuse a running instance, corrected resubmissions use a new
@@ -216,8 +216,8 @@ Docker build, Flutter tests/release build, and AI workflow validation. HR
 remains PARTIAL overall pending cross-service HR/Workflow consistency
 resolution, broader live browser acceptance for remaining recruitment,
 payroll/ESS, and an authoritative downstream Finance payroll-posting contract.
-The leave request/balance and bounded requisition/application browser slices
-below are verified in Backend CI.
+The leave request/balance, bounded requisition/application, and employee
+lifecycle browser slices below are verified in Backend CI.
 
 ## HR Completion branch — milestone HR-E2E-01 (verified)
 
@@ -264,9 +264,13 @@ Audit findings:
   application UI acceptance passes exact-commit CI. Draft-requisition gating
   and duplicate active-application rejection are verified; approval-required
   human-task coverage remains pending an authoritative deterministic fixture.
-- **HR-E2E-04 (P1, in progress):** browser acceptance will verify employee
-  department transfer, exit, and rejoin, including history persistence and
-  rejection of an exit date before the joining date.
+- **HR-E2E-04 (P1, verified):** exact-commit PostgreSQL-backed browser
+  acceptance verifies department transfer/history, invalid exit-date
+  rejection without status change, resignation, and rejoin.
+- **HR-E2E-05 (P1, in progress):** continue the accepted-requisition
+  recruitment slice through offer acceptance and onboarding; verify the
+  employee/application/onboarding records and reject pre-acceptance and
+  duplicate conversion.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently
@@ -301,6 +305,30 @@ Audit findings:
 - **Migration impact:** none.
 - **Remaining:** recruitment screening, interviews, offers, onboarding, and
   approval-required workflow acceptance are not covered by this slice.
+
+### Milestone HR-E2E-04 — Employee lifecycle (verified)
+
+- **Scope:** the live Flutter flow creates two departments in the current
+  branch, creates an employee assigned to the first, transfers the employee to
+  the second, and verifies persisted department assignment and transfer
+  history. An exit date before the original joining date is rejected without
+  changing `ACTIVE` status; a valid resignation and rejoin update the employee
+  and record `RESIGNATION`/`REJOIN` history. Rejoin does not automatically grant
+  ERP access.
+- **Isolation boundary:** the browser test verifies branch assignment for its
+  own records; PostgreSQL authorization proofs remain the evidence for
+  cross-tenant and cross-branch rejection.
+- **Local evidence:** targeted Flutter analysis and formatting, backend
+  quality/typecheck/unit/build checks, E2E seed syntax, AI workflow validation,
+  and `git diff --check` passed. Live Browser E2E requires the CI PostgreSQL
+  fixture and was not claimed as a local pass.
+- **CI evidence:** Backend CI
+  [run 46710643105](https://github.com/Sachin-Salgar/ERP/actions/runs/46710643105)
+  passed on commit `c7942cf148786c7473972c6cb98ef399853e0fc3`, including
+  PostgreSQL integration and `Run HR employee lifecycle E2E test`.
+- **Migration impact:** none.
+- **Remaining:** this bounded slice does not establish completion of all
+  employee lifecycle, onboarding, payroll, or ESS workflows.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The

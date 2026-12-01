@@ -467,9 +467,10 @@ The current repository implements a bounded HR foundation and domain workspace,
 not the complete architecture-wide HR target. PostgreSQL integration and
 workflow replay proofs establish tenant/branch isolation, lifecycle guards,
 approval idempotency, and the listed payroll/attendance/leave behaviors.
-The existing `main` Browser CI coverage validates authenticated Flutter shell
-and navigation behavior; it does not provide dedicated live HR business-flow
-acceptance.
+The existing `main` Browser CI baseline validates authenticated Flutter shell
+and navigation behavior. The `feat/hr-completion` branch adds dedicated live
+HR business-flow acceptance in discrete PostgreSQL-backed slices; this remains
+partial coverage, not proof of the complete HR target.
 
 The `feat/hr-completion` branch adds a PostgreSQL-backed Browser E2E slice for
 employee creation/detail, branch assignment visibility, attendance punches,
@@ -502,6 +503,22 @@ requisition submission completed as `APPROVED`; the test does not exercise an
 approval-required human task or establish behavior for other branch workflow
 configurations. It adds no migration and does not change the HR/Workflow
 transaction boundary described below.
+
+The branch also adds live employee lifecycle acceptance: the UI creates
+same-branch departments and an employee, transfers the employee and checks
+history, rejects an exit date before the original joining date without changing
+status, then records resignation and rejoin. Backend CI
+[run 46710643105](https://github.com/Sachin-Salgar/ERP/actions/runs/46710643105)
+passed on commit `c7942cf148786c7473972c6cb98ef399853e0fc3`, including
+PostgreSQL integration and the lifecycle Browser E2E step. The test verifies
+branch assignment for its records; cross-tenant and cross-branch isolation
+remain established by the PostgreSQL authorization proof suite. It adds no
+migration and does not grant ERP access on rejoin.
+
+Dedicated live coverage now includes employee/attendance, leave,
+requisition/application, and employee lifecycle slices. Accepted-offer
+onboarding, payroll, ESS, approval-required workflows, and talent/compliance
+flows remain outstanding; HR remains PARTIAL.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay
