@@ -515,10 +515,24 @@ branch assignment for its records; cross-tenant and cross-branch isolation
 remain established by the PostgreSQL authorization proof suite. It adds no
 migration and does not grant ERP access on rejoin.
 
+The recruitment Browser E2E now continues through accepted-offer onboarding.
+It rejects conversion before acceptance, then verifies the converted employee's
+branch, hired-application reference, open onboarding record, and JOIN history;
+a repeated conversion is rejected without creating duplicates. Backend CI
+[run 46717542579](https://github.com/Sachin-Salgar/ERP/actions/runs/46717542579)
+passed on commit `55013bbad3664ea0b61e484045b57d6be1cfe130`, including the
+PostgreSQL integration suite and extended recruitment Browser E2E. The
+requisition fixture reached `APPROVED` without an approval-required human task.
+No migration was added.
+
 Dedicated live coverage now includes employee/attendance, leave,
-requisition/application, and employee lifecycle slices. Accepted-offer
-onboarding, payroll, ESS, approval-required workflows, and talent/compliance
-flows remain outstanding; HR remains PARTIAL.
+requisition/application, accepted-offer onboarding, and employee lifecycle
+slices. Payroll calculation/review Browser E2E is the next in-progress slice;
+ESS, approval-required workflows, and talent/compliance flows remain
+outstanding. An active employee without an effective salary assignment is
+currently included with a zero-gross payslip, but the expected policy is not
+defined in the authoritative architecture; no behavior change is inferred.
+HR remains PARTIAL.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay

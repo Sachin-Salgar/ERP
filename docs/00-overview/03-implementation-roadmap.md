@@ -170,16 +170,19 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-05 — PostgreSQL-backed accepted-offer onboarding (IN PROGRESS):**
-continue the live recruitment flow through offer acceptance and candidate
-onboarding. Verify branch-scoped employee creation, the hired application,
-open onboarding record, and recruitment employment history; reject conversion
-before acceptance and duplicate conversion without creating extra records.
-Follow the existing accepted-offer and vacancy rules; do not invent additional
-recruitment policy. HR remains PARTIAL. The next Sales credit-exposure unit
-remains blocked until Finance publishes an authoritative receivable-balance
-and settlement contract. Sales must not estimate exposure from its own invoices
-or query Finance tables.
+**HR-E2E-06 — PostgreSQL-backed payroll calculation and review (IN PROGRESS):**
+run before the other HR browser fixtures so it starts with a deterministic
+employee set. Create an employee with a configured salary assignment, payroll
+period, and run through the Flutter workspace; calculate, validate, and verify
+persisted run/payslip results through the live PostgreSQL-backed API. Keep this
+slice within HR-owned calculation and validation: do not infer statutory rules,
+close the run, or stage a Finance posting. An active employee without an
+effective salary assignment currently receives a zero-gross payslip; the
+required inclusion/exclusion policy is undocumented and remains a separate
+business decision (HR-PAY-01). This slice does not resolve it. HR remains
+PARTIAL. The next Sales credit-exposure unit remains blocked until Finance
+publishes an authoritative receivable-balance and settlement contract. Sales
+must not estimate exposure from its own invoices or query Finance tables.
 
 HR's bounded workflow submission path has also been hardened: branch context is
 required, retries reuse a running instance, corrected resubmissions use a new
@@ -267,10 +270,15 @@ Audit findings:
 - **HR-E2E-04 (P1, verified):** exact-commit PostgreSQL-backed browser
   acceptance verifies department transfer/history, invalid exit-date
   rejection without status change, resignation, and rejoin.
-- **HR-E2E-05 (P1, in progress):** continue the accepted-requisition
-  recruitment slice through offer acceptance and onboarding; verify the
-  employee/application/onboarding records and reject pre-acceptance and
-  duplicate conversion.
+- **HR-E2E-05 (P1, verified):** exact-commit PostgreSQL-backed browser
+  acceptance verifies accepted-offer conversion, branch assignment, hired
+  application, open onboarding record, JOIN history, pre-acceptance rejection,
+  and duplicate-conversion rejection.
+- **HR-E2E-06 (P1, in progress):** live payroll UI acceptance will configure a
+  salary assignment and period, calculate and validate a run, and verify the
+  resulting HR-owned run/payslip state without claiming Finance posting or
+  undocumented statutory behavior. Payroll behavior for active employees with
+  no effective salary remains a product decision, not an inferred rule.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently
@@ -329,6 +337,45 @@ Audit findings:
 - **Migration impact:** none.
 - **Remaining:** this bounded slice does not establish completion of all
   employee lifecycle, onboarding, payroll, or ESS workflows.
+
+### Milestone HR-E2E-05 — Accepted-offer onboarding (verified)
+
+- **Scope:** the live Flutter recruitment flow creates an offer for the
+  approved-requisition application, rejects onboarding before offer acceptance,
+  accepts the offer, and converts the candidate. PostgreSQL-backed API reads
+  verify the branch-scoped active employee, `HIRED` application reference,
+  `OPEN` onboarding record, and `JOIN` employment history. Repeated conversion
+  is rejected and does not create another employee or onboarding record.
+- **Workflow boundary:** the requisition fixture reaches `APPROVED` without an
+  approval-required human task. This test follows the documented
+  accepted-offer-to-onboarding lifecycle; it does not establish screening,
+  interview, or configurable approval workflow completeness.
+- **Local evidence:** `dart format --set-exit-if-changed`, targeted Flutter
+  analysis, E2E seed syntax validation, and `git diff --check` passed. The live
+  Browser E2E requires the CI PostgreSQL fixture and was not claimed as a
+  local pass.
+- **CI evidence:** Backend CI
+  [run 46717542579](https://github.com/Sachin-Salgar/ERP/actions/runs/46717542579)
+  passed on commit `55013bbad3664ea0b61e484045b57d6be1cfe130`, including
+  PostgreSQL integration, the extended recruitment Browser E2E, and the
+  employee-lifecycle regression step.
+- **Migration impact:** none.
+- **Remaining:** broader recruitment and workflow acceptance, payroll, and ESS
+  remain separate slices.
+
+### Payroll audit finding HR-PAY-01 — Active employees without salary
+
+- **Priority / state:** P1 — business rule unresolved; no behavior change made.
+- **Evidence:** `HrService.calculatePayroll` uses a left join to effective
+  salary assignments, substitutes zero when none exists, and creates a payslip
+  for every active employee in the tenant.
+- **Risk / decision required:** a payroll run can contain zero-gross payslips
+  for active employees without an effective salary. The authoritative HR
+  architecture does not specify whether those employees should be excluded,
+  block the run, or receive a zero-valued payslip.
+- **Acceptance:** obtain the product owner's rule, then add a focused
+  PostgreSQL regression case for the selected behavior. HR-E2E-06 isolates a
+  properly salaried employee and does not claim to verify this policy.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The
