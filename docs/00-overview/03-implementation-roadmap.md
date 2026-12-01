@@ -201,7 +201,14 @@ have been implemented on PR [#63](https://github.com/Sachin-Salgar/ERP/pull/63),
 alongside PR #63 P2 security review hardening (atomic `UnitOfWork` `grant-access`
 with `ACTIVE`/`PROBATION` pre-check before user registration, `candidate_id`
 tenant validation, and migration `0028_hr_tenant_foreign_key_hardening.sql`).
-At commit `8524368`, Backend CI [46657355090](https://github.com/Sachin-Salgar/ERP/actions/runs/46657355090) (60 unit test files / 248 tests, 31 PostgreSQL 18 integration test files / 43 tests, Browser E2E, typecheck, lint, Docker build), Frontend CI [46657355129](https://github.com/Sachin-Salgar/ERP/actions/runs/46657355129), and AI Workflow Validation [46657355099](https://github.com/Sachin-Salgar/ERP/actions/runs/46657355099) all passed. HR remains
+At commit `b116bf3`, the latest PR #63 Backend CI checks
+[46672493613](https://github.com/Sachin-Salgar/ERP/actions/runs/46672493613),
+[46672478819](https://github.com/Sachin-Salgar/ERP/actions/runs/46672478819),
+Frontend CI [46672494516](https://github.com/Sachin-Salgar/ERP/actions/runs/46672494516),
+and AI Workflow Validation
+[46672494387](https://github.com/Sachin-Salgar/ERP/actions/runs/46672494387)
+passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
+Docker build, Flutter tests/release build, and AI workflow validation. HR remains
 PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser
 E2E scenarios, and downstream Finance GL posting integration.
 

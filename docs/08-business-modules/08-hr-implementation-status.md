@@ -12,6 +12,30 @@ creation, cross-tenant read denial, attendance check-in/check-out, payroll
 calculation, and payslip retrieval. This evidence does not establish completion
 or end-to-end acceptance of every architecture-listed HR capability.
 
+## Final bounded audit — 2026-12-01
+
+| Domain | Audit result | Evidence / remaining boundary |
+|---|---|---|
+| Employee master and lifecycle | Implemented and verified for bounded scope | Lifecycle guards, access eligibility, transfer/rejoin, exit, history, tenant/branch proofs |
+| Organization and reporting | Partially implemented | Organization records and parent-scope validation exist; broader matrix reporting and planning remain unverified |
+| Recruitment and onboarding | Implemented but insufficiently tested | Requisition/application/offer/onboarding paths and replay tests exist; live browser workflow coverage is pending |
+| Attendance and time | Implemented and verified for bounded scope | Punch, correction, regularization, finalization, import and missing-punch guards are covered; device integrations are not assumed |
+| Leave | Implemented and verified for bounded scope | Policy, balance, overlap, approval replay and encashment paths are covered; broader calendar/notification acceptance is pending |
+| ESS and employee requests | Partially implemented | Backend ESS/request paths and authorization exist; broader employee-facing workflow acceptance is pending |
+| Payroll and loans | Implemented but insufficiently tested | Deterministic calculation, validation, close, loans and reimbursements are covered; statutory/jurisdictional breadth and Finance consumer remain pending |
+| Performance management | Partially implemented | Persistence/API/UI entry points exist; complete appraisal-cycle acceptance is not established |
+| Training and development | Partially implemented | Training, enrollment and certification surfaces exist; complete development workflows are not established |
+| Compliance and statutory records | Partially implemented | Configurable records/calculation exist; universal legal compliance is not claimed |
+| Reports and analytics | Implemented for bounded reports | Authorized workforce/report endpoints exist; architecture-wide analytics and planning remain partial |
+| Workflow, approvals and replay | Implemented and verified for bounded profiles | ADR-0043 profiles, branch scope and replay proofs pass; HR submission and workflow creation are not one distributed transaction |
+| Authorization, tenancy and branch access | Implemented and verified | `hr-scope.ts`, composite tenant FKs, fail-closed branch context, RLS and proof tests pass |
+| Flutter UI and integration | Implemented bounded workspace | Real service-backed screens/routes and widget coverage exist; dedicated live HR browser E2E is still pending |
+
+This audit deliberately retains **PARTIAL** overall status. Passing CI validates
+the bounded implementation and repository-controlled environment; it does not
+close the Finance posting contract, distributed transaction limitation, or
+dedicated live HR browser coverage.
+
 The code contains persistence and API surfaces for organization, employee
 lifecycle, attendance, leave, payroll, recruitment, performance, training,
 compliance, employee self-service, and workforce reporting. Implemented behavior

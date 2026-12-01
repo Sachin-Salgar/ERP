@@ -460,3 +460,22 @@ The HR backend enforces explicit domain validation and state-transition invarian
 ## 22. Flutter HR Domain Workspaces & Routing
 
 The Flutter frontend exposes dedicated domain screens and service actions under `/hr`, `/hr/employees/details`, `/hr/attendance`, `/hr/leave`, `/hr/recruitment`, `/hr/payroll`, and `/hr/talent-compliance` (`frontend/lib/modules/hr/`). All UI actions remain gated by `AuthzService` permissions for usability, while backend service and route authorization remains authoritative.
+
+## 23. Bounded implementation and validation boundary
+
+The current repository implements a bounded HR foundation and domain workspace,
+not the complete architecture-wide HR target. PostgreSQL integration and
+workflow replay proofs establish tenant/branch isolation, lifecycle guards,
+approval idempotency, and the listed payroll/attendance/leave behaviors.
+Browser CI currently validates authenticated Flutter shell and navigation
+behavior; it does not yet provide dedicated live HR business-flow acceptance.
+
+HR submission and canonical Workflow/BPM instance creation use separate service
+transaction contexts. The implementation therefore provides retry and replay
+protection but does not claim distributed atomicity. A future cross-service
+transaction or durable recovery contract requires an approved architectural
+decision before implementation.
+
+Payroll results are staged in HR-owned `hr_finance_postings`. HR does not write
+Finance ledger tables and must not invent posting or settlement semantics until
+Finance publishes an authoritative consumer contract.
