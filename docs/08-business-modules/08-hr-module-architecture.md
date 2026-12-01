@@ -460,6 +460,9 @@ The HR backend enforces explicit domain validation and state-transition invarian
 ## 22. Flutter HR Domain Workspaces & Routing
 
 The Flutter frontend exposes dedicated domain screens and service actions under `/hr`, `/hr/employees/details`, `/hr/attendance`, `/hr/leave`, `/hr/recruitment`, `/hr/payroll`, and `/hr/talent-compliance` (`frontend/lib/modules/hr/`). All UI actions remain gated by `AuthzService` permissions for usability, while backend service and route authorization remains authoritative.
+The Payroll Runs `Submit Approval` action is visible only with
+`hr.payroll_run.update`; the backend remains authoritative for submission
+authorization.
 
 ## 23. Bounded implementation and validation boundary
 
@@ -569,10 +572,15 @@ approver-interaction contract; no test-only policy is presented as a product
 rule. Backend CI [run 46762461501](https://github.com/Sachin-Salgar/ERP/actions/runs/46762461501)
 passed on commit `87f21556e39425617e0e1a1cb6c0fdf395533ded` after Workflow
 read-permission alignment and PostgreSQL API regression assertions.
-These browser slices do not establish statutory calculation, payroll close,
-Finance posting, or policy for active employees without an effective salary
-assignment. Approval-required recruitment, ESS authorization, and
-talent/compliance acceptance remain outstanding. HR remains PARTIAL.
+HR-E2E-10 now verifies the no-active-policy payroll submission path,
+`APPROVED -> CLOSED`, finalized payslip and closed period, plus rejection of
+premature close. Backend CI [run 46771630202](https://github.com/Sachin-Salgar/ERP/actions/runs/46771630202)
+passed on commit `6e92c10c299bfb0d0374ccd648716d68c1f71a40`; this does not
+establish human approval under an active Workflow policy.
+These browser slices do not establish statutory calculation, Finance posting,
+or policy for active employees without an effective salary assignment.
+Approval-required recruitment, ESS authorization, and talent/compliance
+acceptance remain outstanding. HR remains PARTIAL.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay

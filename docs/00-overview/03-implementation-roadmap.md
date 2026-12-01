@@ -44,10 +44,10 @@ are complete. The bounded Audit Query / Read API slice is implemented and
 validated. The approved Workflow/BPM foundation is implemented through the
 bounded Procurement Purchase Order integration and the HR/Sales document
 profiles authorized by ADR-0043. HR workflow requester self-approval and
-Workflow read-permission alignment are verified; HR-E2E-09 is blocked by the
-missing recruitment approval-policy/task-UX contract. HR and Sales remain
-partial modules; the remaining implementation must follow their specifications
-and dependency boundaries.
+Workflow read-permission alignment and HR-E2E-10 payroll close acceptance are
+verified; HR-E2E-09 is blocked by the missing recruitment approval-policy/
+task-UX contract. HR and Sales remain partial modules; the remaining
+implementation must follow their specifications and dependency boundaries.
 
 ### Historical validation evidence captured on referenced refs
 
@@ -172,11 +172,12 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-10 — Payroll close lifecycle (NEXT):** extend the live payroll browser
-flow through the existing no-active-approval-policy path and verify approved
-run closure, finalized payslip, closed period, and rejection of premature close.
-This does not claim human approval acceptance or resolve HR-PAY-01; it adds no
-new payroll policy or Finance posting behavior.
+**HR-BIZ-01 — Audit for the next rules-backed HR workflow (NEXT):** inspect
+performance, training, compliance, ESS, and remaining recruitment/onboarding
+surfaces against current authoritative requirements. Implement only a complete
+backend-supported workflow with established business rules and permissions;
+record any missing authority as a blocker rather than creating superficial
+screens or inferred policy.
 
 **HR-E2E-09 — Approval-required recruitment acceptance (BLOCKED):**
 ADR-0043 authorizes the recruitment document type and configurable required
@@ -199,6 +200,14 @@ HR-SEC-03 aligns Workflow read routes with `workflow.definition.read` and
 Procurement read access; it passed Backend CI
 [run 46762461501](https://github.com/Sachin-Salgar/ERP/actions/runs/46762461501)
 on commit `87f21556e39425617e0e1a1cb6c0fdf395533ded`.
+HR-E2E-10 payroll close acceptance is verified on commit
+`6e92c10c299bfb0d0374ccd648716d68c1f71a40` in Backend CI
+[run 46771630202](https://github.com/Sachin-Salgar/ERP/actions/runs/46771630202).
+The live browser flow proves premature close rejection without state change,
+then exercises the no-active-policy approval path and verifies closure,
+finalized payslip, and closed period. The Flutter action requires
+`hr.payroll_run.update`; this is not evidence of human approval under an active
+Workflow policy and does not resolve HR-PAY-01 or Finance posting.
 HR-E2E-08 candidate screening is verified on commit
 `c2adb3c09208283b2e83b13f7d7366e06e5623de` in Backend CI
 [run 46745523034](https://github.com/Sachin-Salgar/ERP/actions/runs/46745523034),
