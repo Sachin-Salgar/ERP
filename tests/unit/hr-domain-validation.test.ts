@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 import {
+  assertEligibleForErpAccess,
   validateHrCreatePayload,
   validateHrUpdatePayload,
 } from '../../src/application/services/hr-validation.js';
@@ -125,5 +126,13 @@ describe('HR domain validation rules', () => {
         uuidV7(),
       ),
     ).toThrow('cannot be edited');
+  });
+
+  it('enforces eligible employment statuses for ERP access provisioning', () => {
+    expect(assertEligibleForErpAccess('ACTIVE')).toBe('ACTIVE');
+    expect(assertEligibleForErpAccess('PROBATION')).toBe('PROBATION');
+    for (const status of ['EXITED', 'TERMINATED', 'RESIGNED', 'SUSPENDED', 'INACTIVE']) {
+      expect(() => assertEligibleForErpAccess(status)).toThrow('ACTIVE or PROBATION');
+    }
   });
 });

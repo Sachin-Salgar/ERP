@@ -1,9 +1,12 @@
+import Fastify from 'fastify';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 
+import { ValidationError } from '../../src/domain/errors.js';
 import { HrService } from '../../src/application/services/hr-service.js';
 import { HR_RESOURCE_REGISTRY, requiresBranchContext } from '../../src/application/services/hr-scope.js';
+import hrRoutes from '../../src/presentation/http/routes/hr.js';
 
 function createService(overrides?: {
   hasPermission?: (tenantId: string, userId: string, key: string) => Promise<boolean>;
@@ -171,5 +174,97 @@ describe('HR generic mutation safeguards', () => {
     expect(requiresBranchContext(HR_RESOURCE_REGISTRY.payslips.scope)).toBe(true);
     expect(requiresBranchContext(HR_RESOURCE_REGISTRY.payrollRuns.scope)).toBe(false);
     expect(requiresBranchContext(HR_RESOURCE_REGISTRY.leaveTypes.scope)).toBe(false);
+  });
+
+  it('rejects ineligible employees before user registration and compensates if linking fails', async () => {
+    const tenantId = uuidV7();
+    const userId = uuidV7();
+    const branchId = uuidV7();
+    const employeeId = uuidV7();
+    const createdUserId = uuidV7();
+
+    async function buildRouteApp(opts: {
+      assertErr?: Error;
+      linkErr?: Error;
+    }) {
+      const app = Fastify({ logger: false });
+      const registerUser = vi.fn(async () => ({
+        id: createdUserId,
+        tenantId,
+        defaultBranchId: branchId,
+        username: 'emp.user',
+        email: 'emp.user@example.com',
+        status: 'active',
+      }));
+      const deactivateUser = vi.fn(async () => true);
+      const assertCanGrantAccess = vi.fn(async () => {
+        if (opts.assertErr) throw opts.assertErr;
+        return { id: employeeId, employment_status: 'ACTIVE', user_id: null };
+      });
+      const linkUser = vi.fn(async () => {
+        if (opts.linkErr) throw opts.linkErr;
+        return { id: employeeId, user_id: createdUserId };
+      });
+
+      app.decorate('jwtTokenService', {
+        verifyAccessToken: vi.fn(() => ({
+          sub: userId,
+          tenantId,
+          sessionId: uuidV7(),
+          tokenType: 'access',
+        })),
+      } as any);
+      app.decorate('authService', {
+        validateSession: vi.fn(async () => ({
+          id: userId,
+          tenantId,
+          branchId,
+          defaultBranchId: branchId,
+          username: 'admin',
+          email: 'admin@example.com',
+          status: 'active',
+        })),
+      } as any);
+      app.decorate('authorizationService', { hasPermission: vi.fn(async () => true) } as any);
+      app.decorate('moduleAccessService', { isModuleEnabled: vi.fn(async () => true) } as any);
+      app.decorate('registrationService', { registerUser } as any);
+      app.decorate('tenantAdministrationService', { deactivateUser } as any);
+      app.decorate('hrService', { assertCanGrantAccess, linkUser } as any);
+
+      await app.register(hrRoutes, { prefix: '/api/v1' });
+      await app.ready();
+      return { app, registerUser, deactivateUser, linkUser };
+    }
+
+    // 1. Pre-check rejects EXITED/TERMINATED/RESIGNED BEFORE registerUser runs
+    const precheckHarness = await buildRouteApp({
+      assertErr: new ValidationError('Only ACTIVE or PROBATION employees can receive ERP access.'),
+    });
+    const res1 = await precheckHarness.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/employees/${employeeId}/grant-access`,
+      headers: { authorization: 'Bearer token', 'x-tenant-id': tenantId },
+      payload: { username: 'exited', email: 'exited@example.com', password: 'Password123!' },
+    });
+    expect(res1.statusCode).toBe(400);
+    expect(precheckHarness.registerUser).not.toHaveBeenCalled();
+    expect(precheckHarness.deactivateUser).not.toHaveBeenCalled();
+    await precheckHarness.app.close();
+
+    // 2. If linkUser fails outside a DB transaction, deactivateUser compensates cleanly
+    const compHarness = await buildRouteApp({
+      linkErr: new Error('Link failure'),
+    });
+    const res2 = await compHarness.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/employees/${employeeId}/grant-access`,
+      headers: { authorization: 'Bearer token', 'x-tenant-id': tenantId },
+      payload: { username: 'linkedfail', email: 'linkedfail@example.com', password: 'Password123!' },
+    });
+    expect(res2.statusCode).toBe(500);
+    expect(compHarness.registerUser).toHaveBeenCalledTimes(1);
+    expect(compHarness.linkUser).toHaveBeenCalledTimes(1);
+    expect(compHarness.deactivateUser).toHaveBeenCalledWith(tenantId, createdUserId);
+    await compHarness.app.close();
   });
 });

@@ -16,6 +16,16 @@ export const EMPLOYMENT_STATUSES = [
 
 export type EmploymentStatus = (typeof EMPLOYMENT_STATUSES)[number];
 
+export const ELIGIBLE_ERP_ACCESS_STATUSES = new Set<EmploymentStatus>(['ACTIVE', 'PROBATION']);
+
+export function assertEligibleForErpAccess(status: unknown): EmploymentStatus {
+  const normalized = typeof status === 'string' ? status.trim().toUpperCase() : '';
+  if (!ELIGIBLE_ERP_ACCESS_STATUSES.has(normalized as EmploymentStatus)) {
+    throw new ValidationError('Only ACTIVE or PROBATION employees can receive ERP access.');
+  }
+  return normalized as EmploymentStatus;
+}
+
 export const EMPLOYEE_STATUS_TRANSITIONS: Record<EmploymentStatus, readonly EmploymentStatus[]> = {
   PROBATION: ['ACTIVE', 'SUSPENDED', 'RESIGNED', 'TERMINATED', 'EXITED'],
   ACTIVE: ['PROBATION', 'SUSPENDED', 'RESIGNED', 'TERMINATED', 'EXITED'],

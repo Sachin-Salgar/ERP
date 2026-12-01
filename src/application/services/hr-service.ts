@@ -14,6 +14,7 @@ import {
   type HrResourceScope,
 } from './hr-scope.js';
 import {
+  assertEligibleForErpAccess,
   assertIsoDate,
   assertNonEmptyText,
   EMPLOYEE_STATUS_TRANSITIONS,
@@ -274,6 +275,15 @@ export class HrService {
     }
 
     if (kind === 'applications') {
+      const candidateRow = (
+        await client.query('SELECT id FROM public.hr_candidates WHERE id=$1 AND tenant_id=$2', [
+          input.candidate_id,
+          c.tenantId,
+        ])
+      ).rows[0];
+      if (!candidateRow) {
+        throw new ValidationError('Candidate does not exist in the current tenant.');
+      }
       const reqRow = (
         await client.query('SELECT status FROM public.hr_recruitment_requisitions WHERE id=$1 AND tenant_id=$2', [
           input.requisition_id,
@@ -1224,6 +1234,25 @@ export class HrService {
     });
   }
 
+  async assertCanGrantAccess(c: HrContext, employeeId: string) {
+    await this.auth(c, 'employee', 'grant_access', true);
+    if (!isUuid(employeeId)) throw new ValidationError('Invalid employee id.');
+    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const emp = (
+        await client.query(
+          'SELECT id,branch_id,employment_status,user_id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
+          [employeeId, c.tenantId, c.branchId],
+        )
+      ).rows[0];
+      if (!emp) throw new NotFoundError('Employee not found.');
+      if (emp.user_id) {
+        throw new ValidationError('Employee already has linked ERP access.');
+      }
+      assertEligibleForErpAccess(emp.employment_status);
+      return emp;
+    });
+  }
+
   async linkUser(c: HrContext, employeeId: string, userId: string) {
     await this.auth(c, 'employee', 'grant_access', true);
     if (!isUuid(employeeId) || !isUuid(userId)) throw new ValidationError('Invalid employee or user id.');
@@ -1235,9 +1264,7 @@ export class HrService {
         )
       ).rows[0];
       if (!emp) throw new NotFoundError('Employee not found.');
-      if (['EXITED', 'TERMINATED', 'RESIGNED'].includes(String(emp.employment_status))) {
-        throw new ValidationError('Cannot link ERP access to an exited employee.');
-      }
+      assertEligibleForErpAccess(emp.employment_status);
       if (emp.user_id && emp.user_id !== userId) {
         throw new ValidationError('Employee is already linked to a different ERP user.');
       }
@@ -1917,7 +1944,7 @@ export class HrService {
       if (report === 'leave_utilization') {
         return (
           await client.query(
-            'SELECT t.code,t.name,b.year,b.accrued,b.used,b.encashed,(b.opening+b.accrued+b.adjusted-b.used-b.encashed) available FROM public.hr_leave_balances b JOIN public.hr_employees e ON e.id=b.employee_id AND e.tenant_id=b.tenant_id JOIN public.hr_leave_types t ON t.id=b.leave_type_id WHERE b.tenant_id=$1 AND e.branch_id=$2 ORDER BY b.year DESC,t.name',
+            'SELECT t.code,t.name,b.year,b.accrued,b.used,b.encashed,(b.opening+b.accrued+b.adjusted-b.used-b.encashed) available FROM public.hr_leave_balances b JOIN public.hr_employees e ON e.id=b.employee_id AND e.tenant_id=b.tenant_id JOIN public.hr_leave_types t ON t.id=b.leave_type_id AND t.tenant_id=b.tenant_id WHERE b.tenant_id=$1 AND e.branch_id=$2 ORDER BY b.year DESC,t.name',
             [c.tenantId, c.branchId],
           )
         ).rows;

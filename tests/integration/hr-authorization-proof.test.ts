@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 import {
   closeFixture,
@@ -30,7 +30,7 @@ describe('HR Authorization and Branch-Scope Proof', () => {
     const bootstrap = new TenantBootstrapService(repo, hasher);
 
     const hrAdminASeed = seed('HR Scope A', [...hrPermissions, 'branch.read', 'user.create']);
-    const hrAdminBSeed = seed('HR Scope B', [...hrPermissions, 'branch.read']);
+    const hrAdminBSeed = seed('HR Scope B', [...hrPermissions, 'branch.read', 'user.create']);
     const hrAdminA = await bootstrap.bootstrapTenant(hrAdminASeed);
     const hrAdminB = await bootstrap.bootstrapTenant(hrAdminBSeed);
 
@@ -289,7 +289,247 @@ describe('HR Authorization and Branch-Scope Proof', () => {
       },
     });
     expect(empA2Res.statusCode).toBe(200);
+    const empA2Id = empA2Res.json().record.id;
     expect(empA2Res.json().record.branch_id).toBe(branchA2Id);
+
+    // P2 Finding 1 proofs: grant-access eligibility, tenant/branch scope, and atomic rollback on failure
+    const grantPassword = 'GrantUser123!';
+    const createEmpWithStatus = async (no: string, status: string) => {
+      const r = await value.app.inject({
+        method: 'POST',
+        url: '/api/v1/hr/employees',
+        headers: headers(tokenA, hrAdminA.tenantId),
+        payload: {
+          employee_no: no,
+          first_name: status,
+          last_name: 'Emp',
+          joining_date: '2026-04-02',
+          employment_status: status,
+          employment_type: 'PERMANENT',
+          branch_id: branchA2Id,
+        },
+      });
+      expect(r.statusCode).toBe(200);
+      return r.json().record.id as string;
+    };
+
+    const probEmpId = await createEmpWithStatus('EMP-PROB', 'PROBATION');
+    const exitedEmpId = await createEmpWithStatus('EMP-EXIT', 'EXITED');
+    const terminatedEmpId = await createEmpWithStatus('EMP-TERM', 'TERMINATED');
+    const resignedEmpId = await createEmpWithStatus('EMP-RESG', 'RESIGNED');
+    const rollbackEmpId = await createEmpWithStatus('EMP-ROLL', 'ACTIVE');
+
+    // ACTIVE & PROBATION succeed
+    const activeSuffix = uuidV7().slice(0, 8);
+    const grantActiveRes = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/employees/${empA2Id}/grant-access`,
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: {
+        username: `emp.active.${activeSuffix}`,
+        email: `active.${activeSuffix}@example.com`,
+        password: grantPassword,
+      },
+    });
+    expect(grantActiveRes.statusCode).toBe(200);
+    expect(grantActiveRes.json().employee.user_id).toBe(grantActiveRes.json().user.id);
+
+    const probSuffix = uuidV7().slice(0, 8);
+    const grantProbRes = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/employees/${probEmpId}/grant-access`,
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: {
+        username: `emp.prob.${probSuffix}`,
+        email: `prob.${probSuffix}@example.com`,
+        password: grantPassword,
+      },
+    });
+    expect(grantProbRes.statusCode).toBe(200);
+    expect(grantProbRes.json().employee.user_id).toBe(grantProbRes.json().user.id);
+
+    // EXITED, TERMINATED, RESIGNED are rejected BEFORE user creation
+    for (const [id, tag] of [
+      [exitedEmpId, 'exited'],
+      [terminatedEmpId, 'terminated'],
+      [resignedEmpId, 'resigned'],
+    ] as const) {
+      const suffix = uuidV7().slice(0, 8);
+      const badEmail = `${tag}.${suffix}@example.com`;
+      const badRes = await value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/employees/${id}/grant-access`,
+        headers: headers(tokenA, hrAdminA.tenantId),
+        payload: {
+          username: `${tag}.${suffix}`,
+          email: badEmail,
+          password: grantPassword,
+        },
+      });
+      expect(badRes.statusCode).toBe(400);
+      const countRow = await value.adminPool.query<{ cnt: number }>(
+        'SELECT count(*)::int AS cnt FROM public.users WHERE tenant_id = $1 AND lower(email) = lower($2)',
+        [hrAdminA.tenantId, badEmail],
+      );
+      expect(countRow.rows[0].cnt).toBe(0);
+    }
+
+    // Cross-branch & cross-tenant grant-access rejected without creating users
+    const xbSuffix = uuidV7().slice(0, 8);
+    const crossBranchEmail = `xbranch.${xbSuffix}@example.com`;
+    expect(
+      (await value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/employees/${empA1Id}/grant-access`,
+        headers: headers(tokenA, hrAdminA.tenantId),
+        payload: { username: `xb.${xbSuffix}`, email: crossBranchEmail, password: grantPassword },
+      })).statusCode,
+    ).toBe(404);
+    expect(
+      (await value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/employees/${rollbackEmpId}/grant-access`,
+        headers: headers(tokenA, hrAdminA.tenantId),
+        payload: {
+          username: `xb2.${xbSuffix}`,
+          email: crossBranchEmail,
+          password: grantPassword,
+          defaultBranchId: hrAdminA.branchId,
+        },
+      })).statusCode,
+    ).toBe(403);
+    expect(
+      (await value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/employees/${rollbackEmpId}/grant-access`,
+        headers: headers(tokenB, hrAdminB.tenantId),
+        payload: { username: `xt.${xbSuffix}`, email: crossBranchEmail, password: grantPassword },
+      })).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await value.adminPool.query<{ cnt: number }>(
+          'SELECT count(*)::int AS cnt FROM public.users WHERE lower(email) = lower($1)',
+          [crossBranchEmail],
+        )
+      ).rows[0].cnt,
+    ).toBe(0);
+
+    // Atomic rollback if linking fails after registration inside the shared UnitOfWork transaction
+    const rollSuffix = uuidV7().slice(0, 8);
+    const rollbackEmail = `rollback.${rollSuffix}@example.com`;
+    vi.spyOn(value.app.hrService, 'linkUser').mockRejectedValueOnce(new Error('Simulated link failure'));
+    const failLinkRes = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/employees/${rollbackEmpId}/grant-access`,
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: {
+        username: `roll.${rollSuffix}`,
+        email: rollbackEmail,
+        password: grantPassword,
+      },
+    });
+    expect(failLinkRes.statusCode).toBe(500);
+    expect(
+      (
+        await value.adminPool.query<{ cnt: number }>(
+          'SELECT count(*)::int AS cnt FROM public.users WHERE tenant_id = $1 AND lower(email) = lower($2)',
+          [hrAdminA.tenantId, rollbackEmail],
+        )
+      ).rows[0].cnt,
+    ).toBe(0);
+
+    // P2 Finding 2 proofs: cross-tenant candidate / requisition rejection and composite tenant FKs
+    const candARes = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/candidates',
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: { candidate_no: 'CAND-A1', name: 'Tenant A Candidate', email: 'canda@example.com' },
+    });
+    expect(candARes.statusCode).toBe(200);
+    const candAId = candARes.json().record.id as string;
+
+    const candBRes = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/candidates',
+      headers: headers(tokenB, hrAdminB.tenantId),
+      payload: { candidate_no: 'CAND-B1', name: 'Tenant B Candidate', email: 'candb@example.com' },
+    });
+    expect(candBRes.statusCode).toBe(200);
+    const candBId = candBRes.json().record.id as string;
+
+    const reqA2Res = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/requisitions',
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: { requisition_no: 'REQ-A2', title: 'Branch A2 Engineer', vacancies: 2 },
+    });
+    expect(reqA2Res.statusCode).toBe(200);
+    const reqA2Id = reqA2Res.json().record.id as string;
+    await value.app.hrService.applyWorkflowDecision(
+      { tenantId: hrAdminA.tenantId, userId: hrAdminA.userId, branchId: branchA2Id },
+      'HR_RECRUITMENT_REQUISITION',
+      reqA2Id,
+      'APPROVED',
+    );
+
+    const reqBRes = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/requisitions',
+      headers: headers(tokenB, hrAdminB.tenantId),
+      payload: { requisition_no: 'REQ-B1', title: 'Tenant B Engineer', vacancies: 2 },
+    });
+    expect(reqBRes.statusCode).toBe(200);
+    const reqBId = reqBRes.json().record.id as string;
+    await value.app.hrService.applyWorkflowDecision(
+      { tenantId: hrAdminB.tenantId, userId: hrAdminB.userId, branchId: hrAdminB.branchId },
+      'HR_RECRUITMENT_REQUISITION',
+      reqBId,
+      'APPROVED',
+    );
+
+    // Same-tenant candidate + approved requisition succeeds
+    expect(
+      (await value.app.inject({
+        method: 'POST',
+        url: '/api/v1/hr/applications',
+        headers: headers(tokenA, hrAdminA.tenantId),
+        payload: { candidate_id: candAId, requisition_id: reqA2Id },
+      })).statusCode,
+    ).toBe(200);
+
+    // Cross-tenant candidate, cross-tenant requisition, and nonexistent candidate all fail & persist 0 rows
+    for (const payload of [
+      { candidate_id: candBId, requisition_id: reqA2Id },
+      { candidate_id: candAId, requisition_id: reqBId },
+      { candidate_id: uuidV7(), requisition_id: reqA2Id },
+    ]) {
+      expect(
+        (await value.app.inject({
+          method: 'POST',
+          url: '/api/v1/hr/applications',
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload,
+        })).statusCode,
+      ).toBe(404);
+    }
+    expect(
+      (
+        await value.adminPool.query<{ cnt: number }>(
+          'SELECT count(*)::int AS cnt FROM public.hr_applications WHERE tenant_id = $1 AND candidate_id = $2',
+          [hrAdminA.tenantId, candBId],
+        )
+      ).rows[0].cnt,
+    ).toBe(0);
+
+    // Database composite tenant FK rejects direct SQL cross-tenant reference
+    await expect(
+      value.adminPool.query(
+        `INSERT INTO public.hr_applications (id, tenant_id, candidate_id, requisition_id, status)
+         VALUES ($1, $2, $3, $4, 'APPLIED')`,
+        [uuidV7(), hrAdminA.tenantId, candBId, reqA2Id],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
 
     // Workflow callback attempting to modify Branch A1 loan/requisition from Branch A2 context fails
     const hrService = value.app.hrService;

@@ -1102,4 +1102,139 @@ export async function validateHrParentReferences(
       throw new NotFoundError('Interview not found in current branch.');
     }
   }
+
+  if (input.candidate_id !== undefined && input.candidate_id !== null) {
+    const candidateId = requireValidUuid(input.candidate_id, 'candidate_id');
+    const found = await client.query(
+      'SELECT id FROM public.hr_candidates WHERE id = $1 AND tenant_id = $2',
+      [candidateId, tenantId],
+    );
+    if (!found.rowCount) {
+      throw new NotFoundError('Candidate not found.');
+    }
+    if (input.application_id !== undefined && input.application_id !== null) {
+      const appMatch = await client.query(
+        'SELECT 1 FROM public.hr_applications WHERE id = $1 AND tenant_id = $2 AND candidate_id = $3',
+        [input.application_id, tenantId, candidateId],
+      );
+      if (!appMatch.rowCount) {
+        throw new ValidationError('Candidate does not match the referenced application.');
+      }
+    }
+  }
+
+  if (input.hired_employee_id !== undefined && input.hired_employee_id !== null) {
+    const hiredEmployeeId = requireValidUuid(input.hired_employee_id, 'hired_employee_id');
+    const params: unknown[] = [hiredEmployeeId, tenantId];
+    let sql = 'SELECT id FROM public.hr_employees WHERE id = $1 AND tenant_id = $2 AND is_deleted = false';
+    if (branchId) {
+      params.push(branchId);
+      sql += ' AND branch_id = $3';
+    }
+    const found = await client.query(sql, params);
+    if (!found.rowCount) {
+      throw new NotFoundError('Hired employee not found in current branch.');
+    }
+  }
+
+  const tenantOnlyChecks: Array<{ field: string; table: string; label: string; softDelete?: boolean }> = [
+    { field: 'leave_type_id', table: 'hr_leave_types', label: 'Leave type' },
+    { field: 'shift_id', table: 'hr_shifts', label: 'Shift', softDelete: true },
+    { field: 'salary_structure_id', table: 'hr_salary_structures', label: 'Salary structure' },
+    { field: 'payroll_period_id', table: 'hr_payroll_periods', label: 'Payroll period' },
+    { field: 'payroll_run_id', table: 'hr_payroll_runs', label: 'Payroll run' },
+    { field: 'replacement_run_id', table: 'hr_payroll_runs', label: 'Replacement payroll run' },
+    { field: 'rule_id', table: 'hr_statutory_rules', label: 'Statutory rule' },
+    { field: 'cycle_id', table: 'hr_performance_cycles', label: 'Performance cycle' },
+    { field: 'review_id', table: 'hr_performance_reviews', label: 'Performance review' },
+    { field: 'program_id', table: 'hr_training_programs', label: 'Training program' },
+    { field: 'catalog_id', table: 'hr_training_catalog', label: 'Training catalog' },
+    { field: 'business_unit_id', table: 'hr_business_units', label: 'Business unit' },
+    { field: 'reports_to_position_id', table: 'hr_positions', label: 'Reporting position', softDelete: true },
+    { field: 'from_position_id', table: 'hr_positions', label: 'Source position', softDelete: true },
+    { field: 'to_position_id', table: 'hr_positions', label: 'Target position', softDelete: true },
+  ];
+
+  for (const check of tenantOnlyChecks) {
+    const raw = input[check.field];
+    if (raw === undefined || raw === null) continue;
+    const fkId = requireValidUuid(raw, check.field);
+    const softFilter = check.softDelete ? ' AND COALESCE(is_deleted, false) = false' : '';
+    const found = await client.query(
+      `SELECT id FROM public.${check.table} WHERE id = $1 AND tenant_id = $2${softFilter}`,
+      [fkId, tenantId],
+    );
+    if (!found.rowCount) {
+      throw new NotFoundError(`${check.label} not found.`);
+    }
+  }
+
+  if (input.holiday_id !== undefined && input.holiday_id !== null) {
+    const holidayId = requireValidUuid(input.holiday_id, 'holiday_id');
+    const params: unknown[] = [holidayId, tenantId];
+    let sql = 'SELECT id FROM public.hr_holidays WHERE id = $1 AND tenant_id = $2';
+    if (branchId) {
+      params.push(branchId);
+      sql += ' AND (branch_id IS NULL OR branch_id = $3)';
+    }
+    const found = await client.query(sql, params);
+    if (!found.rowCount) {
+      throw new NotFoundError('Holiday not found in current branch.');
+    }
+  }
+
+  if (input.parent_id !== undefined && input.parent_id !== null && meta.table === 'hr_departments') {
+    const parentId = requireValidUuid(input.parent_id, 'parent_id');
+    const params: unknown[] = [parentId, tenantId];
+    let sql =
+      'SELECT id FROM public.hr_departments WHERE id = $1 AND tenant_id = $2 AND COALESCE(is_deleted, false) = false';
+    if (branchId) {
+      params.push(branchId);
+      sql += ' AND (branch_id IS NULL OR branch_id = $3)';
+    }
+    const found = await client.query(sql, params);
+    if (!found.rowCount) {
+      throw new NotFoundError('Parent department not found in current branch.');
+    }
+  }
+
+  if (input.batch_id !== undefined && input.batch_id !== null) {
+    const batchId = requireValidUuid(input.batch_id, 'batch_id');
+    if (meta.table === 'hr_attendance_import_rows') {
+      const params: unknown[] = [batchId, tenantId];
+      let sql = 'SELECT id FROM public.hr_attendance_import_batches WHERE id = $1 AND tenant_id = $2';
+      if (branchId) {
+        params.push(branchId);
+        sql += ' AND (branch_id IS NULL OR branch_id = $3)';
+      }
+      const found = await client.query(sql, params);
+      if (!found.rowCount) {
+        throw new NotFoundError('Attendance import batch not found in current branch.');
+      }
+    } else if (meta.table === 'hr_training_enrollments') {
+      const found = await client.query(
+        'SELECT id FROM public.hr_training_batches WHERE id = $1 AND tenant_id = $2',
+        [batchId, tenantId],
+      );
+      if (!found.rowCount) {
+        throw new NotFoundError('Training batch not found.');
+      }
+    }
+  }
+
+  if (input.exit_record_id !== undefined && input.exit_record_id !== null) {
+    const exitRecordId = requireValidUuid(input.exit_record_id, 'exit_record_id');
+    const params: unknown[] = [exitRecordId, tenantId];
+    let sql = `SELECT xr.id FROM public.hr_exit_records xr
+      JOIN public.hr_employees e ON e.id = xr.employee_id AND e.tenant_id = xr.tenant_id
+      WHERE xr.id = $1 AND xr.tenant_id = $2`;
+    if (branchId) {
+      params.push(branchId);
+      sql += ' AND e.branch_id = $3';
+    }
+    const found = await client.query(sql, params);
+    if (!found.rowCount) {
+      throw new NotFoundError('Exit record not found in current branch.');
+    }
+  }
 }

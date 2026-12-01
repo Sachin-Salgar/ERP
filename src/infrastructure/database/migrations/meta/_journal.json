@@ -197,6 +197,13 @@
       "when": 1796060000003,
       "tag": "0027_hr_branch_scope_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796060000004,
+      "tag": "0028_hr_tenant_foreign_key_hardening",
+      "breakpoints": true
     }
   ]
 }

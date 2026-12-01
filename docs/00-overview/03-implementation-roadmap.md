@@ -197,7 +197,13 @@ overlap/policy/encashment guards, payroll close loan-amortization, and
 and Phase 2 Stages A–F (`employeeId`/`payrollRunId` list filters in
 `hr-service.ts`/`routes/hr.ts`, modular Flutter HR screens in
 `frontend/lib/modules/hr/`, and deep-linked HR domain routes in `AppRoutes`)
-have been implemented on PR [#63](https://github.com/Sachin-Salgar/ERP/pull/63). At commit `d129325`, Backend CI [46645487196](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487196) (60 unit test files / 246 tests, 31 PostgreSQL 18 integration test files / 43 tests, Browser E2E, typecheck, lint, Docker build), Frontend CI [46645487377](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487377) (formatting, analyzer, 95 Flutter tests, Web release build), and AI Workflow Validation [46645487193](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487193) all passed. HR remains PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser E2E scenarios, and downstream Finance GL posting integration.
+have been implemented on PR [#63](https://github.com/Sachin-Salgar/ERP/pull/63),
+alongside PR #63 P2 security review hardening (atomic `UnitOfWork` `grant-access`
+with `ACTIVE`/`PROBATION` pre-check before user registration, `candidate_id`
+tenant validation, and migration `0028_hr_tenant_foreign_key_hardening.sql`).
+Updated CI checks for the latest PR #63 commit are running/pending. HR remains
+PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser
+E2E scenarios, and downstream Finance GL posting integration.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The

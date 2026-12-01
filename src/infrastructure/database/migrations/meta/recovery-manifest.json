@@ -140,6 +140,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds nullable branch_id and workflow approval audit columns for HR recruitment requisitions, attendance import batches, payroll runs, payroll loans, and attendance regularizations, and aligns new hr_payroll_loans default status to PENDING. Recovery is forward-only or restore from backup."
+    },
+    "0028_hr_tenant_foreign_key_hardening": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds composite (id, tenant_id) unique keys and tenant-bound composite foreign keys across HR recruitment, candidate, employee, organization, attendance, leave, payroll, performance, training, and compliance relationships. Recovery is forward-only or restore from backup."
     }
   }
 }

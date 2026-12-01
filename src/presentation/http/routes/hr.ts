@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import { ForbiddenError, ValidationError } from '../../../domain/errors.js';
+import { UnitOfWork } from '../../../infrastructure/database/unit-of-work.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { parsePaginationQuery } from '../pagination.js';
 import { requestParam } from '../request-input.js';
@@ -111,10 +112,6 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
       if (!hrContext.branchId) {
         throw new ForbiddenError('Branch context is required for granting employee ERP access.');
       }
-      const existingEmployee = await fastify.hrService.get(hrContext, 'employees', employeeId);
-      if (existingEmployee.user_id) {
-        throw new ValidationError('Employee already has linked ERP access.');
-      }
       const requestedBranchId =
         typeof body.defaultBranchId === 'string' && body.defaultBranchId.trim()
           ? body.defaultBranchId.trim()
@@ -122,24 +119,40 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
       if (requestedBranchId !== hrContext.branchId) {
         throw new ForbiddenError('Cannot grant employee ERP access under a different branch context.');
       }
-      const registration = await fastify.registrationService.registerUser(
-        request.tenantId!,
-        request.user!.id,
-        {
-          username: String(body.username),
-          email: String(body.email),
-          password: String(body.password),
-          defaultBranchId: requestedBranchId,
-          roleCode:
-            typeof body.roleCode === 'string' ? body.roleCode : 'member',
-        },
-      );
-      const employee = await fastify.hrService.linkUser(
-        hrContext,
-        employeeId,
-        registration.id,
-      );
-      return { success: true, user: registration, employee };
+      const runInTransaction = Boolean(fastify.dbPool && typeof fastify.dbPool.connect === 'function');
+      const execute = async () => {
+        await fastify.hrService.assertCanGrantAccess(hrContext, employeeId);
+        const registration = await fastify.registrationService.registerUser(
+          request.tenantId!,
+          request.user!.id,
+          {
+            username: typeof body.username === 'string' ? body.username : '',
+            email: typeof body.email === 'string' ? body.email : '',
+            password: typeof body.password === 'string' ? body.password : '',
+            defaultBranchId: requestedBranchId,
+            roleCode:
+              typeof body.roleCode === 'string' ? body.roleCode : 'member',
+          },
+        );
+        try {
+          const employee = await fastify.hrService.linkUser(
+            hrContext,
+            employeeId,
+            registration.id,
+          );
+          return { success: true, user: registration, employee };
+        } catch (error) {
+          if (!runInTransaction && fastify.tenantAdministrationService) {
+            await fastify.tenantAdministrationService
+              .deactivateUser(request.tenantId!, registration.id)
+              .catch(() => undefined);
+          }
+          throw error;
+        }
+      };
+      return runInTransaction
+        ? new UnitOfWork(fastify.dbPool).runInTransaction(execute)
+        : execute();
     },
   );
 
