@@ -184,14 +184,15 @@ jobs:
           gh workflow run ai-workflow-validation.yml --ref "$branch"
 
           number="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')"
+          body="Automated dependency refresh. The changes are limited to existing semver ranges and include npm/pnpm lockfile synchronization. Backend CI, Frontend CI, and AI Workflow Validation are dispatched against candidate commit $candidate_sha; merge only after all three checks pass on that exact commit."
           if [[ -z "$number" ]]; then
             gh pr create \
               --base main \
               --head "$branch" \
               --title "chore(deps): refresh and secure dependencies" \
-              --body "Automated dependency refresh. The changes are limited to existing semver ranges and include npm/pnpm lockfile synchronization. Backend CI, Frontend CI, and AI Workflow Validation are dispatched against candidate commit $candidate_sha; merge only after all three checks pass on that exact commit."
+              --body "$body"
           else
-            gh pr view "$number" --json url --jq '"Updated dependency PR: " + .url'
+            gh pr edit "$number" --body "$body"
           fi
           echo "candidate_sha=$candidate_sha" >> "$GITHUB_OUTPUT"
           echo "changed=true" >> "$GITHUB_OUTPUT"
