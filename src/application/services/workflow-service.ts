@@ -63,6 +63,10 @@ export class WorkflowService implements ProcurementWorkflowPort {
     expectedVersion: number,
     operationKey: string,
   ) {
+    const hasIntegration = this.documentHandlers.has(documentType) || this.isPurchaseOrderDocument(documentType);
+    if (!hasIntegration) {
+      throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
+    }
     const definition = await this.repository.getActiveDefinition(context.tenantId, context.branchId, documentType);
     if (!definition) {
       await this.applyDocumentStatus(context, documentType, documentId, 'APPROVED', expectedVersion);
@@ -173,7 +177,6 @@ export class WorkflowService implements ProcurementWorkflowPort {
       return;
     }
     if (!this.isPurchaseOrderDocument(documentType)) {
-      if (status === 'APPROVED') return;
       throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
     }
     await this.transitionPurchaseOrderFromWorkflow(context, {
