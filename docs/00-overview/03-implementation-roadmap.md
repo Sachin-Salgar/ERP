@@ -234,7 +234,13 @@ attendance-regularization approval routes now submit through the canonical
 engine; HR lifecycle callback behavior is registered by document type. Sales
 Return direct approve/reject routes are replaced by a canonical submit route
 plus an explicit module callback. Unit, typecheck, lint, build, and AI workflow
-validation pass; exact-commit GitHub Actions verification is pending.
+validation pass. Backend CI run
+[46571115782](https://github.com/Sachin-Salgar/ERP/actions/runs/46571115782),
+Frontend CI run
+[46571115831](https://github.com/Sachin-Salgar/ERP/actions/runs/46571115831),
+and AI Workflow Validation run
+[46571115767](https://github.com/Sachin-Salgar/ERP/actions/runs/46571115767)
+passed on commit `469b208136a17f9deff22a1aa669e2c1f3c094d2`.
 
 ## 3. Tenancy, identity and authentication
 
