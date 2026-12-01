@@ -170,21 +170,23 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-07 — PostgreSQL-backed recruitment interview scheduling and evaluation (NEXT):**
-extend the existing recruitment browser flow after application creation to
-schedule an interview and record/reload its evaluation through the Flutter UI
-and live API. Assert persistence and linkage only; do not infer a rating scale
-or approval behavior. Candidate screening remains a separate gap because no
-screening workflow is exposed in the current Flutter recruitment workspace.
-HR-E2E-06 payroll calculation/review is verified on commit `0601eae` in
-Backend CI [run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805).
-It created a configured salary assignment, period and run; calculated and
-validated the run; and verified the HR-owned persisted payslip. This did not
-resolve HR-PAY-01 (policy for active employees without effective salary), add
-statutory behavior, close payroll, or stage Finance posting. HR remains
-PARTIAL. Employee ESS acceptance is blocked by HR-ESS-01 until the role/route
-authorization contract is resolved; do not grant employee users a permission
-that also exposes branch-scoped HR request lists without an authoritative rule.
+**HR-E2E-08 — PostgreSQL-backed candidate screening record (NEXT):**
+add a recruitment UI workflow to record and reload a screening date and notes
+linked to an existing candidate/application. Verify persisted linkage through
+the live API. Keep the existing database `PENDING` default; do not invent
+screening outcomes, status transitions, or a score scale.
+HR-E2E-07 interview scheduling/evaluation is verified on commit `96741f3` in
+Backend CI [run 46730502499](https://github.com/Sachin-Salgar/ERP/actions/runs/46730502499).
+The UI test verifies interview/application linkage, evaluation persistence and
+reload, and that malformed score input creates no record. It does not define a
+rating scale or approval decision. HR-E2E-06 payroll calculation/review is
+verified on commit `0601eae` in Backend CI
+[run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805).
+It does not resolve HR-PAY-01, add statutory behavior, close payroll, or stage
+Finance posting. HR remains PARTIAL. Employee ESS acceptance is blocked by
+HR-ESS-01 until the role/route authorization contract is resolved; do not
+grant employee users a permission that also exposes branch-scoped HR request
+lists without an authoritative rule.
 The next Sales credit-exposure unit remains blocked until Finance publishes an
 authoritative receivable-balance and settlement contract. Sales must not
 estimate exposure from its own invoices or query Finance tables.
@@ -222,12 +224,12 @@ and AI Workflow Validation
 passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
 Docker build, Flutter tests/release build, and AI workflow validation. HR
 remains PARTIAL overall pending cross-service HR/Workflow consistency
-resolution, remaining recruitment screening/interview acceptance, broader
+resolution, candidate-screening and approval-required recruitment acceptance, broader
 payroll policy/statutory coverage, ESS authorization resolution, and an
 authoritative downstream Finance payroll-posting contract.
 The leave request/balance, bounded requisition/application/onboarding, employee
-lifecycle, and payroll calculation/review browser slices below are verified
-in Backend CI.
+lifecycle, payroll calculation/review, and interview scheduling/evaluation
+browser slices below are verified in Backend CI.
 
 ## HR Completion branch — milestone HR-E2E-01 (verified)
 
@@ -287,10 +289,17 @@ Audit findings:
   [run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805)
   passed on `0601eaebfe5170d3dce62aa2056d04ee7ccf795c`. Statutory calculation,
   payroll close, Finance posting, and HR-PAY-01 remain outside this acceptance.
-- **HR-E2E-07 (P1, next):** extend live recruitment browser acceptance through
-  interview scheduling and evaluation persistence without inventing score
-  scales or approval rules. Candidate screening is not exposed in the current
-  Flutter workspace and remains incomplete.
+- **HR-E2E-07 (P1, verified):** the live recruitment UI schedules an interview
+  for an application, records an evaluation, verifies persisted linkage after
+  reload, and rejects malformed numeric score input without creating a record.
+  Backend CI [run 46730502499](https://github.com/Sachin-Salgar/ERP/actions/runs/46730502499)
+  passed on `96741f3331bd76411526e32931030b7cfd25052d`. No rating scale or
+  approval behavior is inferred.
+- **HR-E2E-08 (P1, next):** expose the existing candidate-screening record
+  workflow in the recruitment UI and verify date/notes plus candidate and
+  application linkage against PostgreSQL. Do not invent screening outcomes,
+  status transitions, or score scales; the database's current status default
+  remains `PENDING`.
 - **HR-ESS-01 (P1, blocked):** resolve how employee-self-service permissions
   differ from branch-level HR access before granting `hr.employee_request.read`
   to employee users. The dedicated ESS endpoint is caller-linked, but the
@@ -377,7 +386,7 @@ Audit findings:
   PostgreSQL integration, the extended recruitment Browser E2E, and the
   employee-lifecycle regression step.
 - **Migration impact:** none.
-- **Remaining:** screening/interview and approval-required recruitment
+- **Remaining:** candidate-screening and approval-required recruitment
   acceptance, payroll policy/statutory/Finance boundaries, and ESS
   authorization/acceptance remain separate slices.
 
@@ -406,6 +415,27 @@ Audit findings:
 - **Migration impact:** none.
 - **Remaining:** HR-PAY-01, statutory/jurisdictional breadth, approval/close,
   and the Finance payroll contract remain unresolved or unverified.
+
+### Milestone HR-E2E-07 — Interview scheduling and evaluation (verified)
+
+- **Scope:** the live Flutter recruitment workspace schedules an interview
+  linked to the created application, records an evaluation, and reloads the
+  persisted evaluation through the HR API.
+- **Acceptance:** verify interview type/time/application linkage and evaluation
+  interview linkage, numeric score value, recommendation, and notes. Malformed
+  score input must display an error and create no evaluation. No universal
+  score scale or approval result is inferred.
+- **Local evidence:** `dart format`, targeted Flutter analysis, all 96 Flutter
+  tests, `node --check scripts/ci/seed-e2e.js`, and `git diff --check` passed.
+  The live PostgreSQL browser flow was verified in CI.
+- **CI evidence:** Backend CI
+  [run 46730502499](https://github.com/Sachin-Salgar/ERP/actions/runs/46730502499)
+  passed on `96741f3331bd76411526e32931030b7cfd25052d`; PostgreSQL integration
+  and all Browser E2E steps passed, including recruitment interview evaluation.
+- **Migration impact:** none.
+- **Remaining:** candidate-screening UI/acceptance, approval-required
+  recruitment, and business-defined score/decision semantics remain outside
+  this slice.
 
 ### Payroll audit finding HR-PAY-01 — Active employees without salary
 
@@ -663,7 +693,7 @@ Project Management is explicitly removed/deferred and is not an implementation t
 | 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
 | 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.** |
 | 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
-| 7        | Human Resources    | **PARTIAL — bounded live PostgreSQL Browser E2E HR-E2E-01–06 verified on `feat/hr-completion` through `0601eaeb`; employee/attendance, leave, recruitment/onboarding, lifecycle, and payroll calculation/review are covered.** ESS authorization, candidate screening/interview acceptance, HR-PAY-01, statutory breadth, HR/Workflow consistency, and Finance payroll posting remain open. |
+| 7        | Human Resources    | **PARTIAL — bounded live PostgreSQL Browser E2E HR-E2E-01–07 verified on `feat/hr-completion` through `96741f3`; employee/attendance, leave, recruitment/onboarding, lifecycle, payroll calculation/review, and interview scheduling/evaluation are covered.** ESS authorization, candidate screening, approval-required recruitment, HR-PAY-01, statutory breadth, HR/Workflow consistency, and Finance payroll posting remain open. |
 | 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
 | 9        | Quality Management | **PENDING**                                                                                                                                                                                                           |
 | 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                           |

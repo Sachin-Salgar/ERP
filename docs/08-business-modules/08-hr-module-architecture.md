@@ -479,8 +479,9 @@ out-of-order check-out rejection, and limited-user UI/API denial. Backend CI
 passed on commit `284b98acf78b273b9b16cde23dee5693db052c15`. The test does not
 establish cross-tenant or cross-branch isolation; those guarantees continue to
 rely on the PostgreSQL authorization proof suite. The bounded recruitment
-workflow below is covered; interview evaluation, payroll calculation/review,
-and ESS authorization acceptance remain separately bounded or outstanding.
+workflow below is covered, and HR-E2E-07 verifies interview scheduling and
+evaluation linkage. Candidate screening UI and ESS authorization acceptance
+remain outstanding.
 
 The `feat/hr-completion` branch also adds a live leave request/balance browser
 slice: it configures an annual leave type, initializes a branch employee's
@@ -526,14 +527,19 @@ requisition fixture reached `APPROVED` without an approval-required human task.
 No migration was added.
 
 Dedicated live coverage now includes employee/attendance, leave,
-requisition/application, accepted-offer onboarding, employee lifecycle, and
-payroll calculation/review slices. Backend CI
+requisition/application, accepted-offer onboarding, employee lifecycle,
+payroll calculation/review, and interview scheduling/evaluation slices. Backend CI
 [run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805)
 passed on commit `0601eaebfe5170d3dce62aa2056d04ee7ccf795c`; the payroll test
 verifies a configured salary, period/run creation, calculation, validation,
-and persisted payslip. It does not establish statutory calculation, payroll
-close, Finance posting, or policy for active employees without an effective
-salary assignment. ESS authorization, interview evaluation, approval-required
+and persisted payslip. Backend CI
+[run 46730502499](https://github.com/Sachin-Salgar/ERP/actions/runs/46730502499)
+passed on commit `96741f3331bd76411526e32931030b7cfd25052d`; the recruitment
+test verifies interview scheduling and evaluation persistence, including
+malformed-score rejection. No score scale or approval decision is inferred.
+Neither slice establishes statutory calculation, payroll close, Finance
+posting, or policy for active employees without an effective salary
+assignment. Candidate screening UI, ESS authorization, approval-required
 workflows, and talent/compliance acceptance remain outstanding. HR remains
 PARTIAL.
 
