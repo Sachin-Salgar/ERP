@@ -1,7 +1,7 @@
 // @ts-nocheck
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { ConflictError, ValidationError } from '../../../domain/errors.js';
+import { ConflictError, ForbiddenError, ValidationError } from '../../../domain/errors.js';
 import type { ProcurementContext } from '../../../domain/contracts/procurement.js';
 import type { WorkflowDefinition, WorkflowDefinitionInput, WorkflowRepository } from '../../../domain/contracts/workflow.js';
 import { withTenantContext } from '../tenant-context.js';
@@ -202,6 +202,8 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
         [taskId, instanceId, context.userId],
       )).rows[0];
       if (!task) throw new ValidationError('Approval task is not assigned to the authenticated user.');
+      if (decision === 'APPROVE' && (!instance.created_by || instance.created_by === context.userId))
+        throw new ForbiddenError('Workflow approvals require a recorded requester different from the approver.');
       if (task.status !== 'PENDING') throw new ConflictError('Approval task has already been decided.');
       const nextStatus = decision === 'REJECT' ? 'REJECTED' : decision === 'CORRECTION' ? 'CORRECTION_REQUESTED' : null;
       if (nextStatus) {

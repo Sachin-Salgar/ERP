@@ -18,6 +18,7 @@ const hrPermissions = [
     entry.split('.').length === 3 ? [entry] : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
   ),
   'branch.read',
+  'user.create',
   'workflow.definition.read',
   'workflow.definition.create',
   'workflow.definition.publish',
@@ -39,6 +40,43 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     const tenantSeed = seed('HR Replay', hrPermissions);
     const tenant = await bootstrap.bootstrapTenant(tenantSeed);
     const token = await login(value.app, tenantSeed, tenant.tenantId);
+    const reviewerUsername = `hr-replay-approver-${Date.now()}`;
+    const reviewerPassword = 'ReplayApproverPassword123!';
+    const reviewerEmail = `${reviewerUsername}@example.com`;
+    const reviewerRegistration = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      headers: headers(token, tenant.tenantId),
+      payload: {
+        username: reviewerUsername,
+        email: reviewerEmail,
+        password: reviewerPassword,
+      },
+    });
+    expect(reviewerRegistration.statusCode).toBe(201);
+    const reviewerId = reviewerRegistration.json().user.id as string;
+    await value.adminPool.query(
+      `INSERT INTO role_permissions (tenant_id, role_id, permission_id)
+       SELECT $1, ur.role_id, p.id
+         FROM user_roles ur
+         JOIN roles r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
+         JOIN permissions p ON p.permission_key = 'workflow.task.decide'
+        WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND r.code = 'member'
+       ON CONFLICT (role_id, permission_id, tenant_id) DO NOTHING`,
+      [tenant.tenantId, reviewerId],
+    );
+    const reviewerToken = await login(
+      value.app,
+      {
+        ...tenantSeed,
+        administrator: {
+          ...tenantSeed.administrator,
+          username: reviewerUsername,
+          password: reviewerPassword,
+        },
+      },
+      tenant.tenantId,
+    );
 
     const fyId = (
       await value.adminPool.query<{ id: string }>(
@@ -54,6 +92,7 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
       financialYearId: fyId,
       userId: tenant.userId,
     };
+    const reviewerCtx = { ...ctx, userId: reviewerId };
 
     const unauthorizedBranchId = uuidV7();
     await value.adminPool.query(
@@ -79,14 +118,18 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     expect(employeeRes.statusCode).toBe(200);
     const employeeId = employeeRes.json().record.id as string;
 
-    // 1. HR_RECRUITMENT_REQUISITION (including end-to-end WorkflowService.decideDocument replay)
+    // 1. HR_RECRUITMENT_REQUISITION (including requester self-approval denial and API replay)
     const def = await workflowService.createDefinition(ctx, {
       documentType: 'HR_RECRUITMENT_REQUISITION',
       name: 'HR Requisition Approval',
       approvalRequired: true,
       allowCorrection: true,
       allowDelegation: false,
-      levels: [{ levelNumber: 1, completionPolicy: 'ALL', approverUserIds: [tenant.userId] }],
+      levels: [{
+        levelNumber: 1,
+        completionPolicy: 'ANY',
+        approverUserIds: [tenant.userId, reviewerId],
+      }],
     });
     await workflowService.validateDefinition(ctx, def.versionId);
     await workflowService.activateDefinition(ctx, def.versionId);
@@ -113,16 +156,71 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     expect(instances).toHaveLength(1);
     const instanceDetail = (await workflowService.getInstance(ctx, instances[0].id)) as { version: number };
     const taskRows = (
-      await value.adminPool.query<{ id: string }>(
-        'SELECT id FROM workflow_tasks WHERE workflow_instance_id = $1 AND tenant_id = $2',
+      await value.adminPool.query<{ id: string; assigned_user_id: string }>(
+        'SELECT id, assigned_user_id FROM workflow_tasks WHERE workflow_instance_id = $1 AND tenant_id = $2',
         [instances[0].id, tenant.tenantId],
       )
     ).rows;
-    expect(taskRows).toHaveLength(1);
+    expect(taskRows).toHaveLength(2);
+    const requesterTask = taskRows.find((task) => task.assigned_user_id === tenant.userId);
+    const reviewerTask = taskRows.find((task) => task.assigned_user_id === reviewerId);
+    expect(requesterTask).toBeDefined();
+    expect(reviewerTask).toBeDefined();
+    const selfApproval = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${instances[0].id}/tasks/${requesterTask!.id}/decision`,
+      headers: headers(token, tenant.tenantId),
+      payload: {
+        decision: 'APPROVE',
+        expectedVersion: instanceDetail.version,
+        operationKey: `self-approve-${uuidV7()}`,
+      },
+    });
+    expect(selfApproval.statusCode).toBe(403);
+    expect(selfApproval.json().message).toContain('recorded requester different from the approver');
+    await value.adminPool.query(
+      'UPDATE workflow_instances SET created_by = NULL WHERE id = $1 AND tenant_id = $2',
+      [instances[0].id, tenant.tenantId],
+    );
+    const approvalWithoutRequester = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${instances[0].id}/tasks/${requesterTask!.id}/decision`,
+      headers: headers(token, tenant.tenantId),
+      payload: {
+        decision: 'APPROVE',
+        expectedVersion: instanceDetail.version,
+        operationKey: `unowned-approve-${uuidV7()}`,
+      },
+    });
+    await value.adminPool.query(
+      'UPDATE workflow_instances SET created_by = $3 WHERE id = $1 AND tenant_id = $2',
+      [instances[0].id, tenant.tenantId, tenant.userId],
+    );
+    expect(approvalWithoutRequester.statusCode).toBe(403);
+    const unchangedInstance = await workflowService.getInstance(ctx, instances[0].id) as {
+      status: string;
+      version: number;
+    };
+    expect(unchangedInstance).toMatchObject({ status: 'RUNNING', version: instanceDetail.version });
+    const unchangedTask = await value.adminPool.query<{ status: string }>(
+      'SELECT status FROM workflow_tasks WHERE id = $1 AND tenant_id = $2',
+      [requesterTask!.id, tenant.tenantId],
+    );
+    expect(unchangedTask.rows[0].status).toBe('PENDING');
 
     // Correction -> resubmit -> approve -> replay with same operationKey and concurrent direct callback
     const corrOpKey = `corr-${uuidV7()}`;
-    await workflowService.decideDocument(ctx, instances[0].id, taskRows[0].id, 'CORRECTION', instanceDetail.version, corrOpKey);
+    const correction = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${instances[0].id}/tasks/${reviewerTask!.id}/decision`,
+      headers: headers(reviewerToken, tenant.tenantId),
+      payload: {
+        decision: 'CORRECTION',
+        expectedVersion: instanceDetail.version,
+        operationKey: corrOpKey,
+      },
+    });
+    expect(correction.statusCode).toBe(200);
     const afterCorr = await hrService.get(ctx, 'requisitions', requisitionId);
     expect(afterCorr.status).toBe('CORRECTION');
 
@@ -136,40 +234,48 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     const activeInst2 = instances2[0];
     const activeDetail2 = (await workflowService.getInstance(ctx, activeInst2.id)) as { version: number };
     const taskRows2 = (
-      await value.adminPool.query<{ id: string }>(
-        'SELECT id FROM workflow_tasks WHERE workflow_instance_id = $1 AND tenant_id = $2',
+      await value.adminPool.query<{ id: string; assigned_user_id: string }>(
+        'SELECT id, assigned_user_id FROM workflow_tasks WHERE workflow_instance_id = $1 AND tenant_id = $2',
         [activeInst2.id, tenant.tenantId],
       )
     ).rows;
+    const reviewerTask2 = taskRows2.find((task) => task.assigned_user_id === reviewerId);
+    expect(reviewerTask2).toBeDefined();
 
     const approveOpKey = `approve-${uuidV7()}`;
-    const firstDecide = await workflowService.decideDocument(
-      ctx,
-      activeInst2.id,
-      taskRows2[0].id,
-      'APPROVE',
-      activeDetail2.version,
-      approveOpKey,
-    );
-    const replayedDecide = await workflowService.decideDocument(
-      ctx,
-      activeInst2.id,
-      taskRows2[0].id,
-      'APPROVE',
-      activeDetail2.version,
-      approveOpKey,
-    );
-    expect(firstDecide.documentStatus).toBe('APPROVED');
-    expect(replayedDecide.documentStatus).toBe('APPROVED');
+    const firstDecide = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${activeInst2.id}/tasks/${reviewerTask2!.id}/decision`,
+      headers: headers(reviewerToken, tenant.tenantId),
+      payload: {
+        decision: 'APPROVE',
+        expectedVersion: activeDetail2.version,
+        operationKey: approveOpKey,
+      },
+    });
+    const replayedDecide = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${activeInst2.id}/tasks/${reviewerTask2!.id}/decision`,
+      headers: headers(reviewerToken, tenant.tenantId),
+      payload: {
+        decision: 'APPROVE',
+        expectedVersion: activeDetail2.version,
+        operationKey: approveOpKey,
+      },
+    });
+    expect(firstDecide.statusCode).toBe(200);
+    expect(replayedDecide.statusCode).toBe(200);
+    expect(firstDecide.json().result.documentStatus).toBe('APPROVED');
+    expect(replayedDecide.json().result.documentStatus).toBe('APPROVED');
 
     const [cReq1, cReq2] = await Promise.all([
-      hrService.applyWorkflowDecision(ctx, 'HR_RECRUITMENT_REQUISITION', requisitionId, 'APPROVED'),
-      hrService.applyWorkflowDecision(ctx, 'HR_RECRUITMENT_REQUISITION', requisitionId, 'APPROVED'),
+      hrService.applyWorkflowDecision(reviewerCtx, 'HR_RECRUITMENT_REQUISITION', requisitionId, 'APPROVED'),
+      hrService.applyWorkflowDecision(reviewerCtx, 'HR_RECRUITMENT_REQUISITION', requisitionId, 'APPROVED'),
     ]);
     expect(cReq1.status).toBe('APPROVED');
     expect(cReq2.status).toBe('APPROVED');
     await expect(
-      hrService.applyWorkflowDecision(ctx, 'HR_RECRUITMENT_REQUISITION', requisitionId, 'REJECTED'),
+      hrService.applyWorkflowDecision(reviewerCtx, 'HR_RECRUITMENT_REQUISITION', requisitionId, 'REJECTED'),
     ).rejects.toThrow('different final workflow decision');
 
     // 2. HR_ATTENDANCE_CORRECTION (both hr_attendance_corrections & hr_attendance_regularizations)

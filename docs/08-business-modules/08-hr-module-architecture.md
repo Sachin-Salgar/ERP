@@ -545,6 +545,13 @@ passed on commit `c2adb3c09208283b2e83b13f7d7366e06e5623de`, including
 PostgreSQL integration and recruitment Browser E2E. The existing `PENDING`
 status default is retained; no score scale, outcome, or status transition is
 inferred, and no migration was added.
+Workflow decision authorization also enforces ADR-0043 requester
+self-approval prevention: an `APPROVE` decision is rejected when the actor is
+the recorded requester or when the requester identity is missing. The pending
+PostgreSQL regression asserts the API returns 403 without changing the
+workflow instance or task; it has not yet run locally or in CI. This guard
+does not change correction/rejection behavior or claim a broader HR approval
+workflow is complete.
 These browser slices do not establish statutory calculation, payroll close,
 Finance posting, or policy for active employees without an effective salary
 assignment. Approval-required recruitment, ESS authorization, and

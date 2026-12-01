@@ -170,11 +170,17 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-09 — Approval-required recruitment acceptance (NEXT; audit fixture first):**
-verify the authoritative Workflow profile and deterministic CI fixture for an
-approval-required recruitment requisition before adding browser acceptance.
-Test only documented states, permissions, and transitions; if the fixture or
-contract is absent, record the blocker rather than inventing approval rules.
+**HR-SEC-02 — Workflow requester self-approval prevention (IN PROGRESS):**
+the decision repository now rejects approvals by the recorded requester and
+fails closed when the requester identity is missing. The regression test
+asserts HTTP 403 and unchanged workflow/task state, then exercises correction,
+reviewer approval, and replay through the authenticated decision route.
+Typecheck, targeted ESLint, the 9 workflow-service unit tests, and
+`git diff --check` passed locally; exact-commit PostgreSQL integration CI
+remains pending. After CI
+passes, continue to HR-E2E-09: audit the authoritative Workflow profile and
+deterministic CI fixture before adding approval-required recruitment browser
+acceptance; do not invent approval rules if the fixture or contract is absent.
 HR-E2E-08 candidate screening is verified on commit
 `c2adb3c09208283b2e83b13f7d7366e06e5623de` in Backend CI
 [run 46745523034](https://github.com/Sachin-Salgar/ERP/actions/runs/46745523034),
