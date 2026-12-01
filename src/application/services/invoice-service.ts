@@ -82,8 +82,8 @@ export class InvoiceService {
     }
     const target: InvoiceStatus = status === 'REJECTED' ? 'CANCELLED' : 'DRAFT';
     if (current.status === target) return current;
-      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
-        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
+    if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+      throw new ConflictError('Document changed after workflow submission; approval was not applied.');
     if (target === 'DRAFT') return this.get(context, id);
     return this.transition(context, id, target, current.versionNumber);
   }
