@@ -118,3 +118,19 @@ These workflow controls document repository capability. Successful execution, re
 - [Environment Management](./03-environment-management.md)
 - [Containerization](./04-containerization.md)
 - [Backup & Disaster Recovery](./09-backup-disaster-recovery.md)
+
+
+## 13. Current GitHub Actions workflow inventory
+
+The workflow files are the executable source of truth. This inventory describes their current intended scope and limits.
+
+| Workflow | Purpose | Scope and limits |
+|---|---|---|
+| `.github/workflows/backend-ci.yml` — Backend CI | Backend pull-request and main-branch validation | Backend quality/type checks, unit and PostgreSQL integration tests, container build/scan, and browser E2E as configured. Does not validate production secrets or live self-hosted database availability. |
+| `.github/workflows/frontend-ci.yml` — Frontend CI | Flutter client validation | Lockfile-enforced dependency resolution, formatting, analysis, tests, and production Flutter Web compilation. Uses a placeholder API URL; does not test a live deployment. |
+| `.github/workflows/ai-workflow-validation.yml` — AI Workflow Validation | AI workflow and repository policy validation | Validates AI workflow/contracts and repository policy; not a substitute for application tests or security review. |
+| `.github/workflows/ci-sanity.yml` — CI Sanity | Actions smoke check | Confirms a minimal Actions execution path; not a substantive quality gate. |
+| `.github/workflows/backend-release.yml` — Backend Release | Backend container release | Publishes immutable backend container artifacts with SBOM/provenance controls. Publication is not deployment. |
+| `.github/workflows/dependency-security-refresh.yml` — Dependency Security Refresh | Dependency maintenance | Refreshes dependencies, audits npm/pnpm trees, runs backend checks, and proposes changes through a pull request. It must not push dependency changes directly to `main`. |
+
+Dependency refresh is intentionally pull-request based. Branch protection and required status checks are separate governance controls and should be enabled only after all automation is compatible with protected branches. The Frontend CI release build is a compile gate, not an end-to-end deployment check.
