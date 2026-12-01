@@ -9,7 +9,7 @@ import {
   type CustomerPermission,
 } from '../../domain/contracts/customer.js';
 import type { CustomerListQuery, CustomerRecord, CustomerRepository } from '../../domain/contracts/repositories.js';
-import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 
 export interface CustomerContext {
   tenantId: string;
@@ -104,6 +104,7 @@ export class CustomerService {
   async create(context: CustomerContext, input: CustomerInput = {}): Promise<CustomerRecord> {
     await this.authorize(context, CUSTOMER_PERMISSIONS.create);
     const normalized = this.normalizeCustomerInput(input, 'create');
+    await this.validateContactEmailUniqueness(context.tenantId, normalized.contacts);
     return this.transactionRunner.runInTransaction(async () => {
       const customer = await this.repository.create({ ...context, ...normalized, actorUserId: context.userId });
       await this.auditLogger.record(
@@ -145,6 +146,7 @@ export class CustomerService {
     const id = this.validateId(customerId, 'Customer ID');
     const normalized = this.normalizeCustomerInput(input, 'update');
     const expectedVersion = this.validateVersion(input.expectedVersion, 'Expected version');
+    await this.validateContactEmailUniqueness(context.tenantId, normalized.contacts, id);
     return this.transactionRunner.runInTransaction(async () => {
       const customer = await this.repository.update({
         ...context,
@@ -212,6 +214,22 @@ export class CustomerService {
     if (!context.userId?.trim()) throw new UnauthorizedError();
     this.validateId(context.tenantId, 'Tenant ID');
     this.validateId(context.userId, 'User ID');
+  }
+
+  private async validateContactEmailUniqueness(
+    tenantId: string,
+    contacts: unknown,
+    excludeCustomerId?: string,
+  ): Promise<void> {
+    if (!Array.isArray(contacts)) return;
+    for (const contact of contacts) {
+      if (!contact || typeof contact !== 'object') continue;
+      const email = (contact as Record<string, unknown>).email;
+      if (typeof email !== 'string' || email.trim().length === 0) continue;
+      if (await this.repository.hasContactEmail(tenantId, email, excludeCustomerId)) {
+        throw new ConflictError('A contact with this email already exists for the tenant.');
+      }
+    }
   }
 
   private normalizeCustomerInput(input: CustomerInput, operation: 'create' | 'update'): Record<string, unknown> {

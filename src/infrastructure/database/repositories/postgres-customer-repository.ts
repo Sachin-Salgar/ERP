@@ -49,6 +49,20 @@ export class PostgresCustomerRepository implements CustomerRepository {
     }, { userId: input.actorUserId });
   }
 
+  async hasContactEmail(tenantId: string, email: string, excludeCustomerId?: string): Promise<boolean> {
+    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+      const values: unknown[] = [tenantId, email];
+      let sql = `SELECT 1 FROM customer_contacts WHERE tenant_id = $1 AND lower(email::text) = lower($2)`;
+      if (excludeCustomerId) {
+        values.push(excludeCustomerId);
+        sql += ` AND customer_id <> $3`;
+      }
+      sql += ' LIMIT 1';
+      const result = await client.query(sql, values);
+      return (result.rowCount ?? 0) > 0;
+    });
+  }
+
   async getById(tenantId: string, customerIdOrScope: string, maybeCustomerId?: string): Promise<CustomerRecord | null> {
     const customerId = maybeCustomerId ?? customerIdOrScope;
     return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {

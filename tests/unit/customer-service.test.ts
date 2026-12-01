@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { CustomerService } from '../../src/application/services/customer-service.js';
 import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { CustomerRecord, CustomerRepository } from '../../src/domain/contracts/repositories.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../src/domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../src/domain/errors.js';
 
 const context = {
   tenantId: randomUUID(),
@@ -31,6 +31,10 @@ function record(overrides: Partial<CustomerRecord> = {}): CustomerRecord {
 
 class FakeRepository implements CustomerRepository {
   customer = record();
+  contactEmailExists = false;
+  async hasContactEmail() {
+    return this.contactEmailExists;
+  }
   async create() {
     return this.customer;
   }
@@ -122,6 +126,18 @@ describe('CustomerService', () => {
         ],
       }),
     ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('rejects contact emails already used by another customer in the tenant', async () => {
+    const { service, repository } = createService();
+    repository.contactEmailExists = true;
+
+    await expect(
+      service.create(context, {
+        name: 'Acme',
+        contacts: [{ contactPerson: 'One', email: 'one@acme.test' }],
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
   });
 });
 

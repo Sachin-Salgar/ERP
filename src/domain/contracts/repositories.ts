@@ -284,6 +284,7 @@ export interface CustomerRepository {
     actorUserId: string;
     [key: string]: unknown;
   }): Promise<CustomerRecord>;
+  hasContactEmail(tenantId: string, email: string, excludeCustomerId?: string): Promise<boolean>;
   getById(tenantId: string, customerId: string, ...scope: string[]): Promise<CustomerRecord | null>;
   list(tenantId: string, query: CustomerListQuery): Promise<CustomerListResult>;
   update(input: {
