@@ -33,7 +33,9 @@ The provisioner receives three explicitly separated connections:
 
 - `DB_PROVISIONING_DATABASE_URL`: privileged operator connection. Used only to apply the database security/RLS bootstrap and verify database state.
 - `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`. Migrations must execute as the intended migration/object-creating role.
-- `DATABASE_URL`: runtime application connection. Used by the platform administrator bootstrap and later by the application as `erp_app`.
+- `DATABASE_URL`: runtime application connection. Used only by the running application as `erp_app`; it is not used for privileged bootstrap operations.
+
+The initial platform administrator seed is a privileged provisioning operation. The implementation deliberately invokes `seedPlatformAdmin` with `DB_PROVISIONING_DATABASE_URL`, after migrations and the platform security/RLS bootstrap. The seed requires the privileged operator connection because it may create or explicitly recover the platform-level identity; it must not run under the restricted runtime role. The runtime URL is inspected during preflight to verify that it targets the same database, but is not used to seed the administrator.
 
 The privileged provisioning connection must never be supplied to the running web application.
 
@@ -50,7 +52,7 @@ Run all journaled migrations
   ↓
 Run platform security/RLS bootstrap
   ↓
-Bootstrap/verify the initial platform administrator
+Bootstrap/verify the initial platform administrator using the privileged provisioning connection
   ↓
 Verify migration state, roles, platform membership, and RLS
   ↓
@@ -123,14 +125,15 @@ AI agents must:
 3. Never invent a missing migration, role, permission, or provider capability.
 4. Never use `drizzle-kit push` as a production deployment mechanism.
 5. Never grant DDL privileges to `erp_app` to make provisioning pass.
-6. Never place the privileged provisioning URL in application runtime configuration.
-7. Never move privileged provisioning into normal application startup.
-8. Keep normal backend startup runtime-only; run provisioning explicitly through the canonical provisioning command.
-9. Treat `PLATFORM_ADMIN_PASSWORD` as initial-bootstrap input, not an implicit password-reset command.
-10. Use `PLATFORM_ADMIN_RESET_PASSWORD=true` only for an intentional one-shot recovery/reset, then return it to false/unset.
-11. Test the clean-database path in CI before declaring database architecture green.
-12. Test the existing-database/idempotent path.
-13. Update this contract and the authoritative DevOps/security documents when the provisioning architecture changes.
+6. Use the privileged provisioning URL for the initial platform administrator bootstrap; never use the runtime URL for privileged bootstrap operations.
+7. Never place the privileged provisioning URL in application runtime configuration.
+8. Never move privileged provisioning into normal application startup.
+9. Keep normal backend startup runtime-only; run provisioning explicitly through the canonical provisioning command.
+10. Treat `PLATFORM_ADMIN_PASSWORD` as initial-bootstrap input, not an implicit password-reset command.
+11. Use `PLATFORM_ADMIN_RESET_PASSWORD=true` only for an intentional one-shot recovery/reset, then return it to false/unset.
+12. Test the clean-database path in CI before declaring database architecture green.
+13. Test the existing-database/idempotent path.
+14. Update this contract and the authoritative DevOps/security documents when the provisioning architecture changes.
 
 ## Source of truth
 
