@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CreditNoteService, type CreditNoteContext } from '../../src/application/services/credit-note-service.js';
 import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { CreditNoteRecord, CreditNoteRepository } from '../../src/domain/contracts/repositories.js';
-import { ValidationError } from '../../src/domain/errors.js';
+
 
 const context: CreditNoteContext = {
   tenantId: randomUUID(),
@@ -103,5 +103,16 @@ describe('CreditNoteService', () => {
       ValidationError,
     );
   });
+  it('rejects stale workflow decisions before changing a credit note', async () => {
+    const { service, repository } = createService();
+    repository.value = { ...record('DRAFT'), versionNumber: 2 };
+
+    await expect(
+      service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(repository.transitionCalls).toBe(0);
+  });
+
+
 });
 
