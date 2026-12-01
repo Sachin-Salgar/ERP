@@ -28,7 +28,10 @@ Unused service-level methods that could directly approve those records have
 been removed.
 Repeated or concurrent leave-approval callbacks now lock the leave request and
 return an already-final matching decision without consuming its balance or
-writing another usage transaction.
+writing another usage transaction. The PostgreSQL regression test and full
+integration suite passed in Backend CI run
+[46592501769](https://github.com/Sachin-Salgar/ERP/actions/runs/46592501769)
+on commit `d48c8593f7b1c6d06498ea2b273d95594790bc7b`.
 
 Payroll calculation is deterministic from configured salary, attendance, adjustment, loan and reimbursement inputs. Statutory behavior remains configuration-driven; no universal tax, PF, ESI, professional-tax, banking or payment-provider assumptions are embedded.
 

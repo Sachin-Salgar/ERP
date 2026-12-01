@@ -320,7 +320,15 @@ callback now locks the leave request and returns without repeating side effects
 when the same final status is already persisted. A PostgreSQL regression test
 was added. Local unit tests (220), lint, typecheck, and backend build pass;
 local PostgreSQL execution is blocked because `TEST_DATABASE_URL` is not
-configured. Exact-commit CI verification is pending.
+configured. The regression test and full PostgreSQL integration suite (28
+files, 39 tests) passed in Backend CI
+[46592501769](https://github.com/Sachin-Salgar/ERP/actions/runs/46592501769);
+Backend CI, Frontend CI
+[46592501762](https://github.com/Sachin-Salgar/ERP/actions/runs/46592501762),
+and AI Workflow Validation
+[46592501728](https://github.com/Sachin-Salgar/ERP/actions/runs/46592501728)
+passed on commit `d48c8593f7b1c6d06498ea2b273d95594790bc7b`. Backend CI also
+passed Browser E2E.
 
 ## 3. Tenancy, identity and authentication
 

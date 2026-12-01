@@ -40,6 +40,11 @@ Leave workflow callbacks also guard against duplicate balance consumption by
 locking the request and returning when the same final status is already stored;
 the PostgreSQL regression proof is in
 `tests/integration/hr-leave-workflow-idempotency.test.ts`.
+The proof passed in Backend CI
+[46592501769](https://github.com/Sachin-Salgar/ERP/actions/runs/46592501769)
+on commit `d48c8593f7b1c6d06498ea2b273d95594790bc7b`; the full integration
+suite passed (28 files, 39 tests), as did Browser E2E, Frontend CI, and AI
+Workflow Validation.
 
 Sales invoice issuance snapshots UTC issue date, effective `Net N` terms, and
 due date through the Customer credit-day contract. Credit-limit enforcement
