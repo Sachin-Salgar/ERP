@@ -118,11 +118,21 @@ Future<void> _browserBack(WidgetTester tester, String expectedRoute) async {
   expect(AppRouteState.currentRoute.value, equals(expectedRoute));
 }
 
+Future<void> _browserForward(WidgetTester tester, String expectedRoute) async {
+  web.window.history.forward();
+  await _waitFor(tester, _routeContentFinder(expectedRoute));
+  expect(AppRouteState.currentRoute.value, equals(expectedRoute));
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
     'admin browser navigation matrix validates shell, settings, detail routes, history and protected routing',
     (tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
       await _resetBrowserTestState();
       await GetIt.instance.reset();
       await App.init();
@@ -158,6 +168,27 @@ void main() {
       await _browserBack(tester, '/settings/branches');
       expect(find.text('Branches'), findsWidgets);
       expect(find.text('E2E Main Branch'), findsWidgets);
+
+      await _browserForward(
+        tester,
+        '/settings/branches/details/$_branchId',
+      );
+      await _waitFor(tester, find.text('Branch information'));
+      expect(AppRouteState.currentRoute.value,
+          equals('/settings/branches/details/$_branchId'));
+
+      for (final size in const <Size>[
+        Size(1280, 800),
+        Size(768, 1024),
+        Size(390, 844),
+      ]) {
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = size;
+        await _settle(tester);
+        await _waitFor(tester, find.text('Branch information'));
+        expect(tester.takeException(), isNull);
+        expect(find.text('E2E Main Branch'), findsWidgets);
+      }
 
       await _logout(tester);
       await _waitFor(

@@ -155,9 +155,11 @@ run explicitly identifies that branch.
 - The authenticated browser navigation matrix passed without exception
   suppression in Backend CI run
   [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886)
-  on commit `0b118037d5e860154cdbf56fdb116d53bb6e69f9`. Browser forward,
-  refresh/session restoration, and representative responsive-width validation
-  remain pending.
+  on commit `0b118037d5e860154cdbf56fdb116d53bb6e69f9`. The later matrix
+  also expands browser forward and representative desktop/tablet/mobile
+  width validation. Real browser reload/session restoration remains covered
+  by the AuthService restoration unit proof and must not be inferred solely
+  from navigation assertions.
 - No authoritative retention or cleanup period is defined for expired or
   consumed `pending_login_challenges`; lifecycle policy remains a documentation
   and governance gap, so no purge mechanism has been invented.
