@@ -177,7 +177,7 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
       },
     });
     expect(selfApproval.statusCode).toBe(403);
-    expect(selfApproval.json().message).toContain('recorded requester different from the approver');
+    expect(selfApproval.json().error.message).toContain('recorded requester different from the approver');
     await value.adminPool.query(
       'UPDATE workflow_instances SET created_by = NULL WHERE id = $1 AND tenant_id = $2',
       [instances[0].id, tenant.tenantId],
