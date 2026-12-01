@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { InvoiceService, type InvoiceContext } from '../../src/application/services/invoice-service.js';
 import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { InvoiceRecord, InvoiceRepository } from '../../src/domain/contracts/repositories.js';
+import { ConflictError, ValidationError } from '../../src/domain/errors.js';
 
 
 const context: InvoiceContext = {
