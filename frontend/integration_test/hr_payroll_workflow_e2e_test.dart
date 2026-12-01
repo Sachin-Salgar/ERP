@@ -83,7 +83,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'HR payroll calculation, validation, and payslip review use live PostgreSQL-backed APIs',
+    'HR payroll calculation, validation, and close use live PostgreSQL-backed APIs',
     (tester) async {
       web.window.localStorage.clear();
       web.window.sessionStorage.clear();
@@ -259,6 +259,64 @@ void main() {
       expect(num.parse(payslip['gross'].toString()), equals(5000));
       expect(num.parse(payslip['deductions'].toString()), equals(0));
       expect(num.parse(payslip['net'].toString()), equals(5000));
+
+      await expectLater(
+        hrService.closePayroll(runId),
+        throwsA(
+          isA<Exception>().having(
+            (error) => error.toString(),
+            'message',
+            contains('Payroll run must be APPROVED before closing.'),
+          ),
+        ),
+      );
+      await hrService.load('payrollRuns');
+      run = hrService.data['payrollRuns']!.singleWhere(
+        (row) => row['id'] == runId,
+      );
+      expect(run['status'], equals('CALCULATED'));
+
+      final payrollRunsChip = find.widgetWithText(ChoiceChip, 'Payroll Runs');
+      await tester.ensureVisible(payrollRunsChip);
+      await tester.tap(payrollRunsChip);
+      await _waitFor(tester, find.text('Submit Approval'));
+      await tester.tap(find.text('Submit Approval'));
+      await _waitFor(
+        tester,
+        find.text('Payroll submitted for workflow approval'),
+      );
+      run = hrService.data['payrollRuns']!.singleWhere(
+        (row) => row['id'] == runId,
+      );
+      expect(run['status'], equals('APPROVED'));
+
+      final closePayroll = find.text('Close Payroll');
+      await tester.ensureVisible(closePayroll);
+      await tester.tap(closePayroll);
+      await _waitFor(tester, find.text('Payroll run closed'));
+      run = hrService.data['payrollRuns']!.singleWhere(
+        (row) => row['id'] == runId,
+      );
+      expect(run['status'], equals('CLOSED'));
+      expect(find.text('Close Payroll'), findsNothing);
+
+      final finalizedPayslipsButton = find.text('View Payslips');
+      await tester.ensureVisible(finalizedPayslipsButton);
+      await tester.tap(finalizedPayslipsButton);
+      await _waitFor(tester, find.text('FINALIZED'));
+      final finalizedPayslip = hrService.data['payslips']!.singleWhere(
+        (row) => row['employee_id'] == employeeId,
+      );
+      expect(finalizedPayslip['status'], equals('FINALIZED'));
+
+      final periodsChip = find.widgetWithText(ChoiceChip, 'Periods');
+      await tester.ensureVisible(periodsChip);
+      await tester.tap(periodsChip);
+      await _waitFor(tester, find.text(_periodCode));
+      final closedPeriod = hrService.data['payrollPeriods']!.singleWhere(
+        (row) => row['id'] == periodId,
+      );
+      expect(closedPeriod['status'], equals('CLOSED'));
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );
