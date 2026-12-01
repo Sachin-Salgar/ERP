@@ -45,6 +45,8 @@ export class OrderService {
     return this.tx.runInTransaction(async () => {
       const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
       if (!current) throw new NotFoundError('Order not found.');
+      if (current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
       if (current.status !== 'DRAFT')
         throw new ValidationError('Only draft orders can be submitted.');
       return this.workflowRef!.current!.onDocumentSubmitted(
@@ -60,15 +62,20 @@ export class OrderService {
     c: OrderContext,
     id: string,
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+    expectedVersion?: number,
   ) {
     const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
     if (!current) throw new NotFoundError('Order not found.');
     if (status === 'APPROVED') {
       if (current.status === 'CONFIRMED') return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       return this.transition(c, id, 'CONFIRMED', current.versionNumber);
     }
     if (status === 'REJECTED') {
       if (current.status === 'CANCELLED') return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       return this.transition(c, id, 'CANCELLED', current.versionNumber);
     }
     return current;
