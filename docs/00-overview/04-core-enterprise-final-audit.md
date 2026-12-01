@@ -26,8 +26,8 @@ No conflicting authoritative architecture decision was identified during this au
 | Permission-aware navigation | PASS at code/widget level | Route metadata, sidebar and permission tests |
 | Persistent authenticated shell | PASS at code/integration level | Router delegate, AppShell, CI admin/limited-user E2E |
 | Flutter routing | PASS at code/test level | Router parser/delegate and route tests |
-| Browser deep-link/refresh/back-forward matrix | PARTIAL VALIDATION | Backend CI run [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886) passed route/detail navigation, browser back, and protected routing without teardown-exception suppression. Browser forward and authenticated refresh/session restoration remain unverified. |
-| Responsive browser matrix | VALIDATION PENDING | The CI navigation scenario does not test the representative responsive-width matrix. |
+| Browser deep-link/refresh/back-forward matrix | FORWARD/BACK VERIFIED; RELOAD PENDING | Backend CI run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006) passed route/detail navigation, browser back/forward, protected routing, and the navigation matrix on commit `c17b863`. Authenticated session-restoration behavior is unit-tested but real browser reload is still pending. |
+| Responsive browser matrix | VERIFIED AT THREE REPRESENTATIVE WIDTHS | The navigation matrix passed 1280x800, 768x1024, and 390x844 assertions in Backend CI run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006) on commit `c17b863`. |
 | Static security audit | PASS WITH DEPLOYMENT-ONLY ITEMS | `docs/06-security/05-security-audit.md`, local tests, npm audit, Backend CI and Trivy |
 
 ## 3. CI evidence
@@ -38,14 +38,14 @@ This evidence validates the repository-controlled CI environment. It does not co
 
 ## Current validation reconciliation (2026-11-30)
 
-The latest Backend CI run passed the authenticated navigation scenario in run
-[46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886)
-on commit `0b118037d5e860154cdbf56fdb116d53bb6e69f9`. The test passed for
-settings/detail routes, browser back navigation, and protected routing with
-admin and limited-user contexts. The test no longer suppresses the
-`FocusManager` exception; it unfocuses the login field and pumps before
-submission. Browser-forward, refresh-session-restoration, representative
-responsive-width, and production deployment validation remain unverified.
+The latest expanded navigation scenario passed in run
+[46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006)
+on commit `c17b863`. The test passed for settings/detail routes, browser
+back/forward navigation, representative responsive widths, and protected
+routing with admin and limited-user contexts. The test no longer suppresses
+the `FocusManager` exception; it unfocuses the login field and pumps before
+submission. Real browser refresh/session restoration and production deployment
+validation remain unverified.
 
 ## 4. Architecture bypass review
 
@@ -102,6 +102,7 @@ audit date; follow-up run 46490828886 passes the covered assertions without
 exception suppression. Production deployment controls and operational
 assurance remain separate deployment-only evidence.
 
-The remaining refresh/session-restoration and responsive-width checks should
-be validated separately. Sales may proceed without treating this audit as a
-claim that production deployment validation is complete.
+Real browser refresh/session restoration should be validated separately.
+Representative responsive-width validation is complete for 1280x800,
+768x1024, and 390x844. Sales may proceed without treating this audit as a
+claim that real browser reload or production deployment validation is complete.

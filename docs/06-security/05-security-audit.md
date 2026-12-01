@@ -132,7 +132,7 @@ The implementation is aligned with the current security architecture for the ins
 | API validation, errors, pagination, tenant boundaries | PASS | Unit/integration tests and route inspection |
 | Audit, outbox, notifications, worker tenant scope | PASS WITH DEPLOYMENT-ONLY ITEMS | Repository abstractions and tests exist; worker supervision/retention/monitoring remain operational |
 | Dependency/container/CI security | PASS AT MODERATE THRESHOLD | Full and production-only dependency audits passed on the cited commits; Docker CI passed on the latest cited Backend CI run. Published-image registry/runtime evidence remains deployment-specific. |
-| Browser Matrix E2E | CI SCENARIO PASSED; BROWSER-COVERAGE RESIDUALS REMAIN | Run [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886) passed admin/limited-user authenticated route navigation, browser back, and protected routing without teardown-exception suppression. Refresh/session restoration and responsive-width coverage remain unverified. |
+| Browser Matrix E2E | CI SCENARIO PASSED; BROWSER-COVERAGE RESIDUALS REMAIN | Run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006) passed admin/limited-user authenticated route navigation, browser back/forward, protected routing, and representative responsive widths without teardown-exception suppression. Real browser refresh/session restoration remains unverified. |
 
 ## 7. Reconciled Audit Disposition
 

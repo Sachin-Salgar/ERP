@@ -137,16 +137,17 @@ At representative authenticated widths verify:
 - Profile section remains present.
 - Dashboard data remains loaded.
 
-**Current branch CI evidence (2026-11-30):** Backend CI run
-[46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886)
-passed the authenticated settings/detail route, browser-back, and
-protected-routing scenario for admin and limited users on commit
-`0b118037d5e860154cdbf56fdb116d53bb6e69f9`. The test no longer suppresses
-`FocusManager` errors; it unfocuses the login field and pumps before submission.
-The run does not cover the listed viewport widths, browser-forward navigation,
-or refresh/session restoration; those remain pending. Frontend CI run
-[46490829084](https://github.com/Sachin-Salgar/ERP/actions/runs/46490829084)
-also passed Flutter formatting, analysis, and tests on the same commit.
+**Current branch CI evidence (2026-12-01):** Backend CI run
+[46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006)
+passed the authenticated settings/detail route, browser back/forward,
+protected-routing, and representative responsive-width scenario for admin and
+limited users on commit `c17b863`. The test no longer suppresses `FocusManager`
+errors; it unfocuses the login field and pumps before submission. Real browser
+refresh/session restoration remains pending. Frontend CI run
+[46562726984](https://github.com/Sachin-Salgar/ERP/actions/runs/46562726984)
+and AI Workflow Validation run
+[46562727072](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727072)
+also passed on the same commit.
 
 ## 6. Rollout sequence
 
@@ -156,7 +157,7 @@ also passed Flutter formatting, analysis, and tests on the same commit.
 4. Connect sidebar navigation to canonical routing — COMPLETE.
 5. Add route/authorization tests — IMPLEMENTED; validated by repository tests and CI execution for the current E2E scenarios.
 6. Run Flutter analyze/test/build — VALIDATION PENDING for the final release gate.
-7. Run authenticated browser navigation matrix — PARTIALLY VALIDATED; route/detail, back-navigation, and protected-routing scenarios passed without exception suppression in Backend CI run 46490828886. Browser forward, refresh/session restoration, and responsive-width coverage remain pending.
+7. Run authenticated browser navigation matrix — VERIFIED for route/detail, back/forward navigation, protected routing, and representative desktop/tablet/mobile widths in Backend CI run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006) on commit `c17b863`. Real browser refresh/session restoration remains a separate residual.
 8. Commit in small, reversible steps — COMPLETE for the current implementation sequence.
 
 ## 7. Definition of done
@@ -173,9 +174,9 @@ Implementation requirements are complete. Release completion remains gated by ac
 - [x] Permission-aware menus and route guards use shared route metadata for their route contract.
 - [x] Authorization refresh no longer causes a competing route-level permission load.
 - [x] Deterministic CI browser runner executes the existing admin and limited-user Flutter Web E2E scenarios successfully.
-- [ ] Browser back/forward matrix verified (back passed in CI; forward remains pending).
+- [x] Browser back/forward matrix verified in run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006).
 - [ ] Authenticated refresh/session restoration matrix verified.
-- [ ] Representative responsive browser matrix verified.
+- [x] Representative responsive browser matrix verified at 1280x800, 768x1024, and 390x844 in run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006).
 - [ ] Full automated validation gates pass.
 - [ ] Final security/Core Enterprise audit completed.
 

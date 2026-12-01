@@ -117,8 +117,8 @@ run explicitly identifies that branch.
   [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886)
   then passed the browser navigation matrix with `All tests passed` and no
   `FocusManager` exception. The teardown issue is resolved for this covered
-  flow; browser forward, refresh/session restoration, and responsive-width
-  validation remain pending.
+  flow; browser forward and representative desktop/tablet/mobile widths are now
+  covered. Real browser reload restoration remains a separate residual.
 - ADR-0042 consolidated identity/tenancy zero-state acceptance passed against a temporary local PostgreSQL database: all migrations from zero, production bootstrap CLI, platform and tenant HTTP authentication/context, tenant isolation, platform-to-tenant separation, membership revocation, audit attribution, and audit-failure rollback.
 - Focused ADR-0042 proof on `audit/strict-architecture-proof-20260908`: `npx vitest run --config vitest.integration.config.ts tests/integration/authentication-flow.test.ts tests/integration/authorization-flow.test.ts tests/integration/phase2-platform-security.test.ts tests/integration/zero-state-platform-acceptance.test.ts tests/integration/tenant-rls.test.ts tests/integration/custom-tenant-seed.test.ts --reporter=basic` → **6 files / 9 tests passed**. The zero-state test now resolves its temporary database through the administrative integration configuration rather than application `DATABASE_URL`.
 - `npm run typecheck`, `npm run lint -- --no-fix`, `python tools/ai/validate_ai_workflow.py`, `python tools/ai/repository_scanner.py`, `npm run db:diagnose`, and `git diff --check` passed for this proof run.
@@ -187,8 +187,8 @@ Prerequisites already satisfied:
 
 - Core Enterprise architecture and security gate is complete; the previously
   reported navigation scenario passes in CI without teardown-exception
-  suppression. Refresh, session-restoration, and responsive-width checks remain
-  pending.
+  suppression. Browser back/forward and representative responsive widths are
+  verified; real browser refresh/session restoration remains pending.
 - ADR-0042 tenant/platform identity, session, and RLS foundations are in place.
 - ADR-0041 branch working-context and authorization implementation and focused
   proofs are in place.
@@ -201,9 +201,10 @@ Remaining blockers and residuals:
 
 - Procurement Purchase v1 is complete for its bounded implementation and
   validation scope; broader Procurement capabilities remain out of scope.
-- Browser navigation routes and back navigation pass in CI without teardown
-  exception suppression. Browser forward, refresh/session restoration, and
-  representative responsive-width validation remain pending.
+- Browser navigation routes and back/forward navigation pass in CI without
+  teardown-exception suppression. Representative 1280x800, 768x1024, and
+  390x844 widths pass; real browser refresh/session restoration remains
+  pending.
 - Purchase returns, RFQ/supplier quotations, vendor invoices, and payment
   processing remain outside Purchase v1 and are not part of this task.
 
@@ -297,9 +298,9 @@ advanced Workflow/BPM capabilities are implemented or independently validated.
 | Tenant RLS integration tests                               | **COMPLETED**                                | Current integration coverage proves tested transaction-local tenant isolation behavior.                                                                                                                                              |
 | Backend unit/integration CI                                | **COMPLETED**                                | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023) passed quality/typecheck/unit/build/Docker, production and full dependency audits, PostgreSQL integration, and Browser E2E. |
 | Flutter unit/widget tests                                  | **COMPLETED**                                | Flutter format, analyzer, and test steps passed in Frontend CI run [46467712088](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712088). Browser navigation and responsive validation are tracked separately. |
-| Flutter frontend→backend E2E                               | **PARTIAL**                                   | Admin/limited-user E2E and the authenticated route/back-navigation matrix passed without teardown-exception suppression in Backend CI run [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886) on commit `0b118037d5e860154cdbf56fdb116d53bb6e69f9`. Browser forward, refresh/session restoration, and responsive widths remain unverified. |
+| Flutter frontend→backend E2E                               | **PARTIAL**                                   | Admin/limited-user E2E and the authenticated route/back/forward-navigation matrix passed without teardown-exception suppression in Backend CI run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006) on commit `c17b863`; three representative responsive widths passed. Real browser refresh/session restoration remains pending. |
 | Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Full and production dependency audits passed at the configured moderate threshold on commit `340c126` (Backend CI run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence. |
-| CORE final completion audit                                | **COMPLETED WITH BROWSER-COVERAGE RESIDUALS** | The navigation scenario passed without teardown-exception suppression in run [46490828886](https://github.com/Sachin-Salgar/ERP/actions/runs/46490828886); browser forward, refresh/session restoration, and responsive-width validation remain pending. |
+| CORE final completion audit                                | **COMPLETED WITH BROWSER-COVERAGE RESIDUALS** | The expanded navigation scenario passed without teardown-exception suppression in run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006); browser back/forward and representative responsive widths pass, while real browser refresh/session restoration remains pending. |
 | Production deployment validation                           | **IMPLEMENTED — VALIDATION PENDING**         | Frontend/backend/database deployment remains provider-specific; broader release validation remains.                                                                                                                                |
 
 ## 7. Business modules — implementation queue
@@ -477,8 +478,8 @@ passed the authenticated route/navigation matrix, including settings/detail
 routes, browser back navigation, and protected routing for admin and limited
 users on commit `0b118037d5e860154cdbf56fdb116d53bb6e69f9`. The test passes
 without filtering the previously reported `FocusManager` exception. Browser
-forward navigation, authenticated refresh/session restoration, representative
-responsive widths, and production deployment remain unverified.
+forward navigation and representative responsive widths are verified; real
+browser refresh/session restoration and production deployment remain residual.
 
 **Roadmap rule:** a verification item is not marked COMPLETED until actual repository/CI/deployment evidence supports it.
 
