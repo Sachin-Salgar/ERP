@@ -479,8 +479,8 @@ out-of-order check-out rejection, and limited-user UI/API denial. Backend CI
 passed on commit `284b98acf78b273b9b16cde23dee5693db052c15`. The test does not
 establish cross-tenant or cross-branch isolation; those guarantees continue to
 rely on the PostgreSQL authorization proof suite. The bounded recruitment
-workflow below is now covered; broader recruitment, payroll, and ESS browser
-acceptance remains outstanding.
+workflow below is covered; interview evaluation, payroll calculation/review,
+and ESS authorization acceptance remain separately bounded or outstanding.
 
 The `feat/hr-completion` branch also adds a live leave request/balance browser
 slice: it configures an annual leave type, initializes a branch employee's
@@ -526,13 +526,16 @@ requisition fixture reached `APPROVED` without an approval-required human task.
 No migration was added.
 
 Dedicated live coverage now includes employee/attendance, leave,
-requisition/application, accepted-offer onboarding, and employee lifecycle
-slices. Payroll calculation/review Browser E2E is the next in-progress slice;
-ESS, approval-required workflows, and talent/compliance flows remain
-outstanding. An active employee without an effective salary assignment is
-currently included with a zero-gross payslip, but the expected policy is not
-defined in the authoritative architecture; no behavior change is inferred.
-HR remains PARTIAL.
+requisition/application, accepted-offer onboarding, employee lifecycle, and
+payroll calculation/review slices. Backend CI
+[run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805)
+passed on commit `0601eaebfe5170d3dce62aa2056d04ee7ccf795c`; the payroll test
+verifies a configured salary, period/run creation, calculation, validation,
+and persisted payslip. It does not establish statutory calculation, payroll
+close, Finance posting, or policy for active employees without an effective
+salary assignment. ESS authorization, interview evaluation, approval-required
+workflows, and talent/compliance acceptance remain outstanding. HR remains
+PARTIAL.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay

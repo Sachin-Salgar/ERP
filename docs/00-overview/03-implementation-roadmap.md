@@ -170,19 +170,24 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-06 — PostgreSQL-backed payroll calculation and review (IN PROGRESS):**
-run before the other HR browser fixtures so it starts with a deterministic
-employee set. Create an employee with a configured salary assignment, payroll
-period, and run through the Flutter workspace; calculate, validate, and verify
-persisted run/payslip results through the live PostgreSQL-backed API. Keep this
-slice within HR-owned calculation and validation: do not infer statutory rules,
-close the run, or stage a Finance posting. An active employee without an
-effective salary assignment currently receives a zero-gross payslip; the
-required inclusion/exclusion policy is undocumented and remains a separate
-business decision (HR-PAY-01). This slice does not resolve it. HR remains
-PARTIAL. The next Sales credit-exposure unit remains blocked until Finance
-publishes an authoritative receivable-balance and settlement contract. Sales
-must not estimate exposure from its own invoices or query Finance tables.
+**HR-E2E-07 — PostgreSQL-backed recruitment interview scheduling and evaluation (NEXT):**
+extend the existing recruitment browser flow after application creation to
+schedule an interview and record/reload its evaluation through the Flutter UI
+and live API. Assert persistence and linkage only; do not infer a rating scale
+or approval behavior. Candidate screening remains a separate gap because no
+screening workflow is exposed in the current Flutter recruitment workspace.
+HR-E2E-06 payroll calculation/review is verified on commit `0601eae` in
+Backend CI [run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805).
+It created a configured salary assignment, period and run; calculated and
+validated the run; and verified the HR-owned persisted payslip. This did not
+resolve HR-PAY-01 (policy for active employees without effective salary), add
+statutory behavior, close payroll, or stage Finance posting. HR remains
+PARTIAL. Employee ESS acceptance is blocked by HR-ESS-01 until the role/route
+authorization contract is resolved; do not grant employee users a permission
+that also exposes branch-scoped HR request lists without an authoritative rule.
+The next Sales credit-exposure unit remains blocked until Finance publishes an
+authoritative receivable-balance and settlement contract. Sales must not
+estimate exposure from its own invoices or query Finance tables.
 
 HR's bounded workflow submission path has also been hardened: branch context is
 required, retries reuse a running instance, corrected resubmissions use a new
@@ -217,10 +222,12 @@ and AI Workflow Validation
 passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
 Docker build, Flutter tests/release build, and AI workflow validation. HR
 remains PARTIAL overall pending cross-service HR/Workflow consistency
-resolution, broader live browser acceptance for remaining recruitment,
-payroll/ESS, and an authoritative downstream Finance payroll-posting contract.
-The leave request/balance, bounded requisition/application, and employee
-lifecycle browser slices below are verified in Backend CI.
+resolution, remaining recruitment screening/interview acceptance, broader
+payroll policy/statutory coverage, ESS authorization resolution, and an
+authoritative downstream Finance payroll-posting contract.
+The leave request/balance, bounded requisition/application/onboarding, employee
+lifecycle, and payroll calculation/review browser slices below are verified
+in Backend CI.
 
 ## HR Completion branch — milestone HR-E2E-01 (verified)
 
@@ -274,11 +281,21 @@ Audit findings:
   acceptance verifies accepted-offer conversion, branch assignment, hired
   application, open onboarding record, JOIN history, pre-acceptance rejection,
   and duplicate-conversion rejection.
-- **HR-E2E-06 (P1, in progress):** live payroll UI acceptance will configure a
-  salary assignment and period, calculate and validate a run, and verify the
-  resulting HR-owned run/payslip state without claiming Finance posting or
-  undocumented statutory behavior. Payroll behavior for active employees with
-  no effective salary remains a product decision, not an inferred rule.
+- **HR-E2E-06 (P1, verified):** the live payroll UI creates an employee and
+  configured salary assignment, payroll period, and run; calculates and
+  validates it; and verifies persisted run totals and payslip. Backend CI
+  [run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805)
+  passed on `0601eaebfe5170d3dce62aa2056d04ee7ccf795c`. Statutory calculation,
+  payroll close, Finance posting, and HR-PAY-01 remain outside this acceptance.
+- **HR-E2E-07 (P1, next):** extend live recruitment browser acceptance through
+  interview scheduling and evaluation persistence without inventing score
+  scales or approval rules. Candidate screening is not exposed in the current
+  Flutter workspace and remains incomplete.
+- **HR-ESS-01 (P1, blocked):** resolve how employee-self-service permissions
+  differ from branch-level HR access before granting `hr.employee_request.read`
+  to employee users. The dedicated ESS endpoint is caller-linked, but the
+  generic employee-request list is branch-scoped and the current leave route
+  requires `hr.leave_request.read`; do not infer a safe role/route contract.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently
@@ -360,8 +377,35 @@ Audit findings:
   PostgreSQL integration, the extended recruitment Browser E2E, and the
   employee-lifecycle regression step.
 - **Migration impact:** none.
-- **Remaining:** broader recruitment and workflow acceptance, payroll, and ESS
-  remain separate slices.
+- **Remaining:** screening/interview and approval-required recruitment
+  acceptance, payroll policy/statutory/Finance boundaries, and ESS
+  authorization/acceptance remain separate slices.
+
+### Milestone HR-E2E-06 — Payroll calculation and review (verified)
+
+- **Scope:** the live Flutter workspace creates an employee, salary structure
+  and effective salary assignment, payroll period, and payroll run; calculates
+  and validates the run; and reviews its persisted payslip.
+- **Acceptance:** the isolated PostgreSQL fixture contains one active HR
+  employee; the calculated run has one payslip with the configured salary and
+  a `PASSED` validation result. The test does not infer statutory rules, close
+  the run, stage Finance posting, or establish behavior for employees without
+  effective salary assignments.
+- **Determinism and cleanup:** fixed employee, salary structure, period, and
+  effective-date fixtures run first among HR Browser E2E tests in the
+  disposable PostgreSQL CI database.
+- **Local evidence:** `dart format`, targeted Flutter analysis,
+  `node --check scripts/ci/seed-e2e.js`, AI workflow validation, and
+  `git diff --check` passed. Live PostgreSQL browser execution is verified by
+  CI rather than claimed locally.
+- **CI evidence:** Backend CI
+  [run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805)
+  passed on `0601eaebfe5170d3dce62aa2056d04ee7ccf795c`, including PostgreSQL
+  integration, payroll Browser E2E, quality/typecheck/unit/build/Docker, and
+  dependency security audits.
+- **Migration impact:** none.
+- **Remaining:** HR-PAY-01, statutory/jurisdictional breadth, approval/close,
+  and the Finance payroll contract remain unresolved or unverified.
 
 ### Payroll audit finding HR-PAY-01 — Active employees without salary
 
@@ -619,7 +663,7 @@ Project Management is explicitly removed/deferred and is not an implementation t
 | 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
 | 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.** |
 | 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
-| 7        | Human Resources    | **PARTIAL (Foundation hardening & Flutter domain workflows verified in PR #63)** — branch-scope authorization (`hr-scope.ts`, `0027`), 5 workflow callback replay suites, domain validation (`hr-validation.ts`), and modular Flutter HR workspaces (`/hr`, employee details, attendance, leave/ESS, recruitment, payroll, talent/compliance) pass CI PostgreSQL 18 and Flutter checks; Finance GL consumer, cross-service HR/Workflow atomicity, and dedicated live HR E2E scenarios remain. |
+| 7        | Human Resources    | **PARTIAL — bounded live PostgreSQL Browser E2E HR-E2E-01–06 verified on `feat/hr-completion` through `0601eaeb`; employee/attendance, leave, recruitment/onboarding, lifecycle, and payroll calculation/review are covered.** ESS authorization, candidate screening/interview acceptance, HR-PAY-01, statutory breadth, HR/Workflow consistency, and Finance payroll posting remain open. |
 | 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
 | 9        | Quality Management | **PENDING**                                                                                                                                                                                                           |
 | 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                           |
