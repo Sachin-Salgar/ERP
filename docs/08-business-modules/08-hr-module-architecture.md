@@ -537,11 +537,18 @@ and persisted payslip. Backend CI
 passed on commit `96741f3331bd76411526e32931030b7cfd25052d`; the recruitment
 test verifies interview scheduling and evaluation persistence, including
 malformed-score rejection. No score scale or approval decision is inferred.
-Neither slice establishes statutory calculation, payroll close, Finance
-posting, or policy for active employees without an effective salary
-assignment. Candidate screening UI, ESS authorization, approval-required
-workflows, and talent/compliance acceptance remain outstanding. HR remains
-PARTIAL.
+HR-E2E-08 adds a live candidate-screening workflow that records and reloads
+screening date and notes linked to an existing candidate/application, and
+rejects an application paired with a different candidate. Backend CI
+[run 46745523034](https://github.com/Sachin-Salgar/ERP/actions/runs/46745523034)
+passed on commit `c2adb3c09208283b2e83b13f7d7366e06e5623de`, including
+PostgreSQL integration and recruitment Browser E2E. The existing `PENDING`
+status default is retained; no score scale, outcome, or status transition is
+inferred, and no migration was added.
+These browser slices do not establish statutory calculation, payroll close,
+Finance posting, or policy for active employees without an effective salary
+assignment. Approval-required recruitment, ESS authorization, and
+talent/compliance acceptance remain outstanding. HR remains PARTIAL.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay

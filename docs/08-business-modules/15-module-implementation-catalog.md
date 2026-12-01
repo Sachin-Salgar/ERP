@@ -18,17 +18,21 @@ scope.
 
 The `feat/hr-completion` branch adds PostgreSQL-backed employee/attendance,
 leave request/balance, bounded recruitment/onboarding, employee lifecycle,
-payroll calculation/review, and interview scheduling/evaluation browser flows.
-Interview acceptance passed Backend CI
-[run 46730502499](https://github.com/Sachin-Salgar/ERP/actions/runs/46730502499)
+payroll calculation/review, interview scheduling/evaluation, and candidate
+screening browser flows. Candidate screening passed Backend CI
+[run 46745523034](https://github.com/Sachin-Salgar/ERP/actions/runs/46745523034)
+on `c2adb3c09208283b2e83b13f7d7366e06e5623de`; it verifies date/notes and
+candidate/application linkage and rejects a mismatched candidate/application
+pair. The test retains the existing `PENDING` default and does not define a
+score scale, outcome, or status transition. Interview acceptance passed Backend
+CI [run 46730502499](https://github.com/Sachin-Salgar/ERP/actions/runs/46730502499)
 on `96741f3331bd76411526e32931030b7cfd25052d`; it verifies interview and
-evaluation linkage and rejects malformed score input without persistence. It
-does not define a score scale or approval decision. The payroll evidence
-verifies a configured-salary run, not statutory behavior, payroll close,
-Finance posting, or the unresolved no-effective-salary policy. This branch
-evidence does not change the current `main` baseline or HR's overall
-**PARTIAL** state. Candidate-screening acceptance and ESS authorization remain
-open; see the HR implementation-status audit.
+evaluation linkage and rejects malformed score input without persistence. The
+payroll evidence verifies a configured-salary run, not statutory behavior,
+payroll close, Finance posting, or the unresolved no-effective-salary policy.
+This branch evidence does not change the current `main` baseline or HR's
+overall **PARTIAL** state. Approval-required recruitment and ESS authorization
+remain open; see the HR implementation-status audit.
 
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)
@@ -113,7 +117,7 @@ A feature appearing in an architecture document is not treated as proof that it 
 | Inventory | Warehouse, stock, reservations, fulfillment/return, item master | Implemented bounded operational slice | inventory-service and item-master-service plus routes/repositories/migrations |
 | Manufacturing | Machine/capability, process/routing, work order, task sheet, material requisition/issue, readiness, production, quality output, return, variance | Implemented execution slice | manufacturing-machine-service and manufacturing-execution-service plus routes/repositories/migrations |
 | Finance | Accounting, receivables/payables, posting, financial controls | Architecture-defined; no full Finance application-service surface identified in this audit | Finance architecture + bounded integration contracts/ADRs |
-| HR | Employee, organization, ERP access, recruitment, attendance, leave, payroll, statutory configuration, ESS, performance, training, compliance/ER, reporting | Bounded / Partial | hr-service, identity-provisioning-service, HR routes/repositories/migrations/frontend; PostgreSQL-backed browser slices HR-E2E-01 through HR-E2E-07 are verified on `feat/hr-completion` through `96741f3`; see the HR implementation-status audit for exact evidence and remaining boundaries. Payroll calculation/review and interview scheduling/evaluation are verified bounded slices; candidate screening, ESS authorization, approval-required workflows, HR-PAY-01, statutory coverage, and Finance posting remain open. The branch is not merged. |
+| HR | Employee, organization, ERP access, recruitment, attendance, leave, payroll, statutory configuration, ESS, performance, training, compliance/ER, reporting | Bounded / Partial | hr-service, identity-provisioning-service, HR routes/repositories/migrations/frontend; PostgreSQL-backed browser slices HR-E2E-01 through HR-E2E-08 are verified on `feat/hr-completion` through `c2adb3c`; see the HR implementation-status audit for exact evidence and remaining boundaries. Payroll calculation/review, interview scheduling/evaluation, and candidate screening are verified bounded slices; ESS authorization, approval-required workflows, HR-PAY-01, statutory coverage, and Finance posting remain open. The branch is not merged. |
 | CRM | CRM/customer relationship and customer-facing sales support | Architecture-only in current backend service surface | CRM architecture |
 | Quality Management | Specifications, inspections, sampling, NCR, CAPA, audits, supplier/customer quality, analytics | Architecture-only in current backend service surface | Quality architecture |
 | Asset Maintenance | Asset registry, hierarchy, lifecycle, warranty/contracts, condition, maintenance, spares, resources, cost/KPIs | Architecture-only in current backend service surface | Asset Maintenance architecture |
