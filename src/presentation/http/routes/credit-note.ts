@@ -75,7 +75,22 @@ const routes: FastifyPluginAsync = async (f) => {
       creditNote: out(await f.creditNoteService.update(ctx(r), requestParam(r.params, 'id') ?? '', r.body)),
     }),
   );
-  for (const s of ['issue', 'cancel'] as const)
+  f.post(
+    '/sales/credit-notes/:id/issue',
+    { preHandler: [requireAuth, requirePermission('sales.credit_note.issue')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      const id = requestParam(r.params, 'id') ?? '';
+      const workflow = await f.creditNoteService.submitForApproval(
+        ctx(r),
+        id,
+        typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+      );
+      const creditNote = await f.creditNoteService.get(ctx(r), id);
+      return { success: true, creditNote: out(creditNote), workflow };
+    },
+  );
+  for (const s of ['cancel'] as const)
     f.post(
       `/sales/credit-notes/:id/${s}`,
       { preHandler: [requireAuth, requirePermission(`sales.credit_note.${s}`)] },
@@ -85,7 +100,7 @@ const routes: FastifyPluginAsync = async (f) => {
           await f.creditNoteService.transition(
             ctx(r),
             requestParam(r.params, 'id') ?? '',
-            s === 'issue' ? 'ISSUED' : 'CANCELLED',
+            'CANCELLED',
             r.body.expectedVersion,
           ),
         ),

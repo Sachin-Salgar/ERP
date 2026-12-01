@@ -71,7 +71,22 @@ const invoiceRoutes: FastifyPluginAsync = async (f) => {
       invoice: out(await f.invoiceService.update(ctx(r), requestParam(r.params, 'id') ?? '', r.body)),
     }),
   );
-  for (const s of ['issue', 'cancel'] as const)
+  f.post(
+    '/sales/invoices/:id/issue',
+    { preHandler: [requireAuth, requirePermission('sales.invoice.issue')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      const id = requestParam(r.params, 'id') ?? '';
+      const workflow = await f.invoiceService.submitForApproval(
+        ctx(r),
+        id,
+        typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+      );
+      const invoice = await f.invoiceService.get(ctx(r), id);
+      return { success: true, invoice: out(invoice), workflow };
+    },
+  );
+  for (const s of ['cancel'] as const)
     f.post(
       `/sales/invoices/:id/${s}`,
       { preHandler: [requireAuth, requirePermission(`sales.invoice.${s}`)] },
@@ -81,7 +96,7 @@ const invoiceRoutes: FastifyPluginAsync = async (f) => {
           await f.invoiceService.transition(
             ctx(r),
             requestParam(r.params, 'id') ?? '',
-            s === 'issue' ? 'ISSUED' : 'CANCELLED',
+            'CANCELLED',
             r.body.expectedVersion,
           ),
         ),

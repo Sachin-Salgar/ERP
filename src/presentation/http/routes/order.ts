@@ -72,6 +72,21 @@ const orderRoutes: FastifyPluginAsync = async (f) => {
       };
     },
   );
+  f.post(
+    '/sales/orders/:id/confirm',
+    { preHandler: [requireAuth, requirePermission('sales.order.confirm')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      const id = requestParam(r.params, 'id') ?? '';
+      const workflow = await f.orderService.submitForApproval(
+        ctx(r),
+        id,
+        typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+      );
+      const order = await f.orderService.get(ctx(r), id);
+      return { success: true, order: out(order), workflow };
+    },
+  );
   for (const s of ['cancel', 'close'] as const)
     f.post(
       `/sales/orders/:id/${s}`,

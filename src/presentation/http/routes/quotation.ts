@@ -88,6 +88,21 @@ const quotationRoutes: FastifyPluginAsync = async (f) => {
       };
     },
   );
+  f.post(
+    '/sales/quotations/:id/send',
+    { preHandler: [requireAuth, requirePermission('sales.quotation.send')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      const id = requestParam(r.params, 'id') ?? '';
+      const workflow = await f.quotationService.submitForApproval(
+        ctx(r),
+        id,
+        typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+      );
+      const quotation = await f.quotationService.get(ctx(r), id);
+      return { success: true, quotation: out(quotation), workflow };
+    },
+  );
   for (const s of ['accept', 'reject', 'expire', 'cancel'] as const)
     f.post(
       `/sales/quotations/:id/${s}`,
