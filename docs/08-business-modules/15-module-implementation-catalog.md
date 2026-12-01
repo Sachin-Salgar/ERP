@@ -31,6 +31,12 @@ Sales invoice issuance snapshots UTC issue date, effective `Net N` terms, and
 due date through the Customer credit-day contract. Credit-limit enforcement
 remains blocked because the bounded Finance contract does not expose
 authoritative receivable exposure or payment settlement.
+The payment-term implementation at commit
+`70d49b008cdff559d1d7a619ec61d827a2a97def` passed Backend CI
+[46586995523](https://github.com/Sachin-Salgar/ERP/actions/runs/46586995523)
+and Frontend CI
+[46586995530](https://github.com/Sachin-Salgar/ERP/actions/runs/46586995530),
+including PostgreSQL integration and Browser E2E.
 
 ## Purpose
 

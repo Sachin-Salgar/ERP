@@ -445,6 +445,18 @@ payment terms, and due date from Customer `creditDays` (null defaults to 30,
 range 0–365). Finance-owned credit-exposure enforcement remains blocked until
 Finance publishes an authoritative receivables/settlement contract; Sales does
 not calculate exposure from Sales invoices.
+
+**2026-12-01 invoice payment-term vertical:** commit
+`70d49b008cdff559d1d7a619ec61d827a2a97def` passed Backend CI
+[46586995523](https://github.com/Sachin-Salgar/ERP/actions/runs/46586995523)
+and Frontend CI
+[46586995530](https://github.com/Sachin-Salgar/ERP/actions/runs/46586995530).
+Backend CI included dependency audits, typecheck, unit/build/Docker checks,
+PostgreSQL integration, and Browser E2E on PostgreSQL 18. Locally, unit tests,
+typecheck, lint, build, migration-recovery validation, Flutter analysis, web
+build, and focused Sales Flutter tests passed. Local PostgreSQL integration
+could not run because `TEST_DATABASE_URL` is not configured; CI supplied that
+database validation.
 Sales administration
 and lifecycle frontend coverage is implemented, including confirmed-order to
 delivery creation; historical quotation rows without authoritative context
