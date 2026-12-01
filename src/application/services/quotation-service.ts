@@ -15,6 +15,7 @@ import {
   type QuotationPermission,
   type QuotationStatus,
 } from '../../domain/contracts/quotation.js';
+import type { WorkflowService } from './workflow-service.js';
 
 export interface QuotationContext {
   tenantId: string;
@@ -44,7 +45,39 @@ export class QuotationService {
     private readonly tx: QuotationTransactionRunner,
     private readonly pricing?: TransactionPriceResolver,
     private readonly discounts?: TransactionDiscountResolver,
+    private readonly workflowRef?: { current?: Pick<WorkflowService, 'onDocumentSubmitted'> },
   ) {}
+  async submitForApproval(c: QuotationContext, id: string, expectedVersion: number) {
+    await this.authorize(c, QUOTATION_PERMISSIONS.send);
+    this.id(id, 'Quotation ID');
+    this.version(expectedVersion);
+    if (!this.workflowRef?.current)
+      throw new ValidationError('Workflow service is not configured.');
+    return this.tx.runInTransaction(async () => {
+      const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
+      if (!current) throw new NotFoundError('Quotation not found.');
+      if (current.status !== 'DRAFT')
+        throw new ValidationError('Only draft quotations can be submitted.');
+      return this.workflowRef!.current!.onDocumentSubmitted(
+        c as any,
+        'SALES_QUOTATION',
+        id,
+        expectedVersion,
+        `sales-quotation:${id}:v${expectedVersion}`,
+      );
+    });
+  }
+  async applyWorkflowDecision(
+    c: QuotationContext,
+    id: string,
+    status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+  ) {
+    const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
+    if (!current) throw new NotFoundError('Quotation not found.');
+    if (status === 'APPROVED') return this.transition(c, id, 'SENT', current.versionNumber);
+    if (status === 'REJECTED') return this.transition(c, id, 'REJECTED', current.versionNumber);
+    return current;
+  }
 
   async create(
     c: QuotationContext,

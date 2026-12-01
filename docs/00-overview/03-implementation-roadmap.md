@@ -242,6 +242,12 @@ and AI Workflow Validation run
 [46571115767](https://github.com/Sachin-Salgar/ERP/actions/runs/46571115767)
 passed on commit `469b208136a17f9deff22a1aa669e2c1f3c094d2`.
 
+**2026-12-01 bounded Sales workflow expansion:** Sales Quotation, Order,
+Invoice, Return, and Credit Note submission surfaces now use canonical
+Workflow/BPM callback handlers. Module lifecycle states and Tax/Finance/
+Inventory invariants remain owned by the respective Sales application
+services. Exact-commit CI verification for this expansion is pending.
+
 ## 3. Tenancy, identity and authentication
 
 | Area                                       | Status                               | Current implementation / remaining work                                                                                                                                            |

@@ -50,7 +50,11 @@ Sales Return approval is now connected to the canonical Workflow/BPM engine. Sal
 
 ## IMPLEMENTATION STATUS
 
-**IMPLEMENTED — BOUNDED SALES RETURN WORKFLOW INTEGRATION**. The integration is limited to the currently implemented Workflow/BPM foundation described by ADR-0043; future workflow capabilities are not implied.
+**IMPLEMENTED — BOUNDED SALES WORKFLOW INTEGRATION**. Sales Quotation, Order,
+Invoice, Return, and Credit Note submission routes use canonical Workflow/BPM
+callbacks. The integration is limited to the currently implemented
+Workflow/BPM foundation described by ADR-0043; richer rule evaluation,
+delegation execution, and escalation remain future verticals.
 
 ## Approved Sales commercial and approval rules
 

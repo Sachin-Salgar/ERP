@@ -10,6 +10,7 @@ import {
 } from '../../domain/contracts/credit-note.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import type { FinancePostingPort } from '../../domain/contracts/sales-dependencies.js';
+import type { WorkflowService } from './workflow-service.js';
 export interface CreditNoteContext {
   tenantId: string;
   branchId: string;
@@ -33,7 +34,43 @@ export class CreditNoteService {
     private readonly audit: AuditLogger,
     private readonly tx: CreditNoteTransactionRunner,
     private readonly finance?: FinancePostingPort,
+    private readonly workflowRef?: { current?: Pick<WorkflowService, 'onDocumentSubmitted'> },
   ) {}
+  async submitForApproval(c: CreditNoteContext, id: string, expectedVersion: number) {
+    await this.authorize(c, CREDIT_NOTE_PERMISSIONS.issue);
+    this.id(id, 'Credit Note ID');
+    this.version(expectedVersion);
+    if (!this.workflowRef?.current)
+      throw new ValidationError('Workflow service is not configured.');
+    return this.tx.runInTransaction(async () => {
+      const current = await this.repository.getById(
+        c.tenantId,
+        c.branchId,
+        c.financialYearId,
+        id,
+      );
+      if (!current) throw new NotFoundError('Credit Note not found.');
+      if (current.status !== 'DRAFT')
+        throw new ValidationError('Only draft credit notes can be submitted.');
+      return this.workflowRef!.current!.onDocumentSubmitted(
+        c as any,
+        'SALES_CREDIT_NOTE',
+        id,
+        expectedVersion,
+        `sales-credit-note:${id}:v${expectedVersion}`,
+      );
+    });
+  }
+  async applyWorkflowDecision(
+    c: CreditNoteContext,
+    id: string,
+    status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+  ) {
+    const current = await this.get(c, id);
+    if (status === 'APPROVED') return this.transition(c, id, 'ISSUED', current.versionNumber);
+    if (status === 'REJECTED') return this.transition(c, id, 'CANCELLED', current.versionNumber);
+    return current;
+  }
   async create(
     c: CreditNoteContext,
     input: { returnId: string; idempotencyKey: string; notes?: string | null },

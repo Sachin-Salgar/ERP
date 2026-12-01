@@ -57,7 +57,22 @@ const orderRoutes: FastifyPluginAsync = async (f) => {
       order: out(await f.orderService.delete(ctx(r), requestParam(r.params, 'id') ?? '')),
     }),
   );
-  for (const s of ['confirm', 'cancel', 'close'] as const)
+  f.post(
+    '/sales/orders/:id/submit',
+    { preHandler: [requireAuth, requirePermission('sales.order.confirm')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      return {
+        success: true,
+        workflow: await f.orderService.submitForApproval(
+          ctx(r),
+          requestParam(r.params, 'id') ?? '',
+          typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+        ),
+      };
+    },
+  );
+  for (const s of ['cancel', 'close'] as const)
     f.post(
       `/sales/orders/:id/${s}`,
       { preHandler: [requireAuth, requirePermission(`sales.order.${s}`)] },
@@ -67,7 +82,7 @@ const orderRoutes: FastifyPluginAsync = async (f) => {
           await f.orderService.transition(
             ctx(r),
             requestParam(r.params, 'id') ?? '',
-            s === 'confirm' ? 'CONFIRMED' : s === 'cancel' ? 'CANCELLED' : 'CLOSED',
+            s === 'cancel' ? 'CANCELLED' : 'CLOSED',
             r.body.expectedVersion,
           ),
         ),

@@ -17,6 +17,21 @@ function out(x: InvoiceRecord) {
 }
 const invoiceRoutes: FastifyPluginAsync = async (f) => {
   f.post(
+    '/sales/invoices/:id/submit',
+    { preHandler: [requireAuth, requirePermission('sales.invoice.issue')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      return {
+        success: true,
+        workflow: await f.invoiceService.submitForApproval(
+          ctx(r),
+          requestParam(r.params, 'id') ?? '',
+          typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+        ),
+      };
+    },
+  );
+  f.post(
     '/sales/invoices',
     { preHandler: [requireAuth, requirePermission('sales.invoice.create')] },
     async (r: any, h) => {

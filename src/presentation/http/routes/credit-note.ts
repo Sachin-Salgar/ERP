@@ -17,6 +17,21 @@ function out(x: CreditNoteRecord) {
 }
 const routes: FastifyPluginAsync = async (f) => {
   f.post(
+    '/sales/credit-notes/:id/submit',
+    { preHandler: [requireAuth, requirePermission('sales.credit_note.issue')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      return {
+        success: true,
+        workflow: await f.creditNoteService.submitForApproval(
+          ctx(r),
+          requestParam(r.params, 'id') ?? '',
+          typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+        ),
+      };
+    },
+  );
+  f.post(
     '/sales/credit-notes',
     { preHandler: [requireAuth, requirePermission('sales.credit_note.create')] },
     async (r: any, h) => {

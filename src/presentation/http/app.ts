@@ -257,6 +257,7 @@ export async function createApplication(
     moduleAccessService,
     auditLogger,
   );
+  const quotationWorkflowRef: { current?: any } = {};
   const quotationService = new QuotationService(
     new PostgresQuotationRepository(pool, config.TENANT_CONTEXT_KEY) as any,
     authorizationService,
@@ -265,6 +266,7 @@ export async function createApplication(
     transactionRunner,
     pricingService,
     discountService,
+    quotationWorkflowRef,
   );
   const inventoryService = new InventoryService(
     new PostgresInventoryRepository(pool, config.TENANT_CONTEXT_KEY) as any,
@@ -309,6 +311,7 @@ export async function createApplication(
     },
   );
   procurementServiceRef.current = procurementService;
+  const orderWorkflowRef: { current?: any } = {};
   const orderService = new OrderService(
     new PostgresOrderRepository(pool, config.TENANT_CONTEXT_KEY) as any,
     authorizationService,
@@ -327,6 +330,7 @@ export async function createApplication(
       fulfillReservationsBySource: (context, sourceType, sourceId, operationKey) =>
         inventoryService.fulfillReservationsBySource(context, sourceType, sourceId, operationKey),
     },
+    orderWorkflowRef,
   );
   const deliveryService = new DeliveryService(
     new PostgresDeliveryRepository(pool, config.TENANT_CONTEXT_KEY) as any,
@@ -354,6 +358,7 @@ export async function createApplication(
     auditLogger,
   );
   const financePosting = new PostgresFinanceRepository(pool, config.TENANT_CONTEXT_KEY);
+  const invoiceWorkflowRef: { current?: any } = {};
   const invoiceService = new InvoiceService(
     new PostgresInvoiceRepository(pool, config.TENANT_CONTEXT_KEY) as any,
     authorizationService,
@@ -390,6 +395,7 @@ export async function createApplication(
           context.idempotencyKey,
         ),
     },
+    invoiceWorkflowRef,
   );
   const salesReturnWorkflowRef: { current?: any } = {};
   const salesReturnService = new SalesReturnService(
@@ -412,6 +418,7 @@ export async function createApplication(
     },
     salesReturnWorkflowRef,
   );
+  const creditNoteWorkflowRef: { current?: any } = {};
   const creditNoteService = new CreditNoteService(
     new PostgresCreditNoteRepository(pool, config.TENANT_CONTEXT_KEY) as any,
     authorizationService,
@@ -433,6 +440,7 @@ export async function createApplication(
           context.idempotencyKey,
         ),
     },
+    creditNoteWorkflowRef,
   );
   const itemMasterService = new ItemMasterService(
     new PostgresItemMasterRepository(pool, config.TENANT_CONTEXT_KEY) as any,
@@ -498,8 +506,24 @@ export async function createApplication(
     );
   }
   salesReturnWorkflowRef.current = workflowService;
+  quotationWorkflowRef.current = workflowService;
+  orderWorkflowRef.current = workflowService;
   workflowService.registerDocumentHandler('SALES_RETURN', (context, documentId, status) =>
     salesReturnService.applyWorkflowDecision(context as any, documentId, status),
+  );
+  workflowService.registerDocumentHandler('SALES_QUOTATION', (context, documentId, status) =>
+    quotationService.applyWorkflowDecision(context as any, documentId, status),
+  );
+  workflowService.registerDocumentHandler('SALES_ORDER', (context, documentId, status) =>
+    orderService.applyWorkflowDecision(context as any, documentId, status),
+  );
+  invoiceWorkflowRef.current = workflowService;
+  workflowService.registerDocumentHandler('SALES_INVOICE', (context, documentId, status) =>
+    invoiceService.applyWorkflowDecision(context as any, documentId, status),
+  );
+  creditNoteWorkflowRef.current = workflowService;
+  workflowService.registerDocumentHandler('SALES_CREDIT_NOTE', (context, documentId, status) =>
+    creditNoteService.applyWorkflowDecision(context as any, documentId, status),
   );
   const manufacturingExecutionService = new ManufacturingExecutionService(
     new PostgresManufacturingExecutionRepository(pool, config.TENANT_CONTEXT_KEY),

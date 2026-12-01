@@ -11,6 +11,7 @@ import {
   type OrderStatus,
 } from '../../domain/contracts/order.js';
 import type { InventoryDependencyPort } from '../../domain/contracts/inventory.js';
+import type { WorkflowService } from './workflow-service.js';
 
 export interface OrderContext {
   tenantId: string;
@@ -34,7 +35,38 @@ export class OrderService {
     private readonly audit: AuditLogger,
     private readonly tx: { runInTransaction<T>(cb: () => Promise<T>): Promise<T> },
     private readonly inventory?: InventoryDependencyPort,
+    private readonly workflowRef?: { current?: Pick<WorkflowService, 'onDocumentSubmitted'> },
   ) {}
+  async submitForApproval(c: OrderContext, id: string, expectedVersion: number) {
+    await this.authorize(c, ORDER_PERMISSIONS.confirm);
+    this.id(id, 'Order ID');
+    if (!this.workflowRef?.current)
+      throw new ValidationError('Workflow service is not configured.');
+    return this.tx.runInTransaction(async () => {
+      const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
+      if (!current) throw new NotFoundError('Order not found.');
+      if (current.status !== 'DRAFT')
+        throw new ValidationError('Only draft orders can be submitted.');
+      return this.workflowRef!.current!.onDocumentSubmitted(
+        c as any,
+        'SALES_ORDER',
+        id,
+        expectedVersion,
+        `sales-order:${id}:v${expectedVersion}`,
+      );
+    });
+  }
+  async applyWorkflowDecision(
+    c: OrderContext,
+    id: string,
+    status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+  ) {
+    const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
+    if (!current) throw new NotFoundError('Order not found.');
+    if (status === 'APPROVED') return this.transition(c, id, 'CONFIRMED', current.versionNumber);
+    if (status === 'REJECTED') return this.transition(c, id, 'CANCELLED', current.versionNumber);
+    return current;
+  }
 
   async create(c: OrderContext, input: { quotationId: string; warehouseId?: string }) {
     await this.authorize(c, ORDER_PERMISSIONS.create);

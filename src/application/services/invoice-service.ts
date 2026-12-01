@@ -7,6 +7,7 @@ import { INVOICE_PERMISSIONS, type InvoicePermission, type InvoiceStatus } from 
 import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import type { TaxCalculationPort } from '../../domain/contracts/sales-dependencies.js';
 import type { FinancePostingPort } from '../../domain/contracts/sales-dependencies.js';
+import type { WorkflowService } from './workflow-service.js';
 
 export interface InvoiceContext {
   tenantId: string;
@@ -33,7 +34,44 @@ export class InvoiceService {
     private readonly transactionRunner: InvoiceTransactionRunner,
     private readonly tax?: TaxCalculationPort,
     private readonly finance?: FinancePostingPort,
+    private readonly workflowRef?: { current?: Pick<WorkflowService, 'onDocumentSubmitted'> },
   ) {}
+  async submitForApproval(context: InvoiceContext, id: string, expectedVersion: number) {
+    await this.authorize(context, INVOICE_PERMISSIONS.issue);
+    this.validateId(id, 'Invoice ID');
+    this.validateVersion(expectedVersion);
+    if (!this.workflowRef?.current)
+      throw new ValidationError('Workflow service is not configured.');
+    return this.transactionRunner.runInTransaction(async () => {
+      const current = await this.repository.getById(
+        context.tenantId,
+        context.branchId,
+        context.financialYearId,
+        id,
+      );
+      if (!current) throw new NotFoundError('Invoice not found.');
+      if (current.status !== 'DRAFT')
+        throw new ValidationError('Only draft invoices can be submitted.');
+      return this.workflowRef!.current!.onDocumentSubmitted(
+        context as any,
+        'SALES_INVOICE',
+        id,
+        expectedVersion,
+        `sales-invoice:${id}:v${expectedVersion}`,
+      );
+    });
+  }
+  async applyWorkflowDecision(
+    context: InvoiceContext,
+    id: string,
+    status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+  ) {
+    const current = await this.get(context, id);
+    if (status === 'APPROVED') return this.transition(context, id, 'ISSUED', current.versionNumber);
+    const target: InvoiceStatus = status === 'REJECTED' ? 'CANCELLED' : 'DRAFT';
+    if (target === 'DRAFT') return this.get(context, id);
+    return this.transition(context, id, target, current.versionNumber);
+  }
   async create(
     context: InvoiceContext,
     input: { deliveryId: string; idempotencyKey: string; notes?: string | null },

@@ -73,7 +73,22 @@ const quotationRoutes: FastifyPluginAsync = async (f) => {
       quotation: out(await f.quotationService.delete(ctx(r), requestParam(r.params, 'id') ?? '')),
     }),
   );
-  for (const s of ['send', 'accept', 'reject', 'expire', 'cancel'] as const)
+  f.post(
+    '/sales/quotations/:id/submit',
+    { preHandler: [requireAuth, requirePermission('sales.quotation.send')] },
+    async (r: any) => {
+      const body = (r.body ?? {}) as { expectedVersion?: number };
+      return {
+        success: true,
+        workflow: await f.quotationService.submitForApproval(
+          ctx(r),
+          requestParam(r.params, 'id') ?? '',
+          typeof body.expectedVersion === 'number' ? body.expectedVersion : 1,
+        ),
+      };
+    },
+  );
+  for (const s of ['accept', 'reject', 'expire', 'cancel'] as const)
     f.post(
       `/sales/quotations/:id/${s}`,
       { preHandler: [requireAuth, requirePermission(`sales.quotation.${s}`)] },
@@ -83,15 +98,13 @@ const quotationRoutes: FastifyPluginAsync = async (f) => {
           await f.quotationService.transition(
             ctx(r),
             requestParam(r.params, 'id') ?? '',
-            (s === 'send'
-              ? 'SENT'
-              : s === 'accept'
-                ? 'ACCEPTED'
-                : s === 'reject'
-                  ? 'REJECTED'
-                  : s === 'expire'
-                    ? 'EXPIRED'
-                    : 'CANCELLED') as any,
+            (s === 'accept'
+              ? 'ACCEPTED'
+              : s === 'reject'
+                ? 'REJECTED'
+                : s === 'expire'
+                  ? 'EXPIRED'
+                  : 'CANCELLED') as any,
             r.body.expectedVersion,
           ),
         ),
