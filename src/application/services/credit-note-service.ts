@@ -8,7 +8,7 @@ import {
   type CreditNotePermission,
   type CreditNoteStatus,
 } from '../../domain/contracts/credit-note.js';
-import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import type { FinancePostingPort } from '../../domain/contracts/sales-dependencies.js';
 import type { WorkflowService } from './workflow-service.js';
 export interface CreditNoteContext {
@@ -50,6 +50,8 @@ export class CreditNoteService {
         id,
       );
       if (!current) throw new NotFoundError('Credit Note not found.');
+      if (current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
       if (current.status !== 'DRAFT')
         throw new ValidationError('Only draft credit notes can be submitted.');
       return this.workflowRef!.current!.onDocumentSubmitted(
@@ -65,14 +67,19 @@ export class CreditNoteService {
     c: CreditNoteContext,
     id: string,
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+    expectedVersion?: number,
   ) {
     const current = await this.get(c, id);
     if (status === 'APPROVED') {
       if (current.status === 'ISSUED') return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       return this.transition(c, id, 'ISSUED', current.versionNumber);
     }
     if (status === 'REJECTED') {
       if (current.status === 'CANCELLED') return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       return this.transition(c, id, 'CANCELLED', current.versionNumber);
     }
     return current;
