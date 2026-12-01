@@ -135,6 +135,11 @@
       "strategy": "compensating-migration",
       "destructiveDownAllowed": false,
       "note": "Expands Sales invoices with immutable issue-date, payment-term and due-date snapshots, adds NOT VALID snapshot and customer credit-day constraints, and leaves historical issued invoices unchanged. Recover by rolling application code back while retaining the additive columns; relax constraints only through a reviewed compensating migration."
+    },
+    "0027_hr_branch_scope_hardening": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds nullable branch_id and workflow approval audit columns for HR recruitment requisitions, attendance import batches, payroll runs, payroll loans, and attendance regularizations, and aligns new hr_payroll_loans default status to PENDING. Recovery is forward-only or restore from backup."
     }
   }
 }
