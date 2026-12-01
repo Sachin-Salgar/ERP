@@ -47,13 +47,18 @@ Workflow Validation.
 
 HR workflow submissions now fail closed without branch context, return an
 existing running workflow for a retry, and use a later operation key after
-correction. The PostgreSQL repository resolves concurrent key reuse without
-creating duplicate instances and rejects keys bound to different submission
-payloads. Focused branch, retry/correction, and concurrent-instance regression
-tests accompany the change. The Flutter HR workspace now observes
-`HrService` notifications, with a widget test for the asynchronous initial list
-load. HR remains PARTIAL; this reliability slice does not establish full
-workflow atomicity or completion of the HR module target.
+correction. On `feat/hr-foundation-hardening`, HR authorization and branch
+scope have been reconciled across all 91 HR tables (`hr-scope.ts`, migration
+`0027_hr_branch_scope_hardening.sql`, and `tests/integration/hr-authorization-proof.test.ts`),
+focused replay regression coverage (`tests/integration/hr-workflow-replay.test.ts`)
+has been added for `HR_RECRUITMENT_REQUISITION`, `HR_ATTENDANCE_CORRECTION`,
+`HR_EMPLOYEE_REQUEST`, `HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`, domain
+validation and lifecycle rules (`hr-validation.ts`,
+`tests/unit/hr-domain-validation.test.ts`,
+`tests/integration/hr-domain-lifecycle.test.ts`) have been implemented, and the
+modular Flutter HR domain workspaces (`frontend/lib/modules/hr/`) and backend
+`employeeId`/`payrollRunId` list filters have been added.
+In PR #63 (`d129325`), Backend CI [46645487196](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487196) (31 integration test files / 43 tests on PostgreSQL 18 + Browser E2E), Frontend CI [46645487377](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487377) (95 Flutter tests + Web release build), and AI Workflow Validation [46645487193](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487193) all passed. HR remains **PARTIAL** overall because cross-service HR+Workflow transaction atomicity, live browser HR E2E flows, and Finance GL consumer posting remain outside this milestone.
 
 Sales workflow callbacks for Quotation, Order, Invoice, Return, and Credit Note
 now return an already-final matching business state instead of applying the
@@ -94,7 +99,7 @@ A feature appearing in an architecture document is not treated as proof that it 
 | Inventory | Warehouse, stock, reservations, fulfillment/return, item master | Implemented bounded operational slice | inventory-service and item-master-service plus routes/repositories/migrations |
 | Manufacturing | Machine/capability, process/routing, work order, task sheet, material requisition/issue, readiness, production, quality output, return, variance | Implemented execution slice | manufacturing-machine-service and manufacturing-execution-service plus routes/repositories/migrations |
 | Finance | Accounting, receivables/payables, posting, financial controls | Architecture-defined; no full Finance application-service surface identified in this audit | Finance architecture + bounded integration contracts/ADRs |
-| HR | Employee, organization, ERP access, recruitment, attendance, leave, payroll, statutory configuration, ESS, performance, training, compliance/ER, reporting | Implemented | hr-service, identity-provisioning-service, HR routes/repositories/migrations/frontend |
+| HR | Employee, organization, ERP access, recruitment, attendance, leave, payroll, statutory configuration, ESS, performance, training, compliance/ER, reporting | Bounded / Partial | hr-service, identity-provisioning-service, HR routes/repositories/migrations/frontend; see the current HR implementation-status audit for domain evidence and residual boundaries |
 | CRM | CRM/customer relationship and customer-facing sales support | Architecture-only in current backend service surface | CRM architecture |
 | Quality Management | Specifications, inspections, sampling, NCR, CAPA, audits, supplier/customer quality, analytics | Architecture-only in current backend service surface | Quality architecture |
 | Asset Maintenance | Asset registry, hierarchy, lifecycle, warranty/contracts, condition, maintenance, spares, resources, cost/KPIs | Architecture-only in current backend service surface | Asset Maintenance architecture |

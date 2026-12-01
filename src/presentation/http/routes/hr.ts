@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
-import { ValidationError } from '../../../domain/errors.js';
+import { AppError, ForbiddenError, ValidationError } from '../../../domain/errors.js';
+import { UnitOfWork } from '../../../infrastructure/database/unit-of-work.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { parsePaginationQuery } from '../pagination.js';
 import { requestParam } from '../request-input.js';
@@ -21,7 +22,7 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
     '/hr/:resource',
     { preHandler: [requireAuth] },
     async (request) => {
-      const query = request.query as { search?: string };
+      const query = request.query as { search?: string; employeeId?: string; payrollRunId?: string };
       const pagination = parsePaginationQuery(request.query);
       const result = await fastify.hrService.list(
         context(request),
@@ -29,6 +30,10 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
         pagination.page,
         pagination.pageSize,
         query.search,
+        {
+          employeeId: query.employeeId,
+          payrollRunId: query.payrollRunId,
+        },
       );
       return {
         success: true,
@@ -102,27 +107,95 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request) => {
       const body = request.body as Record<string, unknown>;
-      const registration = await fastify.registrationService.registerUser(
-        request.tenantId!,
-        request.user!.id,
-        {
-          username: String(body.username),
-          email: String(body.email),
-          password: String(body.password),
-          defaultBranchId:
-            typeof body.defaultBranchId === 'string'
-              ? body.defaultBranchId
-              : request.user!.branchId ?? null,
-          roleCode:
-            typeof body.roleCode === 'string' ? body.roleCode : 'member',
-        },
-      );
-      const employee = await fastify.hrService.linkUser(
-        context(request),
-        requestParam(request.params, 'id') ?? '',
-        registration.id,
-      );
-      return { success: true, user: registration, employee };
+      const hrContext = context(request);
+      const employeeId = requestParam(request.params, 'id') ?? '';
+      if (!hrContext.branchId) {
+        throw new ForbiddenError('Branch context is required for granting employee ERP access.');
+      }
+      const requestedBranchId =
+        typeof body.defaultBranchId === 'string' && body.defaultBranchId.trim()
+          ? body.defaultBranchId.trim()
+          : hrContext.branchId;
+      if (requestedBranchId !== hrContext.branchId) {
+        throw new ForbiddenError('Cannot grant employee ERP access under a different branch context.');
+      }
+      const runInTransaction = Boolean(fastify.dbPool && typeof fastify.dbPool.connect === 'function');
+      if (!runInTransaction) {
+        if (fastify.appConfig && !fastify.appConfig.isTest) {
+          throw new AppError(
+            'Transactional database infrastructure is required for granting employee ERP access.',
+            'TRANSACTION_INFRASTRUCTURE_UNAVAILABLE',
+            503,
+            true,
+          );
+        }
+        if (!fastify.tenantAdministrationService) {
+          throw new AppError(
+            'Neither transactional database infrastructure nor user deactivation compensation is available.',
+            'TRANSACTION_INFRASTRUCTURE_UNAVAILABLE',
+            503,
+            true,
+          );
+        }
+      }
+      const execute = async () => {
+        await fastify.hrService.assertCanGrantAccess(hrContext, employeeId);
+        const registration = await fastify.registrationService.registerUser(
+          request.tenantId!,
+          request.user!.id,
+          {
+            username: typeof body.username === 'string' ? body.username : '',
+            email: typeof body.email === 'string' ? body.email : '',
+            password: typeof body.password === 'string' ? body.password : '',
+            defaultBranchId: requestedBranchId,
+            roleCode:
+              typeof body.roleCode === 'string' ? body.roleCode : 'member',
+          },
+        );
+        try {
+          const employee = await fastify.hrService.linkUser(
+            hrContext,
+            employeeId,
+            registration.id,
+          );
+          return { success: true, user: registration, employee };
+        } catch (error) {
+          if (!runInTransaction) {
+            try {
+              const deactivated = await fastify.tenantAdministrationService.deactivateUser(
+                request.tenantId!,
+                registration.id,
+              );
+              if (!deactivated) {
+                throw new Error('Compensating deactivation did not match an active user.');
+              }
+            } catch (compensationError) {
+              request.log.error(
+                {
+                  err: compensationError,
+                  linkError: error,
+                  tenantId: request.tenantId,
+                  employeeId,
+                  orphanedUserId: registration.id,
+                  requestId: request.id,
+                },
+                'Failed to compensate newly registered ERP user after employee linking failure; manual investigation required',
+              );
+              throw new AppError(
+                'Employee linking failed and automatic deactivation of the newly created ERP user failed; manual investigation is required.',
+                'ORPHANED_USER_COMPENSATION_FAILED',
+                500,
+                true,
+                { employeeId, orphanedUserId: registration.id },
+              );
+            }
+          }
+          throw error;
+        }
+      };
+      return runInTransaction
+        ? new UnitOfWork(fastify.dbPool).runInTransaction(execute)
+        : execute();
     },
   );
 
@@ -201,7 +274,10 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
   );
   fastify.post('/hr/payroll-runs/:id/close',{preHandler:[requireAuth]},async request=>({success:true,payrollRun:await fastify.hrService.closePayroll(context(request),requestParam(request.params,'id')??'')}));
   fastify.post('/hr/attendance/:id/finalize',{preHandler:[requireAuth]},async request=>({success:true,attendance:await fastify.hrService.finalizeAttendance(context(request),requestParam(request.params,'id')??'')}));
-  fastify.post('/hr/employees/:id/exit',{preHandler:[requireAuth]},async request=>{const body=request.body as Record<string,unknown>;return{success:true,employee:await fastify.hrService.employeeExit(context(request),requestParam(request.params,'id')??'',String(body.exitDate??''),typeof body.reason==='string'?body.reason:undefined)};});
+  fastify.post('/hr/employees/:id/exit',{preHandler:[requireAuth]},async request=>{const body=request.body as Record<string,unknown>;return{success:true,employee:await fastify.hrService.employeeExit(context(request),requestParam(request.params,'id')??'',String(body.exitDate??''),typeof body.reason==='string'?body.reason:undefined,typeof body.exitType==='string'?body.exitType:'EXIT')};});
+  fastify.post('/hr/employees/:id/status',{preHandler:[requireAuth]},async request=>{const body=request.body as Record<string,unknown>;return{success:true,employee:await fastify.hrService.transitionEmployeeStatus(context(request),requestParam(request.params,'id')??'',String(body.status??'') as any,String(body.effectiveDate??''),typeof body.reason==='string'?body.reason:undefined)};});
+  fastify.post('/hr/employees/:id/transfer',{preHandler:[requireAuth]},async request=>{const body=request.body as Record<string,unknown>;return{success:true,employee:await fastify.hrService.transferEmployee(context(request),requestParam(request.params,'id')??'',{branchId:typeof body.branchId==='string'?body.branchId:undefined,departmentId:body.departmentId===null?null:typeof body.departmentId==='string'?body.departmentId:undefined,positionId:body.positionId===null?null:typeof body.positionId==='string'?body.positionId:undefined,managerEmployeeId:body.managerEmployeeId===null?null:typeof body.managerEmployeeId==='string'?body.managerEmployeeId:undefined,grade:body.grade===null?null:typeof body.grade==='string'?body.grade:undefined,effectiveDate:String(body.effectiveDate??''),reason:typeof body.reason==='string'?body.reason:undefined})};});
+  fastify.post('/hr/employees/:id/rejoin',{preHandler:[requireAuth]},async request=>{const body=request.body as Record<string,unknown>;return{success:true,employee:await fastify.hrService.rejoinEmployee(context(request),requestParam(request.params,'id')??'',String(body.joiningDate??''),typeof body.reason==='string'?body.reason:undefined)};});
   fastify.post('/hr/payroll-runs/:id/approve',{preHandler:[requireAuth]},async request=>{
     const body=(request.body ?? {}) as {expectedVersion?:number};
     return {
@@ -231,6 +307,7 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
   });
   fastify.post('/hr/overtime',{preHandler:[requireAuth]},async request=>{const b=request.body as Record<string,unknown>;return{success:true,overtime:await fastify.hrService.calculateOvertime(context(request),String(b.employeeId),String(b.attendanceId),Number(b.minutes),Number(b.rate))};});
   fastify.post('/hr/job-offers/:id/accept',{preHandler:[requireAuth]},async request=>({success:true,offer:await fastify.hrService.acceptOffer(context(request),requestParam(request.params,'id')??'')}));
+  fastify.post('/hr/job-offers/:id/reject',{preHandler:[requireAuth]},async request=>{const body=(request.body??{}) as {reason?:string};return{success:true,offer:await fastify.hrService.rejectOffer(context(request),requestParam(request.params,'id')??'',typeof body.reason==='string'?body.reason:undefined)};});
   fastify.post('/hr/training-enrollments/:id/complete',{preHandler:[requireAuth]},async request=>{const b=request.body as {score?:number};return{success:true,enrollment:await fastify.hrService.completeTraining(context(request),requestParam(request.params,'id')??'',typeof b.score==='number'?b.score:undefined)};});
   fastify.post('/hr/employees/:id/final-settlement',{preHandler:[requireAuth]},async request=>{const b=request.body as {exitRecordId?:string};return{success:true,settlement:await fastify.hrService.createExitSettlement(context(request),requestParam(request.params,'id')??'',b.exitRecordId)};});
 

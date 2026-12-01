@@ -181,9 +181,36 @@ HR's bounded workflow submission path has also been hardened: branch context is
 required, retries reuse a running instance, corrected resubmissions use a new
 operation key, and concurrent repository inserts resolve against the unique
 tenant/operation-key constraint. The HR Flutter list now rebuilds from service
-notifications. Focused unit, integration, and widget regression coverage is
-included; this does not change the overall PARTIAL status or claim atomicity
-across HR and Workflow transaction boundaries.
+notifications. On `feat/hr-foundation-hardening`, Task 1 (HR resource-to-scope
+matrix, `hr-scope.ts`, migration `0027_hr_branch_scope_hardening.sql`,
+fail-closed branch context for branch/employee-scoped HR resources, parent FK
+branch/tenant validation, `grant-access` pre-validation, and
+`tests/integration/hr-authorization-proof.test.ts`), Task 2 (focused replay
+regression tests in `tests/integration/hr-workflow-replay.test.ts` for
+`HR_RECRUITMENT_REQUISITION`, `HR_ATTENDANCE_CORRECTION`, `HR_EMPLOYEE_REQUEST`,
+`HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`, plus `PostgresWorkflowRepository`
+`result_json` replay fix and `hr_payroll_loans` `PENDING` default), and Task 3
+(`hr-validation.ts`, employee lifecycle transitions/transfer/rejoin, recruitment
+approval/vacancy guards, attendance punch/finalization guards, leave
+overlap/policy/encashment guards, payroll close loan-amortization, and
+`tests/unit/hr-domain-validation.test.ts` + `tests/integration/hr-domain-lifecycle.test.ts`),
+and Phase 2 Stages A–F (`employeeId`/`payrollRunId` list filters in
+`hr-service.ts`/`routes/hr.ts`, modular Flutter HR screens in
+`frontend/lib/modules/hr/`, and deep-linked HR domain routes in `AppRoutes`)
+have been implemented on PR [#63](https://github.com/Sachin-Salgar/ERP/pull/63),
+alongside PR #63 P2 security review hardening (atomic `UnitOfWork` `grant-access`
+with `ACTIVE`/`PROBATION` pre-check before user registration, `candidate_id`
+tenant validation, and migration `0028_hr_tenant_foreign_key_hardening.sql`).
+At commit `b116bf3`, the latest PR #63 Backend CI checks
+[46672493613](https://github.com/Sachin-Salgar/ERP/actions/runs/46672493613),
+[46672478819](https://github.com/Sachin-Salgar/ERP/actions/runs/46672478819),
+Frontend CI [46672494516](https://github.com/Sachin-Salgar/ERP/actions/runs/46672494516),
+and AI Workflow Validation
+[46672494387](https://github.com/Sachin-Salgar/ERP/actions/runs/46672494387)
+passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
+Docker build, Flutter tests/release build, and AI workflow validation. HR remains
+PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser
+E2E scenarios, and downstream Finance GL posting integration.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The
@@ -427,7 +454,7 @@ Project Management is explicitly removed/deferred and is not an implementation t
 | 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
 | 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.** |
 | 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
-| 7        | Human Resources    | **PARTIAL** — bounded database, backend service/API, Flutter workspace, and focused tests exist; statutory, recruitment, performance, reporting, Finance, and end-to-end workflow verification remains. ADR-0043 now authorizes bounded HR workflow profiles. |
+| 7        | Human Resources    | **PARTIAL (Foundation hardening & Flutter domain workflows verified in PR #63)** — branch-scope authorization (`hr-scope.ts`, `0027`), 5 workflow callback replay suites, domain validation (`hr-validation.ts`), and modular Flutter HR workspaces (`/hr`, employee details, attendance, leave/ESS, recruitment, payroll, talent/compliance) pass CI PostgreSQL 18 and Flutter checks; Finance GL consumer, cross-service HR/Workflow atomicity, and dedicated live HR E2E scenarios remain. |
 | 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
 | 9        | Quality Management | **PENDING**                                                                                                                                                                                                           |
 | 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                           |

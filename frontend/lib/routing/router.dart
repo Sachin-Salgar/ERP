@@ -32,6 +32,7 @@ import '../modules/sales/document_list_screen.dart';
 import '../modules/sales/document_details_screen.dart';
 import '../modules/purchase/purchase_screen.dart';
 import '../modules/manufacturing/manufacturing_screen.dart';
+import '../modules/hr/employee_detail_screen.dart';
 import '../modules/hr/hr_screen.dart';
 import '../modules/dashboard/dashboard_screen.dart';
 import '../modules/permission/permission_detail_screen.dart';
@@ -482,6 +483,19 @@ class AppRouter {
       );
     }
 
+    if (path.startsWith('/hr/employees/details/')) {
+      return MaterialPageRoute(
+        settings: settings,
+        builder: (context) => _protected(
+          context,
+          routeName: '/hr/employees/details',
+          child: EmployeeDetailScreen(
+            employeeId: _extractDetailId(path, settings.arguments) ?? '',
+          ),
+        ),
+      );
+    }
+
     switch (path) {
       case '/':
       case '/dashboard':
@@ -500,6 +514,55 @@ class AppRouter {
             context,
             routeName: '/hr',
             child: const HrScreen(),
+          ),
+        );
+      case '/hr/attendance':
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (context) => _protected(
+            context,
+            routeName: '/hr/attendance',
+            child: const HrScreen(initialSection: HrWorkspaceSection.attendance),
+          ),
+        );
+      case '/hr/leave':
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (context) => _protected(
+            context,
+            routeName: '/hr/leave',
+            child: const HrScreen(initialSection: HrWorkspaceSection.leaveEss),
+          ),
+        );
+      case '/hr/recruitment':
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (context) => _protected(
+            context,
+            routeName: '/hr/recruitment',
+            child: const HrScreen(
+              initialSection: HrWorkspaceSection.recruitment,
+            ),
+          ),
+        );
+      case '/hr/payroll':
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (context) => _protected(
+            context,
+            routeName: '/hr/payroll',
+            child: const HrScreen(initialSection: HrWorkspaceSection.payroll),
+          ),
+        );
+      case '/hr/talent-compliance':
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (context) => _protected(
+            context,
+            routeName: '/hr/talent-compliance',
+            child: const HrScreen(
+              initialSection: HrWorkspaceSection.talentCompliance,
+            ),
           ),
         );
       case '/customers':

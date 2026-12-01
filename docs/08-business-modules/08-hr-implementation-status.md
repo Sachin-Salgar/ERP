@@ -12,6 +12,30 @@ creation, cross-tenant read denial, attendance check-in/check-out, payroll
 calculation, and payslip retrieval. This evidence does not establish completion
 or end-to-end acceptance of every architecture-listed HR capability.
 
+## Final bounded audit — 2026-12-01
+
+| Domain | Audit result | Evidence / remaining boundary |
+|---|---|---|
+| Employee master and lifecycle | Implemented and verified for bounded scope | Lifecycle guards, access eligibility, transfer/rejoin, exit, history, tenant/branch proofs |
+| Organization and reporting | Partially implemented | Organization records and parent-scope validation exist; broader matrix reporting and planning remain unverified |
+| Recruitment and onboarding | Implemented but insufficiently tested | Requisition/application/offer/onboarding paths and replay tests exist; live browser workflow coverage is pending |
+| Attendance and time | Implemented and verified for bounded scope | Punch, correction, regularization, finalization, import and missing-punch guards are covered; device integrations are not assumed |
+| Leave | Implemented and verified for bounded scope | Policy, balance, overlap, approval replay and encashment paths are covered; broader calendar/notification acceptance is pending |
+| ESS and employee requests | Partially implemented | Backend ESS/request paths and authorization exist; broader employee-facing workflow acceptance is pending |
+| Payroll and loans | Implemented but insufficiently tested | Deterministic calculation, validation, close, loans and reimbursements are covered; statutory/jurisdictional breadth and Finance consumer remain pending |
+| Performance management | Partially implemented | Persistence/API/UI entry points exist; complete appraisal-cycle acceptance is not established |
+| Training and development | Partially implemented | Training, enrollment and certification surfaces exist; complete development workflows are not established |
+| Compliance and statutory records | Partially implemented | Configurable records/calculation exist; universal legal compliance is not claimed |
+| Reports and analytics | Implemented for bounded reports | Authorized workforce/report endpoints exist; architecture-wide analytics and planning remain partial |
+| Workflow, approvals and replay | Implemented and verified for bounded profiles | ADR-0043 profiles, branch scope and replay proofs pass; HR submission and workflow creation are not one distributed transaction |
+| Authorization, tenancy and branch access | Implemented and verified | `hr-scope.ts`, composite tenant FKs, fail-closed branch context, RLS and proof tests pass |
+| Flutter UI and integration | Implemented bounded workspace | Real service-backed screens/routes and widget coverage exist; dedicated live HR browser E2E is still pending |
+
+This audit deliberately retains **PARTIAL** overall status. Passing CI validates
+the bounded implementation and repository-controlled environment; it does not
+close the Finance posting contract, distributed transaction limitation, or
+dedicated live HR browser coverage.
+
 The code contains persistence and API surfaces for organization, employee
 lifecycle, attendance, leave, payroll, recruitment, performance, training,
 compliance, employee self-service, and workforce reporting. Implemented behavior
@@ -75,6 +99,15 @@ Employee creation does not automatically create an ERP user.
 The HR access lifecycle is exposed through tenant administration and HR-aware access history. Supported operations include provisioning access, suspension, revocation, restoration, branch access assignment/revocation, and invitation/password lifecycle through the existing account-security mechanism.
 
 ERP users who are not HR employees remain valid platform users. Tenant administration is the canonical non-HR entry point for such users; HR must not become a universal user-provisioning system.
+
+## HR Foundation Hardening Progress Record (Branch: `feat/hr-foundation-hardening`)
+
+| Task | Status | Evidence & Notes |
+|---|---|---|
+| Task 1: HR Authorization & Branch-Scope Audit | **COMPLETE** | Created [`hr-scope.ts`](../../src/application/services/hr-scope.ts) and migrations `0027_hr_branch_scope_hardening.sql` & `0028_hr_tenant_foreign_key_hardening.sql`. Reconciled all 91 HR tables + `analytics` in the Resource-to-Scope Matrix. Enforced fail-closed `branchId` context, composite `(fk, tenant_id)` database FKs across candidate/requisition/employee/payroll/application tables, full parent FK branch/tenant validation (`candidate_id`, etc.), `accessHistory` read-only guard, atomic `grant-access` (`UnitOfWork` transaction + `ACTIVE`/`PROBATION` pre-check before registration), `onboardingFromOffer` branch assignment, and branch-scoped workflow callbacks. Unit (`tests/unit/hr-service-security.test.ts`: 11 tests) and PostgreSQL 18 integration (`tests/integration/hr-authorization-proof.test.ts`) passed in Backend CI [46657355090](https://github.com/Sachin-Salgar/ERP/actions/runs/46657355090) (`8524368`). |
+| Task 2: Workflow Replay Regression Suite | **COMPLETE** | Added `tests/integration/hr-workflow-replay.test.ts` covering `HR_RECRUITMENT_REQUISITION`, `HR_ATTENDANCE_CORRECTION`, `HR_EMPLOYEE_REQUEST`, `HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`. Fixed `PostgresWorkflowRepository.decide` replay (`result_json`), `hr_payroll_loans` default `'PENDING'` status, `HR_ATTENDANCE_CORRECTION` attendance upsert on `hr_attendance_corrections`, and `approved_by`/`approved_at`/`resolved_at` metadata. Guarantees: row locking `FOR UPDATE`, idempotent replay on matching final status, rejection of conflicting final decisions, no duplicate side effects on attendance/payroll. Remaining architectural limitation: HR submission and Workflow instance creation are not wrapped in a single cross-service `UnitOfWork` transaction. Passed in Backend CI [46645487196](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487196) (`d129325`). |
+| Task 3: HR Domain Business Validation Rules | **COMPLETE** | Implemented [`hr-validation.ts`](../../src/application/services/hr-validation.ts), DB-backed domain guards in `HrService`, and employee/offer lifecycle endpoints in `routes/hr.ts` (`/status`, `/transfer`, `/rejoin`, `/job-offers/:id/reject`), plus aligned `hr_employment_history` columns in `0027` and `onboardingFromOffer`. Unit (`tests/unit/hr-domain-validation.test.ts`: 4 tests) and PostgreSQL 18 integration (`tests/integration/hr-domain-lifecycle.test.ts`) passed in Backend CI [46645487196](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487196) (`d129325`). |
+| Phase 2: Actual HR User Workflows (Stages A–F) | **COMPLETE (bounded PR #63 workflows)** | Added optional `employeeId` and `payrollRunId` list filters in [`hr-service.ts`](../../src/application/services/hr-service.ts) and [`hr.ts`](../../src/presentation/http/routes/hr.ts), and built modular Flutter domain workspaces (`employee_detail_screen.dart`, `hr_employees_org_view.dart`, `hr_attendance_view.dart`, `hr_leave_ess_view.dart`, `hr_recruitment_view.dart`, `hr_payroll_view.dart`, `hr_talent_compliance_view.dart`, `hr_widgets.dart`, `hr_service.dart`, `hr_screen.dart`) and domain routes (`/hr/employees/details`, `/hr/attendance`, `/hr/leave`, `/hr/recruitment`, `/hr/payroll`, `/hr/talent-compliance`). Passed `dart format`, `flutter analyze`, Flutter Web release build, and 95 Flutter tests in Frontend CI [46645487377](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487377), Backend CI [46645487196](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487196), and AI Workflow Validation [46645487193](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487193) (`d129325`). Finance GL consumer and dedicated live HR Playwright E2E scenarios remain outside this milestone. |
 
 ## Current HR Code-to-Implementation Map
 

@@ -185,8 +185,8 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
 
   async decide(context: ProcurementContext, instanceId: string, taskId: string, decision: 'APPROVE' | 'REJECT' | 'CORRECTION', expectedVersion: number, operationKey: string) {
     return this.run(context, async (db) => {
-      const existing = (await db.query(`SELECT decision FROM workflow_decisions WHERE tenant_id=$1 AND operation_key=$2`, [context.tenantId, operationKey])).rows[0];
-      if (existing) return JSON.parse(existing.decision);
+      const existing = (await db.query(`SELECT result_json FROM workflow_decisions WHERE tenant_id=$1 AND operation_key=$2`, [context.tenantId, operationKey])).rows[0];
+      if (existing) return typeof existing.result_json === 'string' ? JSON.parse(existing.result_json) : existing.result_json;
       const instance = (await db.query(`SELECT * FROM workflow_instances WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 FOR UPDATE`, [instanceId, context.tenantId, context.branchId])).rows[0];
       if (!instance) throw new ValidationError('Workflow instance not found.');
       if (instance.version !== expectedVersion) throw new ConflictError('Workflow instance was modified concurrently.');
