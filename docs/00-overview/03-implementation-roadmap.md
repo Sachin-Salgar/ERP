@@ -170,12 +170,16 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Continue bounded HR and Sales implementation. The next Sales credit-exposure
-unit is blocked until Finance publishes an authoritative receivable-balance and
-settlement contract. Invoice payment-term snapshots are implemented through the
-Customer contract. Sales must not estimate exposure from its own invoices or
-query Finance tables. Continue other unblocked HR/Sales implementation while
-that Finance boundary remains governed and unresolved.**
+**HR-E2E-03 — PostgreSQL-backed recruitment acceptance (IN PROGRESS):** verify
+the existing Flutter requisition, candidate, and application workflow against
+the live CI API and PostgreSQL. Cover requisition creation/submission, candidate
+creation, application persistence, and duplicate active-application rejection.
+Do not add approval behavior or infer workflow policy; the test uses the
+existing no-approval configuration only if CI confirms that behavior. After
+this slice, continue other unblocked HR/Sales implementation. The next Sales
+credit-exposure unit remains blocked until Finance publishes an authoritative
+receivable-balance and settlement contract. Sales must not estimate exposure
+from its own invoices or query Finance tables.
 
 HR's bounded workflow submission path has also been hardened: branch context is
 required, retries reuse a running instance, corrected resubmissions use a new
@@ -212,7 +216,7 @@ Docker build, Flutter tests/release build, and AI workflow validation. HR
 remains PARTIAL overall pending cross-service HR/Workflow consistency
 resolution, broader live browser acceptance for recruitment/payroll/ESS, and
 an authoritative downstream Finance payroll-posting contract. The leave
-request/balance browser slice below is implemented and awaiting CI.
+request/balance browser slice below is verified in Backend CI.
 
 ## HR Completion branch — milestone HR-E2E-01 (verified)
 
@@ -255,6 +259,10 @@ Audit findings:
   employee/date fixtures pass exact-commit Backend CI. Approval browser
   coverage remains out of scope until an authoritative deterministic workflow
   fixture is available.
+- **HR-E2E-03 (P1, in progress):** live recruitment UI acceptance will cover
+  requisition creation/submission, candidate creation, application persistence,
+  and rejection of a duplicate active application. It must not simulate an
+  approval-required workflow without an authoritative deterministic fixture.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently

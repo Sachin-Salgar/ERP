@@ -161,6 +161,11 @@ async function main() {
       'hr.leave_type.read', 'hr.leave_type.create',
       'hr.leave_balance.read', 'hr.leave_balance.create',
       'hr.leave_request.read', 'hr.leave_request.create',
+      'hr.recruitment_requisition.read', 'hr.recruitment_requisition.create',
+      'hr.recruitment_requisition.update',
+      'hr.job_opening.read', 'hr.job_opening.create',
+      'hr.candidate.read', 'hr.candidate.create',
+      'hr.application.read', 'hr.application.create',
     ];
     const limitedPermissions = ['branch.read', 'user.read'];
     for (const permissionKey of [...new Set([...adminPermissions, ...limitedPermissions])]) {
