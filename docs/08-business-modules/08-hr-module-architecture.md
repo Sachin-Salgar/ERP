@@ -467,16 +467,18 @@ The current repository implements a bounded HR foundation and domain workspace,
 not the complete architecture-wide HR target. PostgreSQL integration and
 workflow replay proofs establish tenant/branch isolation, lifecycle guards,
 approval idempotency, and the listed payroll/attendance/leave behaviors.
-Browser CI currently validates authenticated Flutter shell and navigation
-behavior; it does not yet provide dedicated live HR business-flow acceptance.
+The existing `main` Browser CI coverage validates authenticated Flutter shell
+and navigation behavior; it does not provide dedicated live HR business-flow
+acceptance.
 
-The unmerged `feat/hr-completion` branch adds a PostgreSQL-backed Browser E2E
-slice for employee creation/detail, branch assignment visibility, attendance
-punches, out-of-order check-out rejection, and limited-user UI/API denial. Its
-CI validation is pending and it does not establish cross-tenant or
-cross-branch isolation; those guarantees continue to rely on the PostgreSQL
-authorization proof suite. Dedicated browser acceptance for leave,
-recruitment, payroll, and ESS remains outstanding.
+The `feat/hr-completion` branch adds a PostgreSQL-backed Browser E2E slice for
+employee creation/detail, branch assignment visibility, attendance punches,
+out-of-order check-out rejection, and limited-user UI/API denial. Backend CI
+[run 46688586346](https://github.com/Sachin-Salgar/ERP/actions/runs/46688586346)
+passed on commit `284b98acf78b273b9b16cde23dee5693db052c15`. The test does not
+establish cross-tenant or cross-branch isolation; those guarantees continue to
+rely on the PostgreSQL authorization proof suite. Dedicated browser acceptance
+for leave, recruitment, payroll, and ESS remains outstanding.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay

@@ -208,11 +208,12 @@ Frontend CI [46672494516](https://github.com/Sachin-Salgar/ERP/actions/runs/4667
 and AI Workflow Validation
 [46672494387](https://github.com/Sachin-Salgar/ERP/actions/runs/46672494387)
 passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
-Docker build, Flutter tests/release build, and AI workflow validation. HR remains
-PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser
-E2E scenarios, and downstream Finance GL posting integration.
+Docker build, Flutter tests/release build, and AI workflow validation. HR
+remains PARTIAL overall pending cross-service HR/Workflow consistency
+resolution, broader live browser acceptance for leave/recruitment/payroll/ESS,
+and an authoritative downstream Finance payroll-posting contract.
 
-## HR Completion branch — milestone HR-E2E-01 (CI pending)
+## HR Completion branch — milestone HR-E2E-01 (verified)
 
 The current feature branch adds real PostgreSQL-backed Flutter browser
 acceptance for employee creation/detail and branch assignment visibility,
@@ -224,11 +225,16 @@ cross-tenant and cross-branch evidence; the browser scenario does not claim
 those proofs.
 
 Local checks passed: backend lint/typecheck/unit tests (248), Flutter analyze,
-Flutter tests (95), and Flutter Web release build. Local PostgreSQL/Browser E2E
-was unavailable because the supported integration database environment is not
-configured. Exact-commit Backend CI is pending; this milestone remains
-**IMPLEMENTED — VALIDATION PENDING** until PostgreSQL integration and Browser
-E2E pass.
+Flutter tests (95), targeted HR service tests (2), and Flutter Web release
+build. Local PostgreSQL/Browser E2E was unavailable because the supported
+integration database environment is not configured. Backend CI
+[run 46688586346](https://github.com/Sachin-Salgar/ERP/actions/runs/46688586346)
+passed on `284b98acf78b273b9b16cde23dee5693db052c15`, including backend quality,
+typecheck/unit/build/Docker, PostgreSQL integration, and all Browser E2E steps,
+including the new HR employee/attendance workflow. The E2E regression also
+identified and fixed nested HR API error-envelope extraction so the UI exposes
+the server's validation message. Milestone **HR-E2E-01 is verified**; HR overall
+remains **PARTIAL**.
 
 Audit findings:
 
@@ -240,9 +246,8 @@ Audit findings:
 - **HR-FIN-01 (P1, blocked):** HR stages payroll postings in its own table;
   Finance's available posting contract is limited to Sales Invoice/Credit Note.
   Payroll integration waits for an authoritative Finance contract.
-- **HR-E2E-01 (P1, in progress):** first live employee/attendance browser slice
-  is implemented; CI evidence is pending, and leave/recruitment/payroll/ESS
-  browser flows remain.
+- **HR-E2E-01 (P1, first slice verified):** employee/attendance browser slice
+  passes exact-commit CI; leave/recruitment/payroll/ESS browser flows remain.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently
