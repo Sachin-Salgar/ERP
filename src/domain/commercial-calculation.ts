@@ -18,14 +18,14 @@ export interface CommercialTotals {
   total: number;
 }
 
-const money = (value: number) => Math.round((value + Number.EPSILON) * 10000) / 10000;
+const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 export function calculateCommercialLine(input: CommercialLineInput): CommercialLineResult {
   if (!Number.isFinite(input.quantity) || input.quantity <= 0) throw new Error('Quantity must be positive.');
   if (!Number.isFinite(input.unitPrice) || input.unitPrice < 0) throw new Error('Unit price must be non-negative.');
   const discountPercentage = input.discountPercentage ?? 0;
-  if (!Number.isFinite(discountPercentage) || discountPercentage < 0 || discountPercentage > 100)
-    throw new Error('Discount percentage must be between 0 and 100.');
+  if (!Number.isFinite(discountPercentage) || discountPercentage < 0 || discountPercentage > 50)
+    throw new Error('Discount percentage must be between 0 and 50.');
   const gross = money(input.quantity * input.unitPrice);
   const discountAmount = money(gross * (discountPercentage / 100));
   return {

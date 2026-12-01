@@ -26,8 +26,8 @@ export class DiscountService {
     i: { code: string; name: string; percentage: number; effectiveFrom: string; effectiveTo?: string | null },
   ): Promise<DiscountRuleRecord> {
     await this.auth(c, 'sales.discount.create');
-    if (!i.code?.trim() || !i.name?.trim() || !Number.isFinite(i.percentage) || i.percentage <= 0 || i.percentage > 100)
-      throw new ValidationError('Code, name, and percentage between 0 and 100 are required.');
+    if (!i.code?.trim() || !i.name?.trim() || !Number.isFinite(i.percentage) || i.percentage <= 0 || i.percentage > 50)
+      throw new ValidationError('Code, name, and percentage between 0 and 50 are required.');
     const x = await this.r.create({ ...c, ...i, effectiveTo: i.effectiveTo ?? null, actorUserId: c.userId });
     await this.audit.record({
       tenantId: c.tenantId,
@@ -67,7 +67,7 @@ export class DiscountService {
       !i.name?.trim() ||
       !Number.isFinite(i.percentage) ||
       i.percentage <= 0 ||
-      i.percentage > 100 ||
+      i.percentage > 50 ||
       !i.effectiveFrom ||
       (i.effectiveTo !== undefined && i.effectiveTo !== null && i.effectiveTo < i.effectiveFrom)
     )

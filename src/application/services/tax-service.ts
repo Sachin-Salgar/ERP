@@ -98,7 +98,7 @@ export class TaxService {
       ruleId: rule.id,
       code: rule.code,
       rate: rule.rate,
-      taxAmount: Number(((input.amount * rule.rate) / 100).toFixed(4)),
+      taxAmount: Number(((input.amount * rule.rate) / 100).toFixed(2)),
       effectiveDate: input.asOf,
     };
   }

@@ -254,6 +254,11 @@ and AI Workflow Validation
 [46575119590](https://github.com/Sachin-Salgar/ERP/actions/runs/46575119590)
 passed on commit `f1d3ecc37ef6d5d94f4d74205b4a1b10693e5eec`.
 
+**2026-12-01 commercial-rule enforcement:** the 50% maximum non-stacking
+Sales discount policy and ROUND_HALF_UP two-decimal Tax result policy are
+enforced by backend commercial and Tax calculations. Exact-commit GitHub Actions
+verification is pending.
+
 ## 3. Tenancy, identity and authentication
 
 | Area                                       | Status                               | Current implementation / remaining work                                                                                                                                            |

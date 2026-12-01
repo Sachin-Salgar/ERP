@@ -4,6 +4,11 @@ import { calculateCommercialLine, calculateCommercialTotals } from '../../src/do
 import { resolveCommercialLines } from '../../src/application/services/commercial-transaction-service.js';
 
 describe('commercial calculation', () => {
+  it('rejects discounts above the approved 50 percent cap', () => {
+    expect(() =>
+      calculateCommercialLine({ quantity: 1, unitPrice: 100, discountPercentage: 51 }),
+    ).toThrow('Discount percentage must be between 0 and 50.');
+  });
   it('applies price then one non-stacking percentage discount', () => {
     const line = calculateCommercialLine({ quantity: 2, unitPrice: 12.5, discountPercentage: 10 });
     expect(line).toMatchObject({ grossTotal: 25, discountAmount: 2.5, lineTotal: 22.5 });
