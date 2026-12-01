@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-01 (HR completion branch audit; first live HR browser slice in CI validation)
+**Last reconciled:** 2026-12-01 (HR completion branch audit; employee/attendance slice verified, leave slice awaiting CI)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -210,8 +210,9 @@ and AI Workflow Validation
 passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
 Docker build, Flutter tests/release build, and AI workflow validation. HR
 remains PARTIAL overall pending cross-service HR/Workflow consistency
-resolution, broader live browser acceptance for leave/recruitment/payroll/ESS,
-and an authoritative downstream Finance payroll-posting contract.
+resolution, broader live browser acceptance for recruitment/payroll/ESS, and
+an authoritative downstream Finance payroll-posting contract. The leave
+request/balance browser slice below is implemented and awaiting CI.
 
 ## HR Completion branch — milestone HR-E2E-01 (verified)
 
@@ -247,7 +248,12 @@ Audit findings:
   Finance's available posting contract is limited to Sales Invoice/Credit Note.
   Payroll integration waits for an authoritative Finance contract.
 - **HR-E2E-01 (P1, first slice verified):** employee/attendance browser slice
-  passes exact-commit CI; leave/recruitment/payroll/ESS browser flows remain.
+  passes exact-commit CI; broader recruitment/payroll/ESS browser flows remain.
+- **HR-E2E-02 (P1, CI pending):** live leave UI coverage now creates an
+  employee, annual leave type, initialized balance, and one-day request; it
+  checks balance/request visibility and overlapping-date rejection. Approval
+  browser coverage remains out of scope until an authoritative deterministic
+  workflow fixture is available.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently

@@ -477,8 +477,16 @@ out-of-order check-out rejection, and limited-user UI/API denial. Backend CI
 [run 46688586346](https://github.com/Sachin-Salgar/ERP/actions/runs/46688586346)
 passed on commit `284b98acf78b273b9b16cde23dee5693db052c15`. The test does not
 establish cross-tenant or cross-branch isolation; those guarantees continue to
-rely on the PostgreSQL authorization proof suite. Dedicated browser acceptance
-for leave, recruitment, payroll, and ESS remains outstanding.
+rely on the PostgreSQL authorization proof suite. Recruitment, payroll, and
+ESS browser acceptance remains outstanding.
+
+The `feat/hr-completion` branch also adds a live leave request/balance browser
+slice: it configures an annual leave type, initializes a branch employee's
+balance, submits a request, and verifies that overlapping dates are rejected.
+Its exact-commit CI validation is pending. The slice does not test the approval
+UI; PostgreSQL workflow integration tests remain the evidence for approval
+callback idempotency until an authoritative browser workflow fixture is
+available.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay
