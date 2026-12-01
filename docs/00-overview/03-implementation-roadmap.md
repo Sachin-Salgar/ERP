@@ -246,7 +246,13 @@ passed on commit `469b208136a17f9deff22a1aa669e2c1f3c094d2`.
 Invoice, Return, and Credit Note submission surfaces now use canonical
 Workflow/BPM callback handlers. Module lifecycle states and Tax/Finance/
 Inventory invariants remain owned by the respective Sales application
-services. Exact-commit CI verification for this expansion is pending.
+services. Backend CI
+[46575119633](https://github.com/Sachin-Salgar/ERP/actions/runs/46575119633),
+Frontend CI
+[46575119625](https://github.com/Sachin-Salgar/ERP/actions/runs/46575119625),
+and AI Workflow Validation
+[46575119590](https://github.com/Sachin-Salgar/ERP/actions/runs/46575119590)
+passed on commit `f1d3ecc37ef6d5d94f4d74205b4a1b10693e5eec`.
 
 ## 3. Tenancy, identity and authentication
 
