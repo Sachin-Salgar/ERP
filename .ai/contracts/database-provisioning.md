@@ -33,7 +33,7 @@ The provisioner receives three explicitly separated connections:
 
 - `DB_PROVISIONING_DATABASE_URL`: privileged operator connection. Used only to apply the database security/RLS bootstrap and verify database state.
 - `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`. Migrations must execute as the intended migration/object-creating role.
-- `DATABASE_URL`: runtime application connection. Used by the platform administrator bootstrap and later by the application as `erp_app`.
+- `DATABASE_URL`: runtime application connection. Used by the running application as `erp_app`; it is not used for privileged platform administrator seeding.
 
 The privileged provisioning connection must never be supplied to the running web application.
 
@@ -50,7 +50,8 @@ Run all journaled migrations
   ↓
 Run platform security/RLS bootstrap
   ↓
-Bootstrap/verify the initial platform administrator
+Bootstrap/verify the initial platform administrator using the privileged
+provisioning connection (the seed operation requires platform-level privileges)
   ↓
 Verify migration state, roles, platform membership, and RLS
   ↓
