@@ -65,7 +65,10 @@ export class WorkflowService implements ProcurementWorkflowPort {
   ) {
     const definition = await this.repository.getActiveDefinition(context.tenantId, context.branchId, documentType);
     if (!definition) {
-      return { status: 'SUBMITTED' };
+      const handler = this.documentHandlers.get(documentType);
+      if (handler) await handler(context, documentId, 'APPROVED');
+      else await this.transitionPurchaseOrderFromWorkflow(context, { id: documentId, status: 'APPROVED', expectedVersion });
+      return { status: 'APPROVED' };
     }
     if (!definition.approvalRequired) {
       const handler = this.documentHandlers.get(documentType);

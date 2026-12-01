@@ -23,11 +23,9 @@ passed the HR PostgreSQL integration proof for employee creation,
 cross-tenant read denial, attendance punches, payroll calculation, and payslip
 retrieval. The focused HR unit-security tests also pass locally (5 tests).
 
-The current HR code contains `HR_*` workflow submission/decision handling, but
-approved ADR-0043 authorizes only the bounded Procurement Purchase Order
-integration. HR workflow use is therefore a governance blocker, not evidence of
-an approved HR workflow capability; do not extend it until a new approved
-decision resolves the scope.
+The current HR code contains `HR_*` workflow submission/decision handling.
+ADR-0043 now authorizes the bounded HR workflow profiles; HR remains
+authoritative for employee and workforce persistence and lifecycle effects.
 
 ## Purpose
 

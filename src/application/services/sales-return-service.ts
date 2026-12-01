@@ -10,6 +10,7 @@ import {
 } from '../../domain/contracts/sales-return.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import type { InventoryDependencyPort } from '../../domain/contracts/inventory.js';
+import type { WorkflowService } from './workflow-service.js';
 
 export interface SalesReturnContext {
   tenantId: string;
@@ -38,7 +39,79 @@ export class SalesReturnService {
     private readonly audit: AuditLogger,
     private readonly tx: SalesReturnTransactionRunner,
     private readonly inventory?: InventoryDependencyPort,
+    private readonly workflowRef?: { current?: Pick<WorkflowService, 'onDocumentSubmitted'> },
   ) {}
+  async submitForApproval(context: SalesReturnContext, id: string, expectedVersion: number) {
+    await this.authorize(context, SALES_RETURN_PERMISSIONS.approve);
+    this.id(id, 'Return ID');
+    this.version(expectedVersion);
+    if (!this.workflowRef?.current)
+      throw new ValidationError('Workflow service is not configured.');
+    return this.tx.runInTransaction(async () => {
+      const current = await this.repository.getById(
+        context.tenantId,
+        context.branchId,
+        context.financialYearId,
+        id,
+      );
+      if (!current) throw new NotFoundError('Sales Return not found.');
+      if (current.status !== 'REQUESTED' && current.status !== 'INSPECTED')
+        throw new ValidationError('Only requested or inspected Sales Returns can be submitted.');
+      return this.workflowRef!.current!.onDocumentSubmitted(
+        context as any,
+        'SALES_RETURN',
+        id,
+        expectedVersion,
+        `sales-return:${id}:v${expectedVersion}`,
+      );
+    });
+  }
+  async applyWorkflowDecision(
+    context: SalesReturnContext,
+    id: string,
+    status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+  ) {
+    this.id(id, 'Return ID');
+    return this.tx.runInTransaction(async () => {
+      const current = await this.repository.getById(
+        context.tenantId,
+        context.branchId,
+        context.financialYearId,
+        id,
+      );
+      if (!current) throw new NotFoundError('Sales Return not found.');
+      const target =
+        status === 'APPROVED'
+          ? 'APPROVED'
+          : status === 'REJECTED'
+            ? 'REJECTED'
+            : 'REQUESTED';
+      if (target === 'APPROVED' && current.status !== 'INSPECTED')
+        throw new ValidationError('Only inspected Sales Returns can be approved.');
+      if (target === 'REJECTED' && current.status !== 'INSPECTED')
+        throw new ValidationError('Only inspected Sales Returns can be rejected.');
+      const value = await this.repository.transition({
+        ...context,
+        returnId: id,
+        status: target,
+        expectedVersion: current.versionNumber,
+        actorUserId: context.userId,
+      });
+      if (!value) throw new ValidationError('Sales Return not found or version conflict.');
+      await this.audit.record(
+        {
+          tenantId: context.tenantId,
+          actorUserId: context.userId,
+          action: `sales_return.workflow_${status.toLowerCase()}`,
+          resourceType: 'sales_return',
+          resourceId: id,
+          outcome: 'success',
+        },
+        { requireTransaction: true },
+      );
+      return value;
+    });
+  }
   async create(
     context: SalesReturnContext,
     input: {

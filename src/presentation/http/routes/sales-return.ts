@@ -56,7 +56,19 @@ const routes: FastifyPluginAsync = async (f) => {
       return: out(await f.salesReturnService.update(ctx(r), requestParam(r.params, 'id') ?? '', r.body)),
     }),
   );
-  for (const s of ['inspect', 'approve', 'reject', 'process', 'close', 'cancel'] as const)
+  f.post(
+    '/sales/returns/:id/submit',
+    { preHandler: [requireAuth, requirePermission('sales.return.approve')] },
+    async (r: any) => ({
+      success: true,
+      workflow: await f.salesReturnService.submitForApproval(
+        ctx(r),
+        requestParam(r.params, 'id') ?? '',
+        r.body?.expectedVersion ?? 1,
+      ),
+    }),
+  );
+  for (const s of ['inspect', 'process', 'close', 'cancel'] as const)
     f.post(
       `/sales/returns/:id/${s}`,
       { preHandler: [requireAuth, requirePermission(`sales.return.${s}`)] },
@@ -68,15 +80,11 @@ const routes: FastifyPluginAsync = async (f) => {
             requestParam(r.params, 'id') ?? '',
             s === 'inspect'
               ? 'INSPECTED'
-              : s === 'approve'
-                ? 'APPROVED'
-                : s === 'reject'
-                  ? 'REJECTED'
-                  : s === 'process'
-                    ? 'PROCESSED'
-                    : s === 'close'
-                      ? 'CLOSED'
-                      : 'CANCELLED',
+              : s === 'process'
+                ? 'PROCESSED'
+                : s === 'close'
+                  ? 'CLOSED'
+                  : 'CANCELLED',
             r.body.expectedVersion,
           ),
         ),

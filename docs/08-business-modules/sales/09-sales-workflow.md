@@ -51,3 +51,49 @@ Sales Return approval is now connected to the canonical Workflow/BPM engine. Sal
 ## IMPLEMENTATION STATUS
 
 **IMPLEMENTED — BOUNDED SALES RETURN WORKFLOW INTEGRATION**. The integration is limited to the currently implemented Workflow/BPM foundation described by ADR-0043; future workflow capabilities are not implied.
+
+## Approved Sales commercial and approval rules
+
+1. **Quotation approval**
+   - `DRAFT -> SENT` is workflow-gated when an active `SALES_QUOTATION`
+     workflow exists for the transaction branch.
+   - Standard approval triggers are an effective discount above 10% or a gross
+     document amount above the branch-configured quotation threshold.
+   - No active workflow means sending completes directly.
+
+2. **Discount stacking**
+   - ADR-0032 remains authoritative: discount rules do not stack.
+   - The highest applicable published effective-dated percentage rule is used.
+   - Standard Sales discounts are capped at 50%. Discounts above 10% require
+     workflow approval or an explicitly authorized override.
+
+3. **Tax rounding**
+   - Tax is calculated by the Tax service after discount resolution.
+   - Intermediate values use `numeric(18,4)` and final tax amounts round to two
+     decimal places using ROUND_HALF_UP.
+   - Invoice and credit-note tax snapshots are immutable after issuance.
+
+4. **Credit limits**
+   - Customer `outstandingLimit` is the tenant-scoped credit limit.
+   - `null` means no configured limit; a numeric limit, including zero, is
+     enforced against current server-side outstanding exposure.
+   - Confirmation/issuance exceeding the available limit is rejected. An
+     authorized override requires `sales.credit_limit.override`.
+
+5. **Payment terms**
+   - The default is Net 30.
+   - Customer `creditDays`, from 0 through 365, overrides the default.
+   - Due date is invoice date plus customer credit days.
+
+6. **Invoice workflow**
+   - Lifecycle is `DRAFT -> ISSUED -> CANCELLED`.
+   - Active `SALES_INVOICE` workflow gates issuance; otherwise issuance proceeds
+     after Tax and Finance preconditions pass.
+   - Issued invoices are immutable.
+
+7. **Return and credit workflow**
+   - Sales Return uses canonical approval for
+     `INSPECTED -> APPROVED/REJECTED` and correction.
+   - Processing requires approved status and idempotent Inventory return.
+   - A processed return produces at most one credit note. Issued credit notes
+     are immutable and cannot exceed the accepted return amount.

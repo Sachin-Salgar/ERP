@@ -391,6 +391,7 @@ export async function createApplication(
         ),
     },
   );
+  const salesReturnWorkflowRef: { current?: any } = {};
   const salesReturnService = new SalesReturnService(
     new PostgresSalesReturnRepository(pool, config.TENANT_CONTEXT_KEY) as any,
     authorizationService,
@@ -409,6 +410,7 @@ export async function createApplication(
       fulfillReservationsBySource: (context, sourceType, sourceId, operationKey) =>
         inventoryService.fulfillReservationsBySource(context, sourceType, sourceId, operationKey),
     },
+    salesReturnWorkflowRef,
   );
   const creditNoteService = new CreditNoteService(
     new PostgresCreditNoteRepository(pool, config.TENANT_CONTEXT_KEY) as any,
@@ -495,6 +497,10 @@ export async function createApplication(
       hrService.applyWorkflowDecision(context, documentType, documentId, status),
     );
   }
+  salesReturnWorkflowRef.current = workflowService;
+  workflowService.registerDocumentHandler('SALES_RETURN', (context, documentId, status) =>
+    salesReturnService.applyWorkflowDecision(context as any, documentId, status),
+  );
   const manufacturingExecutionService = new ManufacturingExecutionService(
     new PostgresManufacturingExecutionRepository(pool, config.TENANT_CONTEXT_KEY),
     authorizationService,

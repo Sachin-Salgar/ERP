@@ -20,7 +20,7 @@ const TABLES: Record<string,string> = {
 };
 const RESOURCE: Record<string,string> = {}; Object.keys(TABLES).forEach(k=>RESOURCE[k]=k); Object.assign(RESOURCE,{employees:'employee',departments:'department',positions:'position',businessUnits:'business_unit',divisions:'division',sections:'section',teams:'team',shifts:'shift',employeeShifts:'employee_shift',holidays:'holiday',attendance:'attendance',punches:'punch',attendanceCorrections:'attendance_correction',leaveTypes:'leave_type',leavePolicies:'leave_policy',leaveBalances:'leave_balance',leaveTransactions:'leave_transaction',leaveRequests:'leave_request',salaryComponents:'salary_component',salaryStructures:'salary_structure',employeeSalary:'employee_salary',payrollPeriods:'payroll_period',payrollRuns:'payroll_run',payslips:'payslip',payrollAdjustments:'payroll_adjustment',payrollLoans:'payroll_loan',payrollReimbursements:'payroll_reimbursement',statutoryRules:'statutory_rule',requisitions:'recruitment_requisition',candidates:'candidate',applications:'application',interviews:'interview',performanceCycles:'performance_cycle',performanceReviews:'performance_review',trainingPrograms:'training_program',trainingRecords:'training_record',compliance:'compliance',employeeRequests:'employee_request',employeeSkills:'employee_skill',employeeDocuments:'employee_document',employeeRelations:'employee_relation',exitRecords:'exit_record',onboarding:'onboarding',employmentHistory:'employment_history',shiftCalendars:'shift_calendar',attendanceRules:'attendance_rule',attendanceRegularizations:'attendance_regularization',overtimeRecords:'overtime_record',leaveAccrualRuns:'leave_accrual_run',leaveEncashments:'leave_encashment',leaveCancellations:'leave_cancellation',jobOpenings:'job_opening',candidateScreenings:'candidate_screening',interviewEvaluations:'interview_evaluation',jobOffers:'job_offer',performanceGoals:'performance_goal',performanceFeedback:'performance_feedback',competencies:'competency',ratingScales:'rating_scale',developmentPlans:'development_plan',promotionRecords:'promotion_record',trainingCatalog:'training_catalog',trainingBatches:'training_batch',trainingEnrollments:'training_enrollment',trainingAssessments:'training_assessment',trainingCertificates:'training_certificate',policyAcknowledgements:'policy_acknowledgement',grievances:'grievance',warnings:'warning',disciplinaryActions:'disciplinary_action',investigations:'investigation',employeeAgreements:'employee_agreement',complianceTasks:'compliance_task',exitInterviews:'exit_interview',payrollStatutoryDeclarations:'payroll_statutory_declaration',payrollSettlements:'payroll_settlement',financePostings:'finance_posting'});
 const BRANCH_SCOPED_HR_KINDS = new Set(['employees','departments','holidays','divisions','headcountPlans']);
-const WORKFLOW_TYPE: Record<string,string>={leaveRequests:'HR_LEAVE_REQUEST',requisitions:'HR_RECRUITMENT_REQUISITION',payrollRuns:'HR_PAYROLL_RUN',attendanceCorrections:'HR_ATTENDANCE_CORRECTION',employeeRequests:'HR_EMPLOYEE_REQUEST',payrollReimbursements:'HR_PAYROLL_REIMBURSEMENT',payrollLoans:'HR_PAYROLL_LOAN'};
+const WORKFLOW_TYPE: Record<string,string>={leaveRequests:'HR_LEAVE_REQUEST',requisitions:'HR_RECRUITMENT_REQUISITION',payrollRuns:'HR_PAYROLL_RUN',attendanceCorrections:'HR_ATTENDANCE_CORRECTION',attendanceRegularizations:'HR_ATTENDANCE_CORRECTION',employeeRequests:'HR_EMPLOYEE_REQUEST',payrollReimbursements:'HR_PAYROLL_REIMBURSEMENT',payrollLoans:'HR_PAYROLL_LOAN'};
 
 const SYSTEM_MANAGED_HR_FIELDS = new Set([
   'id','tenant_id','branch_id','user_id','created_at','created_by','updated_at','updated_by',
@@ -202,6 +202,24 @@ export class HrService {
 
   async applyWorkflowDecision(c:HrContext,documentType:string,documentId:string,status:'APPROVED'|'REJECTED'|'CORRECTION') {
     if(!isUuid(documentId))throw new ValidationError('Invalid HR document id.');
+    if(documentType==='HR_ATTENDANCE_CORRECTION') {
+      const finalRegularizationStatus=status==='APPROVED'?'APPROVED':status==='REJECTED'?'REJECTED':'CORRECTION';
+      const regularization=await withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
+        const r=(await client.query(
+          'UPDATE public.hr_attendance_regularizations SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 RETURNING *',
+          [finalRegularizationStatus,c.userId,documentId,c.tenantId]
+        )).rows[0];
+        if(!r)return null;
+        if(status==='APPROVED'&&r.attendance_id) {
+          await client.query(
+            'UPDATE public.hr_attendance SET check_in=$1,check_out=$2,status=CASE WHEN $1 IS NULL THEN status ELSE \'PRESENT\' END,updated_at=NOW() WHERE id=$3 AND tenant_id=$4',
+            [r.requested_check_in,r.requested_check_out,r.attendance_id,c.tenantId]
+          );
+        }
+        return r;
+      });
+      if(regularization)return regularization;
+    }
     const mapping:Record<string,string>={
       HR_LEAVE_REQUEST:'leaveRequests',
       HR_RECRUITMENT_REQUISITION:'requisitions',

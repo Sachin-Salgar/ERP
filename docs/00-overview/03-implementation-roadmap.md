@@ -228,6 +228,14 @@ advanced Workflow/BPM capabilities are implemented or independently validated.
 - **IMPLEMENTED — canonical engine foundation and bounded integrations.** Manufacturing Work Order Scheduling, Procurement Requisition/Purchase Order approval, and Sales Return approval request/decision integration use the shared Workflow/BPM capability. Module-local approval decision endpoints are not permitted; modules retain only domain lifecycle transitions and explicit workflow integration callbacks.
 - Advanced BPM capabilities defined by ADR-0043 (parallel approval levels, dynamic rule evaluation, delegation, escalation/SLA, affected-level restart, etc.) remain future vertical slices and are not represented as completed functionality.
 
+**2026-12-01 scope reconciliation:** ADR-0043 is expanded by the Project Owner
+to authorize bounded HR and Sales workflow document profiles. HR payroll and
+attendance-regularization approval routes now submit through the canonical
+engine; HR lifecycle callback behavior is registered by document type. Sales
+Return direct approve/reject routes are replaced by a canonical submit route
+plus an explicit module callback. Unit, typecheck, lint, build, and AI workflow
+validation pass; exact-commit GitHub Actions verification is pending.
+
 ## 3. Tenancy, identity and authentication
 
 | Area                                       | Status                               | Current implementation / remaining work                                                                                                                                            |
@@ -315,7 +323,7 @@ Project Management is explicitly removed/deferred and is not an implementation t
 | 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
 | 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; configurable Workflow/BPM approval gate integrated for Work Order Scheduling; advanced OEE/analytics, HR, maintenance planning, and broader manufacturing optimization remain outside this slice.**                                                                                                                                                                                                           |
 | 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
-| 7        | Human Resources    | **PARTIAL** — bounded database, backend service/API, Flutter workspace, and focused tests exist; the full module target is not verified. HR workflow calls exist in code but are not authorized by ADR-0043, whose approved integration scope is Procurement Purchase Orders only. |
+| 7        | Human Resources    | **PARTIAL** — bounded database, backend service/API, Flutter workspace, and focused tests exist; statutory, recruitment, performance, reporting, Finance, and end-to-end workflow verification remains. ADR-0043 now authorizes bounded HR workflow profiles. |
 | 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
 | 9        | Quality Management | **PENDING**                                                                                                                                                                                                           |
 | 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                           |

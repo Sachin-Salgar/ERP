@@ -82,6 +82,32 @@ function createService() {
   };
 }
 
+it('submits a Sales Return to the canonical workflow and applies approved decisions', async () => {
+  const repository = new FakeRepository();
+  repository.value = record('INSPECTED');
+  const audit = new Audit();
+  const workflowRef: { current?: { onDocumentSubmitted: (...args: any[]) => Promise<{ status: string }> } } = {
+    current: {
+      onDocumentSubmitted: async () => ({ status: 'RUNNING' }),
+    },
+  };
+  const service = new SalesReturnService(
+    repository,
+    { hasPermission: async () => true },
+    { isModuleEnabled: async () => true },
+    audit,
+    { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
+    undefined,
+    workflowRef,
+  );
+
+  await expect(service.submitForApproval(context, repository.value.id, 1)).resolves.toMatchObject({ status: 'RUNNING' });
+  await expect(service.applyWorkflowDecision(context, repository.value.id, 'APPROVED')).resolves.toMatchObject({
+    status: 'APPROVED',
+  });
+  expect(audit.actions).toContain('sales_return.workflow_approved');
+});
+
 describe('SalesReturnService', () => {
   it('creates and audits a return coordination record', async () => {
     const { service, audit } = createService();

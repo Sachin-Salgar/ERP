@@ -18,13 +18,10 @@ compliance, employee self-service, and workforce reporting. Implemented behavior
 and validation depth vary by capability; the broader architecture remains a
 target, not a completion claim.
 
-**Workflow governance blocker:** current HR source exposes submission and
-decision handling for `HR_*` workflow document types. Approved ADR-0043
-authorizes only the bounded Procurement Purchase Order integration and
-explicitly does not authorize HR workflow integrations. Do not describe the HR
-workflow code as architecture-compliant or extend it until a new approved
-decision resolves this boundary. The HR module architecture's broader workflow
-requirements do not override ADR-0043.
+**Workflow scope:** current HR source exposes submission and decision handling
+for `HR_*` workflow document types. ADR-0043 now authorizes the bounded HR
+integration profiles; HR remains authoritative for HR persistence and lifecycle
+effects, while the canonical engine owns workflow instances/tasks/decisions.
 
 Payroll calculation is deterministic from configured salary, attendance, adjustment, loan and reimbursement inputs. Statutory behavior remains configuration-driven; no universal tax, PF, ESI, professional-tax, banking or payment-provider assumptions are embedded.
 

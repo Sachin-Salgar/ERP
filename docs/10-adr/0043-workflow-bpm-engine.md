@@ -4,7 +4,7 @@
 **Status**: Approved  
 **Approval Date**: 2026-09-12  
 **Approved By**: Project Owner following architecture review  
-**Scope**: Generic configurable workflow and approval capability for supported ERP business documents
+**Scope**: Generic configurable workflow and approval capability for Procurement, HR, and Sales business documents
 
 ## Context
 
@@ -14,12 +14,24 @@ The ERP contains multiple business documents and processes that may require appr
 
 The ERP will provide a generic, configurable, branch-specific Workflow/BPM engine. It can be attached to supported ERP business document types. Individual modules determine which document types expose workflow configuration; the workflow platform remains generic. Workflow configuration is managed by the Global Administrator and is branch-specific.
 
-The first and only integration authorized by this ADR amendment is Purchase Order
-within Procurement. Procurement remains the authoritative owner of Purchase Order
-data, persistence, and document lifecycle. Workflow owns workflow definitions,
+The approved integrations are Purchase Order in Procurement, configured HR
+approval-bearing records, and configured Sales approval-bearing records.
+Procurement, HR, and Sales remain authoritative owners of their private data,
+persistence, and document lifecycles. Workflow owns workflow definitions,
 versioned definitions, instances, approval levels, assignments, decisions,
-delegation, and escalation state, and must integrate with Procurement through an
-explicit application/domain contract rather than writing Procurement tables.
+delegation, and escalation state, and must integrate with modules through
+explicit application/domain contracts rather than writing module private tables.
+
+The approved HR document types are `HR_LEAVE_REQUEST`,
+`HR_RECRUITMENT_REQUISITION`, `HR_PAYROLL_RUN`,
+`HR_ATTENDANCE_CORRECTION`, `HR_EMPLOYEE_REQUEST`,
+`HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`.
+
+The approved Sales document types are `SALES_QUOTATION`, `SALES_ORDER`,
+`SALES_RETURN`, `SALES_INVOICE`, and `SALES_CREDIT_NOTE`. Sales approval
+configuration is branch-specific and must not bypass Sales lifecycle invariants,
+Pricing/Discount snapshots, Tax/Finance posting, Inventory effects, or document
+immutability rules.
 
 ## Workflow Configuration
 
@@ -186,7 +198,8 @@ Individual modules must define their document-specific workflow configuration an
 20. Concurrent/duplicate workflow actions cannot produce invalid state transitions.
 21. Workflow state transitions preserve required ERP transaction boundaries.
 22. No workflow operation bypasses authorization of the underlying business document.
-23. The first implementation is limited to Purchase Order integration.
+23. The implementation supports the approved Procurement, HR, and Sales
+    document types listed in this ADR.
 24. Purchase Order submission starts a branch-specific workflow, and every
     resubmission starts a new historical instance.
 25. Workflow does not directly mutate Procurement private tables.
@@ -197,16 +210,19 @@ Individual modules must define their document-specific workflow configuration an
 
 ## Implementation Guidance
 
-This ADR authorizes implementation of the generic Workflow/BPM foundation only
-through the bounded Purchase Order integration described above. It does not
-authorize implementation of Sales, HR, Manufacturing, Quality, or other ERP
-workflows, a workflow designer UI, an external BPM provider, or an external
-message broker. Implementation shall proceed as bounded vertical slices while
-preserving Procurement ownership and the existing platform contracts.
+This ADR authorizes implementation of the generic Workflow/BPM foundation
+through the bounded Procurement Purchase Order, HR, and Sales integrations
+described above. It does not authorize arbitrary module workflows, a workflow
+designer UI, an external BPM provider, or an external message broker.
+Implementation shall proceed as bounded vertical slices while preserving each
+module's ownership and the existing platform contracts. Manufacturing and future
+Quality/Asset integrations require separate implementation evidence and, if they
+introduce a new document profile or business callback, an explicit ADR scope
+extension.
 
 ## Current Implementation Status (2026-09-19)
 
-At the current audited implementation point, the canonical Workflow/BPM foundation is implemented with the bounded Purchase Order integration described by this ADR. The foundation currently covers versioned definitions, publication, tenant/branch-scoped instances and tasks, role-based approval assignment, configurable required approval counts for the current sequential-level model, approve/reject/correction decisions, requester self-approval prevention, decision audit, delegation persistence/API foundation, escalation trigger/scheduling foundation, notification hooks, idempotency/concurrency controls, and a module callback/handler mechanism.
+At the current audited implementation point, the canonical Workflow/BPM foundation is implemented with bounded Purchase Order integration and registered HR/Sales callback paths. The foundation currently covers versioned definitions, publication, tenant/branch-scoped instances and tasks, role-based approval assignment, configurable required approval counts for the current sequential-level model, approve/reject/correction decisions, requester self-approval prevention, decision audit, delegation persistence/API foundation, escalation trigger/scheduling foundation, notification hooks, idempotency/concurrency controls, and a module callback/handler mechanism.
 
 The following capabilities remain future or partial extensions and are not claimed as fully implemented by this ADR: parallel approval levels, general condition/rule evaluation beyond the current definition shape, dynamic approver resolution, complete delegation execution semantics, complete escalation/SLA processing, affected-level restart, cancellation policy execution, and fully atomic document/workflow state changes across independent module transaction boundaries.
 

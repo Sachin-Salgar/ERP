@@ -23,14 +23,14 @@ function service(repository: WorkflowRepository, transition = vi.fn()) {
 }
 
 describe('WorkflowService generic document integration', () => {
-  it('leaves an unconfigured branch submission in Procurement control', async () => {
+  it('completes an unconfigured branch submission without approval', async () => {
     const transition = vi.fn().mockResolvedValue({ id: 'po', status: 'APPROVED' });
     const { service: workflow } = service({
       getActiveDefinition: vi.fn().mockResolvedValue(null),
     } as unknown as WorkflowRepository, transition);
 
-    await expect(workflow.onDocumentSubmitted(context, 'PROCUREMENT.PURCHASE_ORDER', 'po', 2, 'submit-key')).resolves.toEqual({ status: 'SUBMITTED' });
-    expect(transition).not.toHaveBeenCalled();
+    await expect(workflow.onDocumentSubmitted(context, 'PROCUREMENT.PURCHASE_ORDER', 'po', 2, 'submit-key')).resolves.toEqual({ status: 'APPROVED' });
+    expect(transition).toHaveBeenCalledWith(context, { id: 'po', status: 'APPROVED', expectedVersion: 2 });
   });
 
   it('creates a new workflow instance for an approval-required document submission', async () => {
