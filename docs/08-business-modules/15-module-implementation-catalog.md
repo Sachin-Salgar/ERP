@@ -58,7 +58,7 @@ validation and lifecycle rules (`hr-validation.ts`,
 `tests/integration/hr-domain-lifecycle.test.ts`) have been implemented, and the
 modular Flutter HR domain workspaces (`frontend/lib/modules/hr/`) and backend
 `employeeId`/`payrollRunId` list filters have been added.
-HR remains PARTIAL; PostgreSQL integration validation awaits CI execution.
+In PR #63 (`d129325`), Backend CI [46645487196](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487196) (31 integration test files / 43 tests on PostgreSQL 18 + Browser E2E), Frontend CI [46645487377](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487377) (95 Flutter tests + Web release build), and AI Workflow Validation [46645487193](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487193) all passed. HR remains **PARTIAL** overall because cross-service HR+Workflow transaction atomicity, live browser HR E2E flows, and Finance GL consumer posting remain outside this milestone.
 
 Sales workflow callbacks for Quotation, Order, Invoice, Return, and Credit Note
 now return an already-final matching business state instead of applying the

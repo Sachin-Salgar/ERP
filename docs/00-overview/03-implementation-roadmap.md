@@ -197,12 +197,7 @@ overlap/policy/encashment guards, payroll close loan-amortization, and
 and Phase 2 Stages A–F (`employeeId`/`payrollRunId` list filters in
 `hr-service.ts`/`routes/hr.ts`, modular Flutter HR screens in
 `frontend/lib/modules/hr/`, and deep-linked HR domain routes in `AppRoutes`)
-have been implemented. Local `typecheck`, `build`, `db:verify-recovery` (28
-migrations), targeted ESLint, backend unit tests (60 files / 246 tests),
-AI workflow validation, `dart format`, `flutter analyze`, 95 Flutter tests, and
-Flutter Web release build pass; PostgreSQL integration tests await CI execution
-(`TEST_DATABASE_URL` is not configured locally). HR remains PARTIAL until CI
-PostgreSQL validation and PR checks complete.
+have been implemented on PR [#63](https://github.com/Sachin-Salgar/ERP/pull/63). At commit `d129325`, Backend CI [46645487196](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487196) (60 unit test files / 246 tests, 31 PostgreSQL 18 integration test files / 43 tests, Browser E2E, typecheck, lint, Docker build), Frontend CI [46645487377](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487377) (formatting, analyzer, 95 Flutter tests, Web release build), and AI Workflow Validation [46645487193](https://github.com/Sachin-Salgar/ERP/actions/runs/46645487193) all passed. HR remains PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser E2E scenarios, and downstream Finance GL posting integration.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The
@@ -446,7 +441,7 @@ Project Management is explicitly removed/deferred and is not an implementation t
 | 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
 | 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.** |
 | 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
-| 7        | Human Resources    | **PARTIAL** — bounded database, backend service/API, Flutter workspace, and focused tests exist; statutory, recruitment, performance, reporting, Finance, and end-to-end workflow verification remains. ADR-0043 now authorizes bounded HR workflow profiles. |
+| 7        | Human Resources    | **PARTIAL (Foundation hardening & Flutter domain workflows verified in PR #63)** — branch-scope authorization (`hr-scope.ts`, `0027`), 5 workflow callback replay suites, domain validation (`hr-validation.ts`), and modular Flutter HR workspaces (`/hr`, employee details, attendance, leave/ESS, recruitment, payroll, talent/compliance) pass CI PostgreSQL 18 and Flutter checks; Finance GL consumer, cross-service HR/Workflow atomicity, and dedicated live HR E2E scenarios remain. |
 | 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
 | 9        | Quality Management | **PENDING**                                                                                                                                                                                                           |
 | 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                           |
