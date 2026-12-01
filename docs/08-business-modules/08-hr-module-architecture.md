@@ -547,14 +547,16 @@ status default is retained; no score scale, outcome, or status transition is
 inferred, and no migration was added.
 Workflow decision authorization also enforces ADR-0043 requester
 self-approval prevention: an `APPROVE` decision is rejected when the actor is
-the recorded requester or when the requester identity is missing. The pending
-PostgreSQL regression asserts the API returns 403 without changing the
-workflow instance or task; it has not yet run locally or in CI. This guard
-does not change correction/rejection behavior or claim a broader HR approval
-workflow is complete. The authenticated decision route's `workflow` module gate
-is backed by a default platform module seed; tenants must have that module
-enabled for the route to be available. Bootstrap grants the new module to newly
-created tenants; existing tenant entitlements are not backfilled by this seed.
+the recorded requester or when the requester identity is missing. The
+PostgreSQL regression returned HTTP 403 without changing the workflow instance
+or task in Backend CI [run 46756038405](https://github.com/Sachin-Salgar/ERP/actions/runs/46756038405)
+on commit `ec4e0ef8af4bb4cb0b38a9fcafbb7a36fc6cfe05`. The same test exercises
+correction, distinct-reviewer approval, and replay through the authenticated
+route. This guard does not change correction/rejection behavior or claim a
+broader HR approval workflow is complete. The authenticated decision route's
+`workflow` module gate is backed by a default platform module seed; bootstrap
+grants the module to newly created tenants, while existing tenant entitlements
+are not backfilled by this seed.
 These browser slices do not establish statutory calculation, payroll close,
 Finance posting, or policy for active employees without an effective salary
 assignment. Approval-required recruitment, ESS authorization, and

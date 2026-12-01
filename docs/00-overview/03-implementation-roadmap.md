@@ -170,21 +170,19 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-SEC-02 — Workflow requester self-approval prevention (IN PROGRESS):**
-the decision repository now rejects approvals by the recorded requester and
-fails closed when the requester identity is missing. The regression test
-asserts HTTP 403 and unchanged workflow/task state, then exercises correction,
-reviewer approval, and replay through the authenticated decision route. The
-route's `workflow` module gate is now backed by a default platform module seed,
-and tenant bootstrap includes it in the module entitlements used by the
-integration fixture. Existing tenants are not backfilled by this seed; their
-Workflow entitlement rollout remains unverified.
-Typecheck, targeted ESLint, the 9 workflow-service unit tests, and
-`git diff --check` passed locally; exact-commit PostgreSQL integration CI
-remains pending. After CI
-passes, continue to HR-E2E-09: audit the authoritative Workflow profile and
-deterministic CI fixture before adding approval-required recruitment browser
-acceptance; do not invent approval rules if the fixture or contract is absent.
+**HR-E2E-09 — Approval-required recruitment acceptance (NEXT; audit fixture first):**
+verify the authoritative Workflow profile and deterministic CI fixture for an
+approval-required recruitment requisition before adding browser acceptance.
+Test only documented states, permissions, and transitions; if the fixture or
+contract is absent, record the blocker rather than inventing approval rules.
+HR-SEC-02 requester self-approval prevention is verified on commit
+`ec4e0ef8af4bb4cb0b38a9fcafbb7a36fc6cfe05` in Backend CI
+[run 46756038405](https://github.com/Sachin-Salgar/ERP/actions/runs/46756038405).
+The authenticated decision route rejects requester approval and missing
+requester identity without changing task/instance state; the same regression
+exercises a distinct reviewer, correction, approval, and replay. The `workflow`
+module is seeded for new tenant bootstrap. Existing tenant entitlements are not
+backfilled and their rollout remains unverified.
 HR-E2E-08 candidate screening is verified on commit
 `c2adb3c09208283b2e83b13f7d7366e06e5623de` in Backend CI
 [run 46745523034](https://github.com/Sachin-Salgar/ERP/actions/runs/46745523034),
@@ -479,6 +477,25 @@ Audit findings:
 - **Remaining:** approval-required recruitment acceptance is the next bounded
   slice, subject to confirming an authoritative Workflow profile and
   deterministic test fixture.
+
+### Milestone HR-SEC-02 — Workflow requester self-approval prevention (verified)
+
+- **Scope:** prevent an assigned requester from approving their own workflow;
+  fail closed when the requester identity is absent; verify denial through the
+  authenticated decision route without changing task or instance state.
+- **Local evidence:** `npm run typecheck`, targeted ESLint on changed files,
+  all 9 `workflow-service.test.ts` cases, and `git diff --check` passed.
+- **CI evidence:** Backend CI
+  [run 46756038405](https://github.com/Sachin-Salgar/ERP/actions/runs/46756038405)
+  passed on `ec4e0ef8af4bb4cb0b38a9fcafbb7a36fc6cfe05`. PostgreSQL integration,
+  all configured Browser E2E workflows, quality/typecheck/unit/build/Docker,
+  and dependency audit jobs passed.
+- **Module access:** added the default `workflow` module seed so new tenant
+  bootstrap includes the module required by the authenticated decision route.
+  Existing tenant entitlements are not backfilled; rollout remains unverified.
+- **Migration impact:** none.
+- **Remaining:** this security invariant does not establish approval-required
+  recruitment acceptance or complete HR workflow UX. HR-E2E-09 remains next.
 
 ### Payroll audit finding HR-PAY-01 — Active employees without salary
 
