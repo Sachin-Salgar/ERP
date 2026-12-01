@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
-import { ForbiddenError, ValidationError } from '../../../domain/errors.js';
+import { AppError, ForbiddenError, ValidationError } from '../../../domain/errors.js';
 import { UnitOfWork } from '../../../infrastructure/database/unit-of-work.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { parsePaginationQuery } from '../pagination.js';
@@ -120,6 +120,24 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
         throw new ForbiddenError('Cannot grant employee ERP access under a different branch context.');
       }
       const runInTransaction = Boolean(fastify.dbPool && typeof fastify.dbPool.connect === 'function');
+      if (!runInTransaction) {
+        if (fastify.appConfig && !fastify.appConfig.isTest) {
+          throw new AppError(
+            'Transactional database infrastructure is required for granting employee ERP access.',
+            'TRANSACTION_INFRASTRUCTURE_UNAVAILABLE',
+            503,
+            true,
+          );
+        }
+        if (!fastify.tenantAdministrationService) {
+          throw new AppError(
+            'Neither transactional database infrastructure nor user deactivation compensation is available.',
+            'TRANSACTION_INFRASTRUCTURE_UNAVAILABLE',
+            503,
+            true,
+          );
+        }
+      }
       const execute = async () => {
         await fastify.hrService.assertCanGrantAccess(hrContext, employeeId);
         const registration = await fastify.registrationService.registerUser(
@@ -142,10 +160,35 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
           );
           return { success: true, user: registration, employee };
         } catch (error) {
-          if (!runInTransaction && fastify.tenantAdministrationService) {
-            await fastify.tenantAdministrationService
-              .deactivateUser(request.tenantId!, registration.id)
-              .catch(() => undefined);
+          if (!runInTransaction) {
+            try {
+              const deactivated = await fastify.tenantAdministrationService.deactivateUser(
+                request.tenantId!,
+                registration.id,
+              );
+              if (!deactivated) {
+                throw new Error('Compensating deactivation did not match an active user.');
+              }
+            } catch (compensationError) {
+              request.log.error(
+                {
+                  err: compensationError,
+                  linkError: error,
+                  tenantId: request.tenantId,
+                  employeeId,
+                  orphanedUserId: registration.id,
+                  requestId: request.id,
+                },
+                'Failed to compensate newly registered ERP user after employee linking failure; manual investigation required',
+              );
+              throw new AppError(
+                'Employee linking failed and automatic deactivation of the newly created ERP user failed; manual investigation is required.',
+                'ORPHANED_USER_COMPENSATION_FAILED',
+                500,
+                true,
+                { employeeId, orphanedUserId: registration.id },
+              );
+            }
           }
           throw error;
         }

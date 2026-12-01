@@ -438,6 +438,14 @@ describe('HR Authorization and Branch-Scope Proof', () => {
         )
       ).rows[0].cnt,
     ).toBe(0);
+    expect(
+      (
+        await value.adminPool.query<{ user_id: string | null }>(
+          'SELECT user_id FROM public.hr_employees WHERE tenant_id = $1 AND id = $2',
+          [hrAdminA.tenantId, rollbackEmpId],
+        )
+      ).rows[0].user_id,
+    ).toBeNull();
 
     // P2 Finding 2 proofs: cross-tenant candidate / requisition rejection and composite tenant FKs
     const candARes = await value.app.inject({

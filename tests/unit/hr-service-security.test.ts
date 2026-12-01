@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 
 import { ValidationError } from '../../src/domain/errors.js';
+import { buildErrorHandler } from '../../src/infrastructure/http/error-handler.js';
 import { HrService } from '../../src/application/services/hr-service.js';
 import { HR_RESOURCE_REGISTRY, requiresBranchContext } from '../../src/application/services/hr-scope.js';
 import hrRoutes from '../../src/presentation/http/routes/hr.js';
@@ -186,8 +187,24 @@ describe('HR generic mutation safeguards', () => {
     async function buildRouteApp(opts: {
       assertErr?: Error;
       linkErr?: Error;
+      deactivateResult?: boolean | Error;
+      isTest?: boolean;
+      omitTenantAdmin?: boolean;
     }) {
+      const appConfig = {
+        NODE_ENV: opts.isTest === false ? 'production' : 'test',
+        isTest: opts.isTest ?? true,
+      } as any;
       const app = Fastify({ logger: false });
+      app.setErrorHandler(buildErrorHandler(appConfig));
+      const logErrors: Array<{ payload: unknown; message: string }> = [];
+      app.addHook('onRequest', async (request) => {
+        const origError = request.log.error.bind(request.log);
+        vi.spyOn(request.log, 'error').mockImplementation(((payload: unknown, message?: string) => {
+          logErrors.push({ payload, message: String(message ?? '') });
+          origError(payload as any, message as any);
+        }) as any);
+      });
       const registerUser = vi.fn(async () => ({
         id: createdUserId,
         tenantId,
@@ -196,7 +213,10 @@ describe('HR generic mutation safeguards', () => {
         email: 'emp.user@example.com',
         status: 'active',
       }));
-      const deactivateUser = vi.fn(async () => true);
+      const deactivateUser = vi.fn(async () => {
+        if (opts.deactivateResult instanceof Error) throw opts.deactivateResult;
+        return opts.deactivateResult ?? true;
+      });
       const assertCanGrantAccess = vi.fn(async () => {
         if (opts.assertErr) throw opts.assertErr;
         return { id: employeeId, employment_status: 'ACTIVE', user_id: null };
@@ -206,6 +226,7 @@ describe('HR generic mutation safeguards', () => {
         return { id: employeeId, user_id: createdUserId };
       });
 
+      app.decorate('appConfig', appConfig);
       app.decorate('jwtTokenService', {
         verifyAccessToken: vi.fn(() => ({
           sub: userId,
@@ -228,12 +249,14 @@ describe('HR generic mutation safeguards', () => {
       app.decorate('authorizationService', { hasPermission: vi.fn(async () => true) } as any);
       app.decorate('moduleAccessService', { isModuleEnabled: vi.fn(async () => true) } as any);
       app.decorate('registrationService', { registerUser } as any);
-      app.decorate('tenantAdministrationService', { deactivateUser } as any);
+      if (!opts.omitTenantAdmin) {
+        app.decorate('tenantAdministrationService', { deactivateUser } as any);
+      }
       app.decorate('hrService', { assertCanGrantAccess, linkUser } as any);
 
       await app.register(hrRoutes, { prefix: '/api/v1' });
       await app.ready();
-      return { app, registerUser, deactivateUser, linkUser };
+      return { app, registerUser, deactivateUser, linkUser, logErrors };
     }
 
     // 1. Pre-check rejects EXITED/TERMINATED/RESIGNED BEFORE registerUser runs
@@ -251,7 +274,20 @@ describe('HR generic mutation safeguards', () => {
     expect(precheckHarness.deactivateUser).not.toHaveBeenCalled();
     await precheckHarness.app.close();
 
-    // 2. If linkUser fails outside a DB transaction, deactivateUser compensates cleanly
+    // 2. If dbPool transaction is missing in non-test production mode, fail closed BEFORE registerUser
+    const prodNoTxHarness = await buildRouteApp({ isTest: false });
+    const resProd = await prodNoTxHarness.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/employees/${employeeId}/grant-access`,
+      headers: { authorization: 'Bearer token', 'x-tenant-id': tenantId },
+      payload: { username: 'notx', email: 'notx@example.com', password: 'Password123!' },
+    });
+    expect(resProd.statusCode).toBe(503);
+    expect(resProd.json().error.code).toBe('TRANSACTION_INFRASTRUCTURE_UNAVAILABLE');
+    expect(prodNoTxHarness.registerUser).not.toHaveBeenCalled();
+    await prodNoTxHarness.app.close();
+
+    // 3. If linkUser fails outside a DB transaction in test harness, deactivateUser compensates cleanly
     const compHarness = await buildRouteApp({
       linkErr: new Error('Link failure'),
     });
@@ -266,5 +302,31 @@ describe('HR generic mutation safeguards', () => {
     expect(compHarness.linkUser).toHaveBeenCalledTimes(1);
     expect(compHarness.deactivateUser).toHaveBeenCalledWith(tenantId, createdUserId);
     await compHarness.app.close();
+
+    // 4. If BOTH linkUser AND deactivateUser fail, log structured error and surface operational error
+    for (const deactivateResult of [new Error('Deactivate failed'), false] as const) {
+      const dualFailHarness = await buildRouteApp({
+        linkErr: new Error('Link failure'),
+        deactivateResult,
+      });
+      const res3 = await dualFailHarness.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/employees/${employeeId}/grant-access`,
+        headers: { authorization: 'Bearer token', 'x-tenant-id': tenantId },
+        payload: { username: 'dualfail', email: 'dualfail@example.com', password: 'Password123!' },
+      });
+      expect(res3.statusCode).toBe(500);
+      expect(res3.json().error.code).toBe('ORPHANED_USER_COMPENSATION_FAILED');
+      expect(dualFailHarness.deactivateUser).toHaveBeenCalledWith(tenantId, createdUserId);
+      expect(
+        dualFailHarness.logErrors.some(
+          (entry) =>
+            entry.message.includes('manual investigation required') &&
+            (entry.payload as Record<string, unknown>)?.orphanedUserId === createdUserId &&
+            (entry.payload as Record<string, unknown>)?.employeeId === employeeId,
+        ),
+      ).toBe(true);
+      await dualFailHarness.app.close();
+    }
   });
 });
