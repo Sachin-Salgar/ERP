@@ -19,6 +19,7 @@ const _requisitionNo = 'HR-E2E-RECRUITMENT-REQ-2026-001';
 const _draftRequisitionNo = 'HR-E2E-RECRUITMENT-DRAFT-2026-001';
 const _openingCode = 'HR-E2E-RECRUITMENT-OPENING-2026-001';
 const _candidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-2026-001';
+const _unrelatedCandidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-OTHER-2026-001';
 const _candidateEmail = 'hr-recruitment-e2e@example.com';
 const _offerNo = 'HR-E2E-RECRUITMENT-OFFER-2026-001';
 const _offerDate = '2026-08-01';
@@ -221,6 +222,26 @@ void main() {
       );
       final candidateId = candidate['id'].toString();
 
+      await tester.tap(find.text('New Record'));
+      await _waitFor(tester, find.text('Add Candidate'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), _unrelatedCandidateNo);
+      await tester.enterText(fields.at(1), 'Unrelated Browser Candidate');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Save'),
+        ),
+      );
+      await _waitFor(tester, find.text('Candidate created'));
+      final unrelatedCandidate = hrService.data['candidates']!.singleWhere(
+        (row) => row['candidate_no'] == _unrelatedCandidateNo,
+      );
+      final unrelatedCandidateId = unrelatedCandidate['id'].toString();
+
       await _switchSection(tester, 'Applications');
       await _waitFor(tester, find.text('No applications records found.'));
       await tester.tap(find.text('New Record'));
@@ -314,10 +335,7 @@ void main() {
         of: find.byType(AlertDialog),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(
-        fields.at(0),
-        '00000000-0000-4000-8000-000000000001',
-      );
+      await tester.enterText(fields.at(0), unrelatedCandidateId);
       await tester.enterText(fields.at(1), applicationId);
       await tester.enterText(fields.at(2), screeningDate);
       await tester.tap(
@@ -326,7 +344,10 @@ void main() {
           matching: find.text('Save'),
         ),
       );
-      await _waitFor(tester, find.text('Candidate not found.'));
+      await _waitFor(
+        tester,
+        find.text('Candidate does not match the referenced application.'),
+      );
       await hrService.load('candidateScreenings');
       expect(hrService.data['candidateScreenings'], isEmpty);
 
