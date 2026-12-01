@@ -237,6 +237,7 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Candidate created'));
+      await _waitFor(tester, find.text('Unrelated Browser Candidate'));
       final unrelatedCandidate = hrService.data['candidates']!.singleWhere(
         (row) => row['candidate_no'] == _unrelatedCandidateNo,
       );
