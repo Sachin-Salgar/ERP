@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-11-30
+**Last reconciled:** 2026-12-02
 **Branch:** `chore/adr42-self-hosted-deployment`
 
 ## Status definitions
@@ -299,6 +299,13 @@ Frontend CI
 and AI Workflow Validation
 [46580275742](https://github.com/Sachin-Salgar/ERP/actions/runs/46580275742)
 on commit `8a49bf71a93a1aa5ec5df267b5a5080c5a28b84f`.
+
+**2026-12-02 HR approval-path hardening:** removed unused service-level
+methods that could directly approve payroll runs or attendance regularizations.
+The HTTP approval actions submit to the canonical Workflow/BPM engine, and
+registered HR callbacks apply decisions. Focused HR unit tests (5), typecheck,
+targeted lint, and backend build pass locally. Exact-commit CI verification is
+pending.
 
 ## 3. Tenancy, identity and authentication
 

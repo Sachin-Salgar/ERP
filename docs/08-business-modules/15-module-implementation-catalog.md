@@ -6,7 +6,7 @@
 
 The matrix below records evidence inspected at the audited commit above. Re-check the current source, tests, and CI before relying on any status as current.
 
-## Current branch reconciliation (2026-11-30)
+## Current branch reconciliation (2026-12-02)
 
 The matrix below remains a historical snapshot and its HR `Implemented` state
 must not be treated as the current verified baseline. On branch
@@ -26,6 +26,9 @@ retrieval. The focused HR unit-security tests also pass locally (5 tests).
 The current HR code contains `HR_*` workflow submission/decision handling.
 ADR-0043 now authorizes the bounded HR workflow profiles; HR remains
 authoritative for employee and workforce persistence and lifecycle effects.
+Payroll and attendance-regularization approval routes submit through the
+canonical workflow engine. Unused service-level direct approval mutations have
+been removed so those decisions are applied through the registered HR callback.
 
 Sales invoice issuance snapshots UTC issue date, effective `Net N` terms, and
 due date through the Customer credit-day contract. Credit-limit enforcement

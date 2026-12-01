@@ -373,13 +373,6 @@ export class HrService {
       return{headcount:head,departments};
     });
   }
- async approvePayroll(c:HrContext,runId:string){
-  await this.auth(c,'payroll','approve'); if(!isUuid(runId))throw new ValidationError('Invalid payroll run id.');
-  return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
-   const q=await client.query("UPDATE public.hr_payroll_runs SET status='APPROVED',approved_at=NOW(),approved_by=$1 WHERE id=$2 AND tenant_id=$3 AND status='CALCULATED' RETURNING *",[c.userId,runId,c.tenantId]);
-   if(!q.rowCount)throw new ValidationError('Payroll run must be CALCULATED before approval.'); return q.rows[0];
-  });
- }
  async postPayrollToFinance(c:HrContext,runId:string){
   await this.auth(c,'payroll','close'); if(!isUuid(runId))throw new ValidationError('Invalid payroll run id.');
   return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
@@ -415,15 +408,6 @@ export class HrService {
    if(available<days)throw new ValidationError('Insufficient leave balance for encashment.');
    await client.query('UPDATE public.hr_leave_balances SET encashed=encashed+$1 WHERE id=$2',[days,bal.id]);
    return (await client.query("INSERT INTO public.hr_leave_encashments(id,tenant_id,employee_id,leave_type_id,year,days,amount,status,approved_by,approved_at) VALUES($1,$2,$3,$4,$5,$6,$7,'APPROVED',$8,NOW()) RETURNING *",[uuidV7(),c.tenantId,employeeId,leaveTypeId,year,days,amount,c.userId])).rows[0];
-  });
- }
- async approveAttendanceRegularization(c:HrContext,id:string){
-  await this.auth(c,'attendance_regularization','update'); if(!isUuid(id))throw new ValidationError('Invalid regularization id.');
-  return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
-   const r=(await client.query("UPDATE public.hr_attendance_regularizations SET status='APPROVED',approved_by=$1,approved_at=NOW() WHERE id=$2 AND tenant_id=$3 AND status IN ('DRAFT','SUBMITTED','PENDING') RETURNING *",[c.userId,id,c.tenantId])).rows[0];
-   if(!r)throw new NotFoundError('Attendance regularization not found.');
-   if(r.attendance_id)await client.query('UPDATE public.hr_attendance SET check_in=$1,check_out=$2,status=CASE WHEN $1 IS NULL THEN status ELSE \'PRESENT\' END,updated_at=NOW() WHERE id=$3 AND tenant_id=$4',[r.requested_check_in,r.requested_check_out,r.attendance_id,c.tenantId]);
-   return r;
   });
  }
  async calculateOvertime(c:HrContext,employeeId:string,attendanceId:string,minutes:number,rate:number){

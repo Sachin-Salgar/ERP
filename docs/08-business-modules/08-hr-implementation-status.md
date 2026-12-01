@@ -22,6 +22,10 @@ target, not a completion claim.
 for `HR_*` workflow document types. ADR-0043 now authorizes the bounded HR
 integration profiles; HR remains authoritative for HR persistence and lifecycle
 effects, while the canonical engine owns workflow instances/tasks/decisions.
+Payroll and attendance-regularization approval routes submit through the
+canonical engine and apply outcomes through the registered HR callback.
+Unused service-level methods that could directly approve those records have
+been removed.
 
 Payroll calculation is deterministic from configured salary, attendance, adjustment, loan and reimbursement inputs. Statutory behavior remains configuration-driven; no universal tax, PF, ESI, professional-tax, banking or payment-provider assumptions are embedded.
 
