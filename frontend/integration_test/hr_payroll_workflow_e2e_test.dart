@@ -281,10 +281,7 @@ void main() {
       await tester.tap(payrollRunsChip);
       await _waitFor(tester, find.text('Submit Approval'));
       await tester.tap(find.text('Submit Approval'));
-      await _waitFor(
-        tester,
-        find.text('Payroll submitted for workflow approval'),
-      );
+      await _waitFor(tester, find.text('APPROVED'));
       run = hrService.data['payrollRuns']!.singleWhere(
         (row) => row['id'] == runId,
       );
@@ -293,7 +290,7 @@ void main() {
       final closePayroll = find.text('Close Payroll');
       await tester.ensureVisible(closePayroll);
       await tester.tap(closePayroll);
-      await _waitFor(tester, find.text('Payroll run closed'));
+      await _waitFor(tester, find.text('CLOSED'));
       run = hrService.data['payrollRuns']!.singleWhere(
         (row) => row['id'] == runId,
       );

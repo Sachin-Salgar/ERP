@@ -176,7 +176,7 @@ async function main() {
       'hr.salary_structure.read', 'hr.salary_structure.create',
       'hr.employee_salary.read', 'hr.employee_salary.create',
       'hr.payroll_period.read', 'hr.payroll_period.create',
-      'hr.payroll_run.read', 'hr.payroll_run.create',
+      'hr.payroll_run.read', 'hr.payroll_run.create', 'hr.payroll_run.update',
       'hr.payslip.read', 'hr.payroll.calculate', 'hr.payroll.close',
     ];
     const limitedPermissions = ['branch.read', 'user.read'];

@@ -419,7 +419,8 @@ class _HrPayrollViewState extends State<HrPayrollView> {
                       ),
                       child: const Text('Statutory'),
                     ),
-                  if (const {'CALCULATED', 'CORRECTION'}.contains(status))
+                  if (const {'CALCULATED', 'CORRECTION'}.contains(status) &&
+                      widget.auth.hasPermission('hr.payroll_run.update'))
                     FilledButton(
                       onPressed: () => _run(
                         () => widget.service.approvePayroll(id),

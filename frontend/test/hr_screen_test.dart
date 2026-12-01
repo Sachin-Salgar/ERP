@@ -175,6 +175,40 @@ void main() {
     expect(find.textContaining('hr.payroll_run.read'), findsOneWidget);
   });
 
+  testWidgets('hides payroll approval submission without update permission', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const ['hr.payroll_run.read', 'hr.payroll.calculate'],
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'items': [
+              {'id': 'payroll-run-1', 'status': 'CALCULATED'},
+            ],
+            'total': 1,
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.payroll),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Payroll Run payroll-run-1'), findsOneWidget);
+    expect(find.text('Submit Approval'), findsNothing);
+  });
+
   testWidgets('validates required fields on employee creation form', (
     tester,
   ) async {
