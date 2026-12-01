@@ -40,6 +40,13 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     const tenantSeed = seed('HR Replay', hrPermissions);
     const tenant = await bootstrap.bootstrapTenant(tenantSeed);
     const token = await login(value.app, tenantSeed, tenant.tenantId);
+    const workflowModule = await value.app.moduleAccessService.setTenantModule(
+      tenant.tenantId,
+      'workflow',
+      true,
+      tenant.userId,
+    );
+    expect(workflowModule).toMatchObject({ code: 'workflow', enabled: true });
     const reviewerUsername = `hr-replay-approver-${Date.now()}`;
     const reviewerPassword = 'ReplayApproverPassword123!';
     const reviewerEmail = `${reviewerUsername}@example.com`;

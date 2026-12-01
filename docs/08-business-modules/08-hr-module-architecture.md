@@ -551,7 +551,9 @@ the recorded requester or when the requester identity is missing. The pending
 PostgreSQL regression asserts the API returns 403 without changing the
 workflow instance or task; it has not yet run locally or in CI. This guard
 does not change correction/rejection behavior or claim a broader HR approval
-workflow is complete.
+workflow is complete. The authenticated decision route's `workflow` module gate
+is backed by a default platform module seed; tenants must have that module
+enabled for the route to be available.
 These browser slices do not establish statutory calculation, payroll close,
 Finance posting, or policy for active employees without an effective salary
 assignment. Approval-required recruitment, ESS authorization, and

@@ -46,6 +46,7 @@ const DEFAULT_MODULES: PlatformModuleSeed[] = [
     sortOrder: 6,
   },
   { code: 'crm', name: 'Customer Relationship Management', moduleGroup: 'CRM', isCore: false, sortOrder: 20 },
+  { code: 'workflow', name: 'Workflow', moduleGroup: 'Administration', isCore: false, sortOrder: 25 },
   { code: 'inventory', name: 'Inventory and Item Master', moduleGroup: 'Inventory', isCore: false, sortOrder: 40 },
   { code: 'sales', name: 'Sales', moduleGroup: 'Sales', isCore: false, sortOrder: 30 },
   { code: 'purchase', name: 'Procurement', moduleGroup: 'Procurement', isCore: false, sortOrder: 35 },

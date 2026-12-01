@@ -174,7 +174,9 @@ branch has been deleted; references to it below are historical provenance only.
 the decision repository now rejects approvals by the recorded requester and
 fails closed when the requester identity is missing. The regression test
 asserts HTTP 403 and unchanged workflow/task state, then exercises correction,
-reviewer approval, and replay through the authenticated decision route.
+reviewer approval, and replay through the authenticated decision route. The
+route's `workflow` module gate is now backed by a default platform module seed,
+and the fixture enables that module explicitly.
 Typecheck, targeted ESLint, the 9 workflow-service unit tests, and
 `git diff --check` passed locally; exact-commit PostgreSQL integration CI
 remains pending. After CI
