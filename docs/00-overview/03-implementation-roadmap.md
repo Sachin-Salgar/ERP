@@ -86,9 +86,10 @@ branch has been deleted; references to it below are historical provenance only.
   ADR-0043 is indexed and ADR-0044 remains the next available identifier.
 - `npx vitest run tests/integration/authentication-flow.test.ts tests/integration/rbac-role-permissions.test.ts --reporter=basic` → exit code 0 on the current `main` branch.
 - ADR-0041 defines the branch working-context and authorization model. The
-  implementation is in place on the feature branch, with unit, typecheck, lint,
-  build, and diff validation passing; database-backed branch authorization proof
-  remains pending.
+  historical feature-branch implementation passed unit, typecheck, lint, build,
+  and diff validation; database-backed branch authorization proof remained
+  pending at that historical checkpoint. Do not interpret that entry as
+  validation of current `main` without exact-commit evidence.
 - The bounded Audit Query / Read API uses the existing
   `/api/v1/security/audit-logs` route and `security.audit_log.read` permission,
   adds repository-backed tenant-scoped filtering for actor, action, resource,
