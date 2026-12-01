@@ -267,7 +267,13 @@ passed on commit `5f1204235fe2724854b4743226559bd02961d65f`.
 **2026-12-01 HR/Sales frontend workflow controls:** HR approval-bearing
 records expose canonical submit actions, and the Sales service exposes canonical
 submit helpers for Quotation, Order, Invoice, Return, and Credit Note. Exact-commit
-GitHub Actions verification is pending.
+GitHub Actions verification passed on Backend CI
+[46580275668](https://github.com/Sachin-Salgar/ERP/actions/runs/46580275668),
+Frontend CI
+[46580275634](https://github.com/Sachin-Salgar/ERP/actions/runs/46580275634),
+and AI Workflow Validation
+[46580275742](https://github.com/Sachin-Salgar/ERP/actions/runs/46580275742)
+on commit `8a49bf71a93a1aa5ec5df267b5a5080c5a28b84f`.
 
 ## 3. Tenancy, identity and authentication
 
