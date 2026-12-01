@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-01 (branch and dependency/CI metadata only; roadmap implementation status not re-audited)
+**Last reconciled:** 2026-12-01 (current-main workflow and dependency findings; business-module status remains a historical snapshot pending module-by-module re-audit)
 **Branch:** `main`
 
 ## Status definitions
@@ -51,9 +51,10 @@ boundaries.
 
 The entries in this subsection are historical evidence from the explicitly
 named branches and commits. They are useful implementation history, but they
-must not be interpreted as validation of the current
-`chore/adr42-self-hosted-deployment` branch unless the same commit or workflow
-run explicitly identifies that branch.
+must not be interpreted as validation of current `main` unless the same
+commit is an ancestor of `main` and the relevant checks identify the exact
+current commit. The former `chore/adr42-self-hosted-deployment` branch has been
+deleted; references to it in this subsection are historical only.
 
 - Audit branch `ai/audit-fixes-2026-09` adds the documented `erp_app` bootstrap
   before migrations, standardizes integration CI on Node 22 and `npm ci`,
