@@ -254,8 +254,15 @@ fail rather than mutating Procurement data. Manufacturing Work Order Scheduling
 no longer calls Workflow/BPM because ADR-0043 does not authorize that profile;
 it uses the existing domain scheduling operation. Focused workflow and
 Manufacturing unit tests pass (14 tests), as do the full unit suite (215 tests),
-typecheck, build, lint, and AI Workflow Validation. Exact-commit GitHub Actions
-validation is pending.
+typecheck, build, lint, and AI Workflow Validation. Exact-commit validation
+passed on commit `64bdd316fc15d9024612abda14f5e78288c6b1b5`: Backend CI
+[46583597380](https://github.com/Sachin-Salgar/ERP/actions/runs/46583597380)
+passed quality, dependency audits, PostgreSQL integration, and Browser E2E;
+Frontend CI
+[46583597442](https://github.com/Sachin-Salgar/ERP/actions/runs/46583597442)
+and AI Workflow Validation
+[46583597455](https://github.com/Sachin-Salgar/ERP/actions/runs/46583597455)
+also passed.
 
 **2026-12-01 bounded Sales workflow expansion:** Sales Quotation, Order,
 Invoice, Return, and Credit Note submission surfaces now use canonical

@@ -1,6 +1,6 @@
 # Sales Approval and Workflow Integration Specification
 
-**Status:** IMPLEMENTED — CANONICAL WORKFLOW/BPM INTEGRATION FOR SALES RETURN
+**Status:** IMPLEMENTED — BOUNDED CANONICAL WORKFLOW/BPM INTEGRATION FOR SALES DOCUMENT PROFILES
 **Owner:** Workflow platform; Sales remains domain owner
 
 ## 1. Purpose and scope
