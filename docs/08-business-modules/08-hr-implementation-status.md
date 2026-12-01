@@ -40,7 +40,9 @@ return an already-final matching decision without repeating business side
 effects, and reject conflicting final decisions. Leave approval additionally
 locks the leave request and balance before consuming leave, so a replay cannot
 write another usage transaction. Attendance-regularization approval locks its
-regularization row before applying the attendance side effect. The PostgreSQL regression test and full
+regularization row before applying the attendance side effect. The existing
+PostgreSQL regression test proves the leave replay path; focused replay tests
+for the other HR callback profiles remain a validation follow-up. The full
 integration suite passed in Backend CI run
 [46592501769](https://github.com/Sachin-Salgar/ERP/actions/runs/46592501769)
 on commit `d48c8593f7b1c6d06498ea2b273d95594790bc7b`.
