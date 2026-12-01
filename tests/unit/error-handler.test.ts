@@ -80,5 +80,35 @@ describe('error handler', () => {
       }),
     );
   });
+
+  it('maps PostgreSQL unique violations to conflict responses', () => {
+    const send = vi.fn();
+    const code = vi.fn().mockReturnValue({ send });
+    const reply = { code };
+    const request = {
+      id: 'req-unique',
+      url: '/api/v1/customers',
+      headers: {},
+      log: { error: vi.fn() },
+    };
+    const error = Object.assign(new Error('duplicate key'), {
+      cause: {
+        code: '23505',
+        constraint: 'uq_customer_contact_tenant_email',
+      },
+    });
+
+    buildErrorHandler(config)(error as never, request as never, reply as never);
+
+    expect(code).toHaveBeenCalledWith(409);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: 'CONFLICT',
+          message: 'The resource already exists.',
+        }),
+      }),
+    );
+  });
 });
 

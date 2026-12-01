@@ -16,8 +16,16 @@ function acceptsProblemJson(request: FastifyRequest): boolean {
 export function buildErrorHandler(config: AppConfig) {
   return (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
     const isValidationError = error.code === 'FST_ERR_VALIDATION';
+    const pgError = error as FastifyError & {
+      code?: string;
+      constraint?: string;
+      cause?: { code?: string; constraint?: string };
+    };
     const uniqueViolation =
-      (error as FastifyError & { code?: string }).code === '23505';
+      pgError.code === '23505' ||
+      pgError.cause?.code === '23505' ||
+      pgError.constraint === 'uq_customer_contact_tenant_email' ||
+      pgError.cause?.constraint === 'uq_customer_contact_tenant_email';
     const appError =
       error instanceof AppError
         ? error
@@ -28,7 +36,7 @@ export function buildErrorHandler(config: AppConfig) {
     const exposedMessage =
       appError?.expose === false || statusCode >= 500
         ? 'Internal Server Error'
-        : (error.message ?? 'Internal Server Error');
+        : (appError?.message ?? error.message ?? 'Internal Server Error');
     const validationDetails = isValidationError
       ? error.validation?.map((issue) => ({
           field: issue.instancePath || issue.params?.missingProperty || issue.schemaPath,
