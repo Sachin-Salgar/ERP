@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { InvoiceService, type InvoiceContext } from '../../src/application/services/invoice-service.js';
 import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { InvoiceRecord, InvoiceRepository } from '../../src/domain/contracts/repositories.js';
-import { ValidationError } from '../../src/domain/errors.js';
+
 
 const context: InvoiceContext = {
   tenantId: randomUUID(),
@@ -200,5 +200,16 @@ describe('InvoiceService', () => {
       invalidDays.service.transition(context, invalidDays.repository.value.id, 'ISSUED', 1),
     ).rejects.toBeInstanceOf(ValidationError);
   });
+  it('rejects stale workflow decisions before changing an invoice', async () => {
+    const { service, repository } = createService();
+    repository.value = { ...record('DRAFT'), versionNumber: 2 };
+
+    await expect(
+      service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(repository.transitionCalls).toBe(0);
+  });
+
+
 });
 
