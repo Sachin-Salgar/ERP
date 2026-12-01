@@ -29,6 +29,13 @@ authoritative for employee and workforce persistence and lifecycle effects.
 Payroll and attendance-regularization approval routes submit through the
 canonical workflow engine. Unused service-level direct approval mutations have
 been removed so those decisions are applied through the registered HR callback.
+The change at commit `9b41059339fe235fa2adf6c33580d8e86f6f25ca` passed Backend
+CI [46589396884](https://github.com/Sachin-Salgar/ERP/actions/runs/46589396884),
+Frontend CI
+[46589397015](https://github.com/Sachin-Salgar/ERP/actions/runs/46589397015),
+and AI Workflow Validation
+[46589396963](https://github.com/Sachin-Salgar/ERP/actions/runs/46589396963).
+Backend CI included PostgreSQL integration and Browser E2E.
 
 Sales invoice issuance snapshots UTC issue date, effective `Net N` terms, and
 due date through the Customer credit-day contract. Credit-limit enforcement

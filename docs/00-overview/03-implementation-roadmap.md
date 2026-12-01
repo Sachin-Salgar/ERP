@@ -303,9 +303,16 @@ on commit `8a49bf71a93a1aa5ec5df267b5a5080c5a28b84f`.
 **2026-12-02 HR approval-path hardening:** removed unused service-level
 methods that could directly approve payroll runs or attendance regularizations.
 The HTTP approval actions submit to the canonical Workflow/BPM engine, and
-registered HR callbacks apply decisions. Focused HR unit tests (5), typecheck,
-targeted lint, and backend build pass locally. Exact-commit CI verification is
-pending.
+registered HR callbacks apply decisions. The focused HR unit tests (5), full
+unit suite (220 tests), lint, typecheck, and backend build pass locally.
+Backend CI
+[46589396884](https://github.com/Sachin-Salgar/ERP/actions/runs/46589396884),
+Frontend CI
+[46589397015](https://github.com/Sachin-Salgar/ERP/actions/runs/46589397015),
+and AI Workflow Validation
+[46589396963](https://github.com/Sachin-Salgar/ERP/actions/runs/46589396963)
+passed on implementation commit `9b41059339fe235fa2adf6c33580d8e86f6f25ca`.
+Backend CI included dependency audits, PostgreSQL integration, and Browser E2E.
 
 ## 3. Tenancy, identity and authentication
 
