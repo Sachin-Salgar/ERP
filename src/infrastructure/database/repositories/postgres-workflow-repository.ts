@@ -51,8 +51,8 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
       await db.query(
         `UPDATE workflow_definition_versions SET status='SUPERSEDED',effective_to=now(),updated_at=now()
           WHERE tenant_id=$1 AND status='ACTIVE' AND workflow_definition_id IN
-            (SELECT id FROM workflow_definitions WHERE tenant_id=$1 AND branch_id=$3 AND document_type=$4)`,
-        [tenantId, version.workflow_definition_id, version.branch_id, version.document_type],
+            (SELECT id FROM workflow_definitions WHERE tenant_id=$1 AND branch_id=$2 AND document_type=$3)`,
+        [tenantId, version.branch_id, version.document_type],
       );
       await db.query(
         `UPDATE workflow_definition_versions SET status='ACTIVE',effective_from=COALESCE(effective_from,now()),updated_by=$3,updated_at=now()

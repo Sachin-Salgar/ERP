@@ -14,13 +14,13 @@ import 'test_utils.dart';
 class _HrApiClient extends ApiClient {
   @override
   Future<http.Response> get(String path) async => http.Response(
-        jsonEncode({
-          'items': [
-            {'id': 'employee-1', 'employee_no': 'EMP-001'},
-          ],
-        }),
-        200,
-      );
+    jsonEncode({
+      'items': [
+        {'id': 'employee-1', 'employee_no': 'EMP-001'},
+      ],
+    }),
+    200,
+  );
 }
 
 void main() {
@@ -28,7 +28,9 @@ void main() {
     await GetIt.instance.reset();
   });
 
-  testWidgets('renders HR records when the asynchronous load completes', (tester) async {
+  testWidgets('renders HR records when the asynchronous load completes', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
