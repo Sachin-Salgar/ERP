@@ -111,6 +111,33 @@ independent of developer credentials.
 
 These workflow controls document repository capability. Successful execution, registry publication, deployment configuration, provider delivery, production key rotation, backup restoration, and operational monitoring remain environment-specific evidence.
 
+## 13. Current GitHub Actions Workflow Inventory
+
+The following inventory reflects the repository workflow files. Workflow
+execution proves only the checks actually run in that workflow; it does not
+prove production deployment health or the state of an external Vercel project.
+
+| Workflow | Trigger | Scope and limits |
+|---|---|---|
+| Backend CI (`.github/workflows/backend-ci.yml`) | Push and pull request for `main`, `feat/**`, `chore/**`, and `ai/**`; manual dispatch | Backend quality/lint, dependency audit, generated configuration drift, migration recovery, typecheck, unit tests, backend build, Docker build/Trivy scan, PostgreSQL integration tests, and browser E2E. It does not deploy the backend. |
+| Frontend CI (`.github/workflows/frontend-ci.yml`) | Push to `main` and `chore/**`; pull requests; manual dispatch | Flutter lockfile resolution, formatting, analysis, tests, and the production Flutter Web release build. It does not validate the live Vercel environment or backend reachability. |
+| AI Workflow Validation (`.github/workflows/ai-workflow-validation.yml`) | Push to `main`, `ai/**`, `chore/**`; pull requests targeting `main` or `ai/**` | Python validator unit tests, AI workflow contract validation, repository scan, and generated context refresh. Python currently uses the floating `3.x` selector. |
+| CI Sanity (`.github/workflows/ci-sanity.yml`) | Push to `main`; manual dispatch | Checkout plus an echo smoke test only. It is not a substantive quality gate. |
+| Backend Release Image (`.github/workflows/backend-release.yml`) | Version tags matching `v*.*.*`; manual dispatch | Re-runs backend quality, typecheck, unit and PostgreSQL integration checks, then builds and publishes the backend image to GHCR with supply-chain metadata. This is a registry publication workflow, not deployment to the developer's machine. |
+| Dependency Security Refresh (`.github/workflows/dependency-security-refresh.yml`) | Dependency/workflow-related push to `main`; manual dispatch | Updates packages within declared semver ranges, audits npm and pnpm trees, runs backend verification, and proposes changes on a dedicated automation branch/PR. It does not push dependency changes directly to `main`. |
+
+Pull requests to `main` receive Backend CI, Frontend CI, and AI Workflow
+Validation according to each workflow's triggers. Branch protection/ruleset
+requirements are configured separately in GitHub repository settings; the
+workflow files alone do not enforce merge blocking. Until a ruleset is enabled,
+a green PR check is evidence but not a technical barrier to direct pushes.
+
+The dependency refresh workflow requires `contents: write` to push its
+automation branch and `pull-requests: write` to create/update its PR. It does
+not require `actions: write`; normal PR triggers run the checks against the
+proposed commit rather than dispatching branch-based checks that can race with
+later commits.
+
 ## Cross References
 
 - [DevOps Architecture](./01-devops-architecture.md)
