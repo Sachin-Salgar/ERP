@@ -173,7 +173,6 @@ export class WorkflowService implements ProcurementWorkflowPort {
       return;
     }
     if (!this.isPurchaseOrderDocument(documentType)) {
-      if (status === 'APPROVED') return;
       throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
     }
     await this.transitionPurchaseOrderFromWorkflow(context, {
