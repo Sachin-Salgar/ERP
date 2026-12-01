@@ -102,5 +102,26 @@ describe('CustomerService', () => {
     await expect(service.update(context, randomUUID(), { name: 'Updated' })).rejects.toBeInstanceOf(NotFoundError);
     await expect(service.softDelete(context, randomUUID())).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it('requires a name for each customer contact and rejects duplicate contact emails', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.create(context, {
+        name: 'Acme',
+        contacts: [{ designation: 'Manager', email: 'manager@acme.test' }],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      service.create(context, {
+        name: 'Acme',
+        contacts: [
+          { contactPerson: 'One', email: 'Same@Acme.test' },
+          { contactPerson: 'Two', email: 'same@acme.test' },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
 });
 

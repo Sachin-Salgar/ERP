@@ -7,6 +7,7 @@ import type {
   CustomerRecord,
   CustomerRepository,
 } from '../../../domain/contracts/repositories.js';
+import { ConflictError } from '../../../domain/errors.js';
 import { withTenantContext } from '../tenant-context.js';
 
 const CUSTOMER_COLUMNS = `
@@ -196,11 +197,18 @@ export class PostgresCustomerRepository implements CustomerRepository {
        const mobile = this.toNullableString(item.mobile);
        const email = this.toNullableString(item.email);
        if (!contactPerson && !designation && !mobile && !email) continue;
-       await client.query(
-         `INSERT INTO customer_contacts (customer_id, tenant_id, contact_person, designation, mobile, email, sort_order)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-         [customerId, input.tenantId, contactPerson, designation, mobile, email, index + 1],
-       );
+       try {
+         await client.query(
+           `INSERT INTO customer_contacts (customer_id, tenant_id, contact_person, designation, mobile, email, sort_order)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+           [customerId, input.tenantId, contactPerson, designation, mobile, email, index + 1],
+         );
+       } catch (error: any) {
+         if (error?.code === '23505') {
+           throw new ConflictError('A contact with this email already exists for the tenant.');
+         }
+         throw error;
+       }
       }
     }
     if ('officeDetails' in input) {

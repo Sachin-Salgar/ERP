@@ -176,6 +176,13 @@
       "when": 1796060000000,
       "tag": "0024_platform_refresh_token_history",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796060000001,
+      "tag": "0025_crm_customer_contact_email_uniqueness",
+      "breakpoints": true
     }
   ]
 }

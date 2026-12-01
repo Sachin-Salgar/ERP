@@ -431,6 +431,29 @@ class _CustomerFormState extends State<CustomerForm> {
                                 decoration: InputDecoration(
                                   labelText: _pretty(entry.key),
                                 ),
+                                validator: (value) {
+                                  if (entry.key == 'contactPerson') {
+                                    final rowHasValue = contacts[index].values
+                                        .any((controller) =>
+                                            controller.text.trim().isNotEmpty);
+                                    if (rowHasValue &&
+                                        (value == null ||
+                                            value.trim().isEmpty)) {
+                                      return 'Contact name is required';
+                                    }
+                                    if ((value ?? '').trim().length > 255) {
+                                      return 'Name must be 255 characters or fewer';
+                                    }
+                                  }
+                                  if (entry.key == 'email' &&
+                                      (value ?? '').trim().isNotEmpty &&
+                                      !RegExp(
+                                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                                      ).hasMatch(value!.trim())) {
+                                    return 'Enter a valid email';
+                                  }
+                                  return null;
+                                },
                               ),
                             ),
                           ),

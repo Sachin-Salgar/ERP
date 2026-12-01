@@ -279,6 +279,20 @@ describe('Customer authorization proof', () => {
     expect(customer.taxPaymentTerms.paymentTerms).toBe('NET 30');
     expect(customer.otherDetails.reference).toBe('REF-1');
 
+    const duplicateContact = await app.inject({
+      method: 'POST',
+      url: '/api/v1/customers',
+      headers: {
+        authorization: 'Bearer ' + tenantAToken,
+        'x-tenant-id': tenantAResult.tenantId,
+      },
+      payload: {
+        name: `Duplicate Contact Customer ${uniqueSuffix}`,
+        contacts: [{ contactPerson: 'Duplicate', email: 'contact@example.com' }],
+      },
+    });
+    expect(duplicateContact.statusCode).toBe(409);
+
     const updatedCustomer = await app.inject({
       method: 'PATCH',
       url: `/api/v1/customers/${customer.id}`,

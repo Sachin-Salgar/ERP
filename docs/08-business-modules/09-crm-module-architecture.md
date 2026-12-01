@@ -139,6 +139,16 @@ The initial Customer API exposes the tenant-scoped Customer foundation:
 
 All endpoints require authentication, the corresponding `customer.*` permission, and CRM module enablement for the authenticated tenant. Tenant identity is derived from the authenticated session; the request cannot reassign a Customer to another tenant. Normal reads exclude soft-deleted Customers.
 
+### Customer Contact bounded implementation
+
+The initial Contact implementation reuses the existing Customer-owned
+`customer_contacts` persistence table. A contact requires a Customer and a
+non-empty contact name. Designation, mobile, and email are optional. Email
+addresses, when provided, must be valid and are unique case-insensitively
+within the tenant. The bounded customer create/update payload exposes contacts
+through the existing `POST/PATCH /api/v1/customers/:id` contracts; no standalone
+Contact entity or independent lifecycle is introduced.
+
 ### Relationships
 
 Configurable relationship types may include:

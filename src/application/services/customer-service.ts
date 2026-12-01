@@ -333,6 +333,7 @@ export class CustomerService {
     if (value === undefined) return undefined;
     const list = Array.isArray(value) ? value : [value];
     if (list.length > 4) throw new ValidationError('Customer contacts must have at most four entries.');
+    const emails = new Set<string>();
     return list.map((item, index) => {
       const block = item && typeof item === 'object' ? item as Record<string, unknown> : {};
       const contactPerson = this.asString(block.contactPerson ?? block.name);
@@ -342,8 +343,18 @@ export class CustomerService {
       if (!contactPerson && !designation && !mobile && !email) {
         return {} as Record<string, unknown>;
       }
+      if (!contactPerson) {
+        throw new ValidationError(`Contact ${index + 1} name is required.`);
+      }
       if ((contactPerson ?? '').length > 255) {
         throw new ValidationError(`Contact ${index + 1} person name must be 255 characters or fewer.`);
+      }
+      if (email) {
+        const normalizedEmail = email.toLowerCase();
+        if (emails.has(normalizedEmail)) {
+          throw new ValidationError(`Contact email ${email} is duplicated in this customer.`);
+        }
+        emails.add(normalizedEmail);
       }
       return {
         ...(contactPerson !== undefined ? { contactPerson } : {}),

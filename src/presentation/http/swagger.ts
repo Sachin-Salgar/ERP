@@ -582,7 +582,7 @@ const customerCreateRequest = z.object({
   industryType: z.string().max(100).optional(), bankName: z.string().max(255).optional(), bankAddress: z.string().optional(),
   bankAddress1: z.string().optional(), bankAccountNo: z.string().max(100).optional(), discountApplicable: z.boolean().optional(),
   contacts: z.array(z.object({
-    contactPerson: z.string().max(255).optional(), designation: z.string().max(255).optional(),
+    contactPerson: z.string().min(1).max(255), designation: z.string().max(255).optional(),
     mobile: z.string().max(50).optional(), email: z.string().email().optional(),
   })).max(4).optional(),
   officeDetails: z.object({
