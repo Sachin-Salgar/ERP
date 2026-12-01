@@ -16,7 +16,9 @@ const _branchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
 const _employeeNo = 'HR-LEAVE-E2E-EMPLOYEE-001';
-
+const _leaveYear = 2026;
+const _joiningDate = '2025-01-01';
+const _leaveDate = '2026-06-15';
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
   while (DateTime.now().isBefore(deadline)) {
@@ -44,11 +46,6 @@ Future<void> _navigate(
   (await _routerDelegate(tester)).navigate(route);
   await _waitFor(tester, content);
 }
-
-String _dateOnly(DateTime value) =>
-    '${value.year.toString().padLeft(4, '0')}-'
-    '${value.month.toString().padLeft(2, '0')}-'
-    '${value.day.toString().padLeft(2, '0')}';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -81,20 +78,15 @@ void main() {
       expect(auth.isAuthenticated, isTrue);
       expect(auth.currentTenantId, equals(_tenantId));
 
-      final leaveDateTime = DateTime.now().toUtc().add(
-        const Duration(days: 14),
-      );
-      final year = leaveDateTime.year;
-      final leaveDate = _dateOnly(leaveDateTime);
+      const year = _leaveYear;
       await _navigate(tester, '/hr', find.text('Add Employee'));
       await tester.tap(find.text('Add Employee'));
       await _waitFor(tester, find.text('Create Employee'));
       final employeeFields = find.byType(TextFormField);
-      final joiningDate = DateTime.utc(year - 1, 1, 1);
       await tester.enterText(employeeFields.at(0), _employeeNo);
       await tester.enterText(employeeFields.at(1), 'Leave');
       await tester.enterText(employeeFields.at(2), 'Acceptance');
-      await tester.enterText(employeeFields.at(5), _dateOnly(joiningDate));
+      await tester.enterText(employeeFields.at(5), _joiningDate);
       await tester.tap(find.text('Create Employee'));
       await _waitFor(tester, find.text('Employee created'));
 
@@ -133,7 +125,7 @@ void main() {
       await _waitFor(tester, find.text('Initialize Employee Leave Balances'));
       final balanceFields = find.byType(TextFormField);
       await tester.enterText(balanceFields.at(0), employeeId);
-      await tester.enterText(balanceFields.at(1), '$year');
+      await tester.enterText(balanceFields.at(1), '$_leaveYear');
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -157,8 +149,8 @@ void main() {
       final requestFields = find.byType(TextFormField);
       await tester.enterText(requestFields.at(0), employeeId);
       await tester.enterText(requestFields.at(1), leaveTypeId);
-      await tester.enterText(requestFields.at(2), leaveDate);
-      await tester.enterText(requestFields.at(3), leaveDate);
+      await tester.enterText(requestFields.at(2), _leaveDate);
+      await tester.enterText(requestFields.at(3), _leaveDate);
       await tester.enterText(requestFields.at(4), '1');
       await tester.enterText(requestFields.at(5), 'Browser leave acceptance');
       await tester.tap(find.text('Create Request'));
@@ -176,8 +168,8 @@ void main() {
       final overlappingFields = find.byType(TextFormField);
       await tester.enterText(overlappingFields.at(0), employeeId);
       await tester.enterText(overlappingFields.at(1), leaveTypeId);
-      await tester.enterText(overlappingFields.at(2), leaveDate);
-      await tester.enterText(overlappingFields.at(3), leaveDate);
+      await tester.enterText(overlappingFields.at(2), _leaveDate);
+      await tester.enterText(overlappingFields.at(3), _leaveDate);
       await tester.enterText(overlappingFields.at(4), '1');
       await tester.enterText(overlappingFields.at(5), 'Overlapping request');
       await tester.tap(find.text('Create Request'));
