@@ -168,6 +168,8 @@ async function main() {
       'hr.job_opening.read', 'hr.job_opening.create',
       'hr.candidate.read', 'hr.candidate.create',
       'hr.application.read', 'hr.application.create',
+      'hr.job_offer.read', 'hr.job_offer.create', 'hr.job_offer.update',
+      'hr.onboarding.read', 'hr.onboarding.create',
     ];
     const limitedPermissions = ['branch.read', 'user.read'];
     for (const permissionKey of [...new Set([...adminPermissions, ...limitedPermissions])]) {

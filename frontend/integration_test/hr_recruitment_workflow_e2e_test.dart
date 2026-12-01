@@ -19,6 +19,10 @@ const _requisitionNo = 'HR-E2E-RECRUITMENT-REQ-2026-001';
 const _draftRequisitionNo = 'HR-E2E-RECRUITMENT-DRAFT-2026-001';
 const _openingCode = 'HR-E2E-RECRUITMENT-OPENING-2026-001';
 const _candidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-2026-001';
+const _candidateEmail = 'hr-recruitment-e2e@example.com';
+const _offerNo = 'HR-E2E-RECRUITMENT-OFFER-2026-001';
+const _offerDate = '2026-08-01';
+const _offerJoiningDate = '2026-09-01';
 
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
@@ -94,7 +98,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'HR recruitment requisition, candidate, and application workflow uses live PostgreSQL-backed APIs',
+    'HR recruitment and accepted-offer onboarding use live PostgreSQL-backed APIs',
     (tester) async {
       web.window.localStorage.clear();
       web.window.sessionStorage.clear();
@@ -200,7 +204,7 @@ void main() {
       );
       await tester.enterText(fields.at(0), _candidateNo);
       await tester.enterText(fields.at(1), 'Recruitment Browser Candidate');
-      await tester.enterText(fields.at(2), 'hr-recruitment-e2e@example.com');
+      await tester.enterText(fields.at(2), _candidateEmail);
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -294,6 +298,113 @@ void main() {
             .length,
         1,
       );
+
+      await _switchSection(tester, 'Job Offers');
+      await _waitFor(tester, find.text('No jobOffers records found.'));
+      await tester.tap(find.text('New Record'));
+      await _waitFor(tester, find.text('Create Job Offer'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), applicationId);
+      await tester.enterText(fields.at(1), _offerNo);
+      await tester.enterText(fields.at(2), _offerDate);
+      await tester.ensureVisible(fields.at(3));
+      await tester.enterText(fields.at(3), _offerJoiningDate);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Save'),
+        ),
+      );
+      await _waitFor(tester, find.text('Job offer created'));
+      await _waitFor(tester, find.textContaining(_offerNo));
+      final offer = hrService.data['jobOffers']!.singleWhere(
+        (row) => row['offer_no'] == _offerNo,
+      );
+      final offerId = offer['id'].toString();
+      expect(offer['status'], isIn(<String>{'DRAFT', 'OFFERED', 'SENT'}));
+      expect(find.text('Accept'), findsOneWidget);
+      expect(find.text('Convert to Employee'), findsNothing);
+
+      await expectLater(
+        hrService.onboardOffer(offerId),
+        throwsA(
+          predicate<Exception>(
+            (error) => error.toString().contains('Accepted offer not found.'),
+          ),
+        ),
+      );
+      await hrService.load('employees');
+      expect(
+        hrService.employees.where(
+          (row) => row['personal_email'] == _candidateEmail,
+        ),
+        isEmpty,
+      );
+
+      await tester.tap(find.text('Accept'));
+      await _waitFor(tester, find.text('Offer accepted'));
+      await _waitFor(tester, find.text('Convert to Employee'));
+      expect(
+        hrService.data['jobOffers']!.singleWhere(
+          (row) => row['id'] == offerId,
+        )['status'],
+        equals('ACCEPTED'),
+      );
+      await tester.ensureVisible(find.text('Convert to Employee'));
+      await tester.tap(find.text('Convert to Employee'));
+      await _waitFor(
+        tester,
+        find.text('Candidate converted to employee and onboarding created'),
+      );
+
+      final employee = hrService.employees.singleWhere(
+        (row) => row['personal_email'] == _candidateEmail,
+      );
+      final employeeId = employee['id'].toString();
+      expect(employee['employment_status'], equals('ACTIVE'));
+      expect(employee['branch_id'], equals(_branchId));
+      expect(
+        employee['joining_date'].toString().substring(0, 10),
+        equals(_offerJoiningDate),
+      );
+      expect(employee['user_id'], isNull);
+
+      final hiredApplication = hrService.data['applications']!.singleWhere(
+        (row) => row['id'] == applicationId,
+      );
+      expect(hiredApplication['status'], equals('HIRED'));
+      expect(hiredApplication['hired_employee_id'], equals(employeeId));
+
+      await hrService.load('onboarding', employeeId: employeeId);
+      expect(hrService.data['onboarding'], hasLength(1));
+      expect(
+        hrService.data['onboarding']!.single['employee_id'],
+        equals(employeeId),
+      );
+      expect(hrService.data['onboarding']!.single['status'], equals('OPEN'));
+      await hrService.load('employmentHistory', employeeId: employeeId);
+      expect(
+        hrService.data['employmentHistory']!.map((row) => row['action']),
+        contains('JOIN'),
+      );
+
+      await tester.tap(find.text('Convert to Employee'));
+      await _waitFor(
+        tester,
+        find.text('Candidate is already converted to an employee.'),
+      );
+      await hrService.load('employees');
+      expect(
+        hrService.employees
+            .where((row) => row['personal_email'] == _candidateEmail)
+            .length,
+        1,
+      );
+      await hrService.load('onboarding', employeeId: employeeId);
+      expect(hrService.data['onboarding'], hasLength(1));
       expect(tester.takeException(), isNull);
     },
     timeout: const Timeout(Duration(minutes: 5)),
