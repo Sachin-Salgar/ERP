@@ -2087,8 +2087,15 @@ export class HrService {
         )
       ).rows[0];
       await client.query(
-        "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,new_value,created_by) VALUES($1,$2,$3,$4,'JOIN',jsonb_build_object('source','RECRUITMENT','offerId',$5),$6)",
-        [uuidV7(), c.tenantId, employee.id, offer.joining_date ?? new Date().toISOString().slice(0, 10), offerId, c.userId],
+        "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,new_value,created_by) VALUES($1,$2,$3,$4,'JOIN',$5,$6)",
+        [
+          uuidV7(),
+          c.tenantId,
+          employee.id,
+          offer.joining_date ?? new Date().toISOString().slice(0, 10),
+          JSON.stringify({ source: 'RECRUITMENT', offerId }),
+          c.userId,
+        ],
       );
       return { employee, onboarding };
     });
