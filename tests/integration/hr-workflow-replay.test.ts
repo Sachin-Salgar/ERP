@@ -135,6 +135,18 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     await workflowService.validateDefinition(ctx, def.versionId);
     await workflowService.activateDefinition(ctx, def.versionId);
 
+    const definitionsResponse = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/workflow/definitions',
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(definitionsResponse.statusCode).toBe(200);
+    expect(definitionsResponse.json().items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ documentType: 'HR_RECRUITMENT_REQUISITION' }),
+      ]),
+    );
+
     const reqRes = await value.app.inject({
       method: 'POST',
       url: '/api/v1/hr/requisitions',
@@ -155,6 +167,23 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
       version: number;
     }>;
     expect(instances).toHaveLength(1);
+    const instancesResponse = await value.app.inject({
+      method: 'GET',
+      url: `/api/v1/workflow/instances?documentType=HR_RECRUITMENT_REQUISITION&documentId=${requisitionId}`,
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(instancesResponse.statusCode).toBe(200);
+    expect(instancesResponse.json().workflowInstances).toHaveLength(1);
+    const instanceResponse = await value.app.inject({
+      method: 'GET',
+      url: `/api/v1/workflow/instances/${instances[0].id}`,
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(instanceResponse.statusCode).toBe(200);
+    expect(instanceResponse.json().workflow).toMatchObject({
+      id: instances[0].id,
+      document_type: 'HR_RECRUITMENT_REQUISITION',
+    });
     const instanceDetail = (await workflowService.getInstance(ctx, instances[0].id)) as { version: number };
     const taskRows = (
       await value.adminPool.query<{ id: string; assigned_user_id: string }>(

@@ -42,15 +42,15 @@ const workflowRoutes: FastifyPluginAsync = async (fastify) => {
       requestParam(request.params, 'versionId') ?? '',
     ) };
   });
-  fastify.get('/workflow/definitions', { preHandler: [requireAuth, requirePermission('purchase.order.read')] }, async (request) => {
+  fastify.get('/workflow/definitions', { preHandler: [requireAuth, requirePermission('workflow.definition.read')] }, async (request) => {
     const pagination = parsePaginationQuery(request.query);
     return { success: true, ...(await fastify.workflowService.listDefinitions(context(request), pagination.page, pagination.pageSize)) };
   });
-  fastify.get('/workflow/instances', { preHandler: [requireAuth, requirePermission('purchase.order.read')] }, async (request) => {
+  fastify.get('/workflow/instances', { preHandler: [requireAuth, requirePermission('workflow.task.read')] }, async (request) => {
     const query = request.query as { documentType?: string; documentId?: string };
     return { success: true, workflowInstances: await fastify.workflowService.listInstances(context(request), query.documentType, query.documentId) };
   });
-  fastify.get('/workflow/instances/:id', { preHandler: [requireAuth, requirePermission('purchase.order.read')] }, async (request) => ({
+  fastify.get('/workflow/instances/:id', { preHandler: [requireAuth, requirePermission('workflow.task.read')] }, async (request) => ({
     success: true,
     workflow: await fastify.workflowService.getInstance(context(request), requestParam(request.params, 'id') ?? ''),
   }));
