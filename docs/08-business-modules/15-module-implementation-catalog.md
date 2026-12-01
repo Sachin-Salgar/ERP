@@ -50,9 +50,14 @@ existing running workflow for a retry, and use a later operation key after
 correction. On `feat/hr-foundation-hardening`, HR authorization and branch
 scope have been reconciled across all 91 HR tables (`hr-scope.ts`, migration
 `0027_hr_branch_scope_hardening.sql`, and `tests/integration/hr-authorization-proof.test.ts`),
-and focused replay regression coverage (`tests/integration/hr-workflow-replay.test.ts`)
+focused replay regression coverage (`tests/integration/hr-workflow-replay.test.ts`)
 has been added for `HR_RECRUITMENT_REQUISITION`, `HR_ATTENDANCE_CORRECTION`,
-`HR_EMPLOYEE_REQUEST`, `HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`.
+`HR_EMPLOYEE_REQUEST`, `HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`, domain
+validation and lifecycle rules (`hr-validation.ts`,
+`tests/unit/hr-domain-validation.test.ts`,
+`tests/integration/hr-domain-lifecycle.test.ts`) have been implemented, and the
+modular Flutter HR domain workspaces (`frontend/lib/modules/hr/`) and backend
+`employeeId`/`payrollRunId` list filters have been added.
 HR remains PARTIAL; PostgreSQL integration validation awaits CI execution.
 
 Sales workflow callbacks for Quotation, Order, Invoice, Return, and Credit Note

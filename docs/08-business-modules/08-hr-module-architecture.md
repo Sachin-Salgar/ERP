@@ -362,7 +362,7 @@ The module shall not invent a separate tenant-isolation mechanism.
 
 Per **ADR-0041**, PostgreSQL Row-Level Security (`ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY` using `app.current_tenant_id`) enforces **tenant isolation** across all HR tables, while **HrService** enforces branch working-context authorization (`hasBranchAccess` and fail-closed `c.branchId` requirement for all branch-scoped and employee-scoped operations). Branch is never a PostgreSQL RLS boundary.
 
-Every HR resource is classified into one of the following authorization scopes in [hr-scope.ts](file:///c:/Users/Lenovo/Desktop/ERP/src/application/services/hr-scope.ts):
+Every HR resource is classified into one of the following authorization scopes in [`hr-scope.ts`](../../src/application/services/hr-scope.ts):
 
 | Resource Group / Kind | Classification | Employee-Specific | Sensitive | Read / Create / Update / Delete Auth | Workflow Approval Auth | DB RLS Policy | Required Integration Coverage |
 |---|---|---|---|---|---|---|---|
@@ -449,10 +449,14 @@ When implementing HR features, AI coding tools shall:
 
 ## 21. Implemented Domain Business Validation Rules & Finance Boundary
 
-The HR backend enforces explicit domain validation and state-transition invariants in [hr-validation.ts](file:///c:/Users/Lenovo/Desktop/ERP/src/application/services/hr-validation.ts) and [hr-service.ts](file:///c:/Users/Lenovo/Desktop/ERP/src/application/services/hr-service.ts):
+The HR backend enforces explicit domain validation and state-transition invariants in [`hr-validation.ts`](../../src/application/services/hr-validation.ts) and [`hr-service.ts`](../../src/application/services/hr-service.ts):
 
 - **Employee lifecycle:** `PROBATION`, `ACTIVE`, `SUSPENDED`, `RESIGNED`, `TERMINATED`, `EXITED`, and `INACTIVE` statuses with controlled transitions (`transitionEmployeeStatus`, `transferEmployee`, `employeeExit`, `rejoinEmployee`). Date ordering (`date_of_birth < joining_date`, `joining_date <= confirmation_date / exit_date`) and non-self-reporting (`manager_employee_id !== id`) are enforced. Exited/terminated/resigned employees cannot be linked to ERP users, cannot have ERP access restored, and cannot punch attendance; rejoining requires an explicit `rejoinEmployee` transition and never auto-restores revoked ERP access.
 - **Recruitment:** Job openings and candidate applications require an `APPROVED` recruitment requisition; duplicate active applications for the same `(candidate_id, requisition_id)` are rejected; job offers validate `offered_on <= joining_date`, non-negative salary, and `DRAFT/OFFERED/SENT -> ACCEPTED/REJECTED` transitions; `onboardingFromOffer` verifies requisition vacancy capacity and stamps the target branch onto the created employee.
 - **Attendance:** Punches require `ACTIVE` or `PROBATION` employment status, reject exact duplicate punch timestamps, reject `OUT` punches preceding `IN` on the same date, and block mutations on `finalized = true` attendance records. `finalizeAttendance` and `finalizeAttendancePeriod` require `MISSING_PUNCH` cases to be resolved first.
 - **Leave:** Requests require `start_date <= end_date` within the same calendar year, positive `days`, active/probation employment, no overlapping `PENDING`/`SUBMITTED`/`APPROVED` requests, active policy compliance (`min_service_days`, `max_consecutive_days`, `allow_half_day`), and sufficient balance unless `allow_negative_balance` is enabled. Leave encashment requires `hr_leave_types.encashable = true` and records an `ENCASHMENT` ledger entry.
 - **Payroll & Finance Boundary:** Payroll periods validate `period_start <= period_end <= pay_date`. Payroll runs follow `DRAFT -> CALCULATED -> SUBMITTED -> APPROVED -> CLOSED -> REVERSED` (closed periods cannot be recalculated; runs failing validation cannot be submitted or closed; closing finalizes payslips, reduces active/approved loan `outstanding` balances, and closes the payroll period). Approved payroll results are staged in `hr_finance_postings` (`PENDING` / `REVERSED`) as HR's decoupled integration boundary; HR never writes directly to Finance ledger/journal tables.
+
+## 22. Flutter HR Domain Workspaces & Routing
+
+The Flutter frontend exposes dedicated domain screens and service actions under `/hr`, `/hr/employees/details`, `/hr/attendance`, `/hr/leave`, `/hr/recruitment`, `/hr/payroll`, and `/hr/talent-compliance` (`frontend/lib/modules/hr/`). All UI actions remain gated by `AuthzService` permissions for usability, while backend service and route authorization remains authoritative.

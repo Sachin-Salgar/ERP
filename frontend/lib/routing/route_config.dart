@@ -180,6 +180,46 @@ class AppRoutes {
     moduleCode: 'hr',
     icon: Icons.badge_outlined,
   );
+  static const hrAttendance = AppRouteConfig(
+    path: '/hr/attendance',
+    title: 'HR Attendance',
+    group: 'HR',
+    permissionKey: 'hr.attendance.read',
+    moduleCode: 'hr',
+    icon: Icons.access_time,
+  );
+  static const hrLeave = AppRouteConfig(
+    path: '/hr/leave',
+    title: 'HR Leave & ESS',
+    group: 'HR',
+    permissionKey: 'hr.leave_request.read',
+    moduleCode: 'hr',
+    icon: Icons.event_available_outlined,
+  );
+  static const hrRecruitment = AppRouteConfig(
+    path: '/hr/recruitment',
+    title: 'HR Recruitment',
+    group: 'HR',
+    permissionKey: 'hr.recruitment_requisition.read',
+    moduleCode: 'hr',
+    icon: Icons.person_search_outlined,
+  );
+  static const hrPayroll = AppRouteConfig(
+    path: '/hr/payroll',
+    title: 'HR Payroll',
+    group: 'HR',
+    permissionKey: 'hr.payroll_run.read',
+    moduleCode: 'hr',
+    icon: Icons.payments_outlined,
+  );
+  static const hrTalentCompliance = AppRouteConfig(
+    path: '/hr/talent-compliance',
+    title: 'HR Talent & Compliance',
+    group: 'HR',
+    permissionKey: 'hr.employee.read',
+    moduleCode: 'hr',
+    icon: Icons.insights_outlined,
+  );
   static const tax = AppRouteConfig(
     path: '/tax',
     title: 'Tax Configuration',
@@ -340,6 +380,12 @@ class AppRoutes {
   static const routePermissions = <String, String?>{
     '/dashboard': null,
     '/hr': 'hr.employee.read',
+    '/hr/employees/details': 'hr.employee.read',
+    '/hr/attendance': 'hr.attendance.read',
+    '/hr/leave': 'hr.leave_request.read',
+    '/hr/recruitment': 'hr.recruitment_requisition.read',
+    '/hr/payroll': 'hr.payroll_run.read',
+    '/hr/talent-compliance': 'hr.employee.read',
     '/customers': 'customer.read',
     '/customers/create': 'customer.create',
     '/customers/details': 'customer.read',
@@ -456,6 +502,11 @@ class AppRoutes {
       if (config.matches(normalized)) return config;
     }
     for (final config in [
+      hrAttendance,
+      hrLeave,
+      hrRecruitment,
+      hrPayroll,
+      hrTalentCompliance,
       manufacturingMachines,
       manufacturingCapabilities,
       manufacturingRouting,

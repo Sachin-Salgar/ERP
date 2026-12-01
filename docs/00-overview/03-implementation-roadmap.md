@@ -193,11 +193,16 @@ regression tests in `tests/integration/hr-workflow-replay.test.ts` for
 (`hr-validation.ts`, employee lifecycle transitions/transfer/rejoin, recruitment
 approval/vacancy guards, attendance punch/finalization guards, leave
 overlap/policy/encashment guards, payroll close loan-amortization, and
-`tests/unit/hr-domain-validation.test.ts` + `tests/integration/hr-domain-lifecycle.test.ts`)
+`tests/unit/hr-domain-validation.test.ts` + `tests/integration/hr-domain-lifecycle.test.ts`),
+and Phase 2 Stages A–F (`employeeId`/`payrollRunId` list filters in
+`hr-service.ts`/`routes/hr.ts`, modular Flutter HR screens in
+`frontend/lib/modules/hr/`, and deep-linked HR domain routes in `AppRoutes`)
 have been implemented. Local `typecheck`, `build`, `db:verify-recovery` (28
-migrations), targeted ESLint, and unit tests pass; PostgreSQL integration tests
-await CI execution (`TEST_DATABASE_URL` is not configured locally). HR remains
-PARTIAL until CI PostgreSQL validation and Phase 2 Flutter/backend workflows complete.
+migrations), targeted ESLint, backend unit tests (60 files / 246 tests),
+AI workflow validation, `dart format`, `flutter analyze`, 95 Flutter tests, and
+Flutter Web release build pass; PostgreSQL integration tests await CI execution
+(`TEST_DATABASE_URL` is not configured locally). HR remains PARTIAL until CI
+PostgreSQL validation and PR checks complete.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The

@@ -1,0 +1,473 @@
+import 'package:flutter/material.dart';
+
+import '../../core/auth/auth_service.dart';
+import 'hr_service.dart';
+import 'hr_widgets.dart';
+
+class HrRecruitmentView extends StatefulWidget {
+  final HrService service;
+  final AuthService auth;
+
+  const HrRecruitmentView({
+    super.key,
+    required this.service,
+    required this.auth,
+  });
+
+  @override
+  State<HrRecruitmentView> createState() => _HrRecruitmentViewState();
+}
+
+class _HrRecruitmentViewState extends State<HrRecruitmentView> {
+  String _section = 'requisitions';
+
+  static const _sections = <Map<String, String>>[
+    {'key': 'requisitions', 'label': 'Requisitions'},
+    {'key': 'jobOpenings', 'label': 'Job Openings'},
+    {'key': 'candidates', 'label': 'Candidates'},
+    {'key': 'applications', 'label': 'Applications'},
+    {'key': 'interviews', 'label': 'Interviews'},
+    {'key': 'jobOffers', 'label': 'Job Offers'},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => widget.service.load(_section),
+    );
+  }
+
+  Future<void> _run(Future<void> Function() fn, String ok) async {
+    try {
+      await fn();
+      if (mounted) showHrSnackBar(context, ok);
+    } catch (e) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _createCurrent() async {
+    if (_section == 'requisitions') {
+      final values = await showHrFormDialog(
+        context,
+        title: 'Create Recruitment Requisition',
+        fields: const [
+          HrFieldSpec(
+            key: 'requisition_no',
+            label: 'Requisition No',
+            required: true,
+          ),
+          HrFieldSpec(key: 'title', label: 'Title', required: true),
+          HrFieldSpec(key: 'department_id', label: 'Department ID'),
+          HrFieldSpec(key: 'position_id', label: 'Position ID'),
+          HrFieldSpec(
+            key: 'vacancies',
+            label: 'Vacancies',
+            required: true,
+            initialValue: '1',
+          ),
+          HrFieldSpec(
+            key: 'justification',
+            label: 'Justification',
+            multiline: true,
+          ),
+        ],
+      );
+      if (values == null) return;
+      await _run(
+        () => widget.service.create('requisitions', {
+          ...values,
+          'vacancies': int.tryParse(values['vacancies']!) ?? 1,
+        }),
+        'Requisition created',
+      );
+      return;
+    }
+
+    if (_section == 'jobOpenings') {
+      final values = await showHrFormDialog(
+        context,
+        title: 'Create Job Opening',
+        fields: const [
+          HrFieldSpec(
+            key: 'opening_code',
+            label: 'Opening Code',
+            required: true,
+          ),
+          HrFieldSpec(key: 'title', label: 'Title', required: true),
+          HrFieldSpec(key: 'requisition_id', label: 'Approved Requisition ID'),
+          HrFieldSpec(
+            key: 'vacancies',
+            label: 'Vacancies',
+            required: true,
+            initialValue: '1',
+          ),
+          HrFieldSpec(key: 'open_date', label: 'Open Date (YYYY-MM-DD)'),
+          HrFieldSpec(key: 'close_date', label: 'Close Date (YYYY-MM-DD)'),
+        ],
+      );
+      if (values == null) return;
+      await _run(
+        () => widget.service.create('jobOpenings', {
+          ...values,
+          'vacancies': int.tryParse(values['vacancies']!) ?? 1,
+        }),
+        'Job opening created',
+      );
+      return;
+    }
+
+    if (_section == 'candidates') {
+      final values = await showHrFormDialog(
+        context,
+        title: 'Add Candidate',
+        fields: const [
+          HrFieldSpec(
+            key: 'candidate_no',
+            label: 'Candidate No',
+            required: true,
+          ),
+          HrFieldSpec(key: 'name', label: 'Full Name', required: true),
+          HrFieldSpec(key: 'email', label: 'Email'),
+          HrFieldSpec(key: 'phone', label: 'Phone'),
+          HrFieldSpec(key: 'source', label: 'Source'),
+        ],
+      );
+      if (values == null) return;
+      await _run(
+        () => widget.service.create('candidates', values),
+        'Candidate created',
+      );
+      return;
+    }
+
+    if (_section == 'applications') {
+      final values = await showHrFormDialog(
+        context,
+        title: 'Create Application',
+        fields: const [
+          HrFieldSpec(
+            key: 'candidate_id',
+            label: 'Candidate ID',
+            required: true,
+          ),
+          HrFieldSpec(
+            key: 'requisition_id',
+            label: 'Approved Requisition ID',
+            required: true,
+          ),
+        ],
+      );
+      if (values == null) return;
+      await _run(
+        () => widget.service.create('applications', values),
+        'Application created',
+      );
+      return;
+    }
+
+    if (_section == 'interviews') {
+      final values = await showHrFormDialog(
+        context,
+        title: 'Schedule Interview',
+        fields: [
+          const HrFieldSpec(
+            key: 'application_id',
+            label: 'Application ID',
+            required: true,
+          ),
+          HrFieldSpec(
+            key: 'scheduled_at',
+            label: 'Scheduled At (ISO-8601)',
+            required: true,
+            initialValue: DateTime.now()
+                .add(const Duration(days: 1))
+                .toUtc()
+                .toIso8601String(),
+          ),
+          const HrFieldSpec(
+            key: 'interview_type',
+            label: 'Interview Type',
+            initialValue: 'TECHNICAL',
+          ),
+        ],
+      );
+      if (values == null) return;
+      await _run(
+        () => widget.service.create('interviews', values),
+        'Interview scheduled',
+      );
+      return;
+    }
+
+    if (_section == 'jobOffers') {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final values = await showHrFormDialog(
+        context,
+        title: 'Create Job Offer',
+        fields: [
+          const HrFieldSpec(
+            key: 'application_id',
+            label: 'Application ID',
+            required: true,
+          ),
+          const HrFieldSpec(
+            key: 'offer_no',
+            label: 'Offer Number',
+            required: true,
+          ),
+          HrFieldSpec(
+            key: 'offered_on',
+            label: 'Offered Date (YYYY-MM-DD)',
+            required: true,
+            initialValue: today,
+          ),
+          HrFieldSpec(
+            key: 'joining_date',
+            label: 'Joining Date (YYYY-MM-DD)',
+            initialValue: today,
+          ),
+          const HrFieldSpec(key: 'salary', label: 'Offered Salary'),
+          const HrFieldSpec(
+            key: 'currency',
+            label: 'Currency',
+            initialValue: 'INR',
+          ),
+        ],
+      );
+      if (values == null) return;
+      final payload = <String, dynamic>{...values};
+      if (payload['salary'] != null) {
+        payload['salary'] = double.tryParse(payload['salary'].toString()) ?? 0;
+      }
+      await _run(
+        () => widget.service.create('jobOffers', payload),
+        'Job offer created',
+      );
+    }
+  }
+
+  Future<void> _evaluateInterview(String interviewId) async {
+    final values = await showHrFormDialog(
+      context,
+      title: 'Record Interview Evaluation',
+      fields: const [
+        HrFieldSpec(key: 'score', label: 'Score', required: true),
+        HrFieldSpec(
+          key: 'recommendation',
+          label: 'Recommendation (HIRE / STRONG_HIRE / HOLD / NO_HIRE)',
+          required: true,
+          initialValue: 'HIRE',
+        ),
+        HrFieldSpec(key: 'notes', label: 'Evaluation Notes', multiline: true),
+      ],
+    );
+    if (values == null) return;
+    await _run(
+      () => widget.service.create('interviewEvaluations', {
+        'interview_id': interviewId,
+        'score': double.tryParse(values['score']!) ?? 0,
+        'recommendation': values['recommendation']!.toUpperCase(),
+        if (values['notes'] != null) 'notes': values['notes'],
+      }),
+      'Interview evaluation recorded',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.service.data[_section] ?? const [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final s in _sections)
+              ChoiceChip(
+                label: Text(s['label']!),
+                selected: _section == s['key'],
+                onSelected: (_) {
+                  setState(() => _section = s['key']!);
+                  widget.service.load(_section);
+                },
+              ),
+            FilledButton.icon(
+              onPressed: _createCurrent,
+              icon: const Icon(Icons.add),
+              label: const Text('New Record'),
+            ),
+            IconButton(
+              onPressed: () => widget.service.load(_section),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        HrEmptyOrErrorState(
+          loading: widget.service.loading && rows.isEmpty,
+          error: widget.service.error,
+          isEmpty: rows.isEmpty,
+          emptyMessage: 'No $_section records found.',
+          onRetry: () => widget.service.load(_section),
+        ),
+        for (final row in rows) _buildCard(row),
+      ],
+    );
+  }
+
+  Widget _buildCard(Map<String, dynamic> row) {
+    final id = row['id']?.toString() ?? '';
+    final status = row['status']?.toString() ?? 'DRAFT';
+    if (_section == 'requisitions') {
+      return Card(
+        child: ListTile(
+          title: Text('${row['requisition_no'] ?? ''} — ${row['title'] ?? ''}'),
+          subtitle: Text('Vacancies: ${row['vacancies'] ?? 1}'),
+          trailing: Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              HrStatusBadge(status: status),
+              if (const {'DRAFT', 'CORRECTION'}.contains(status))
+                IconButton(
+                  tooltip: 'Submit requisition for approval',
+                  icon: const Icon(Icons.approval),
+                  onPressed: () => _run(
+                    () => widget.service.submit('requisitions', id),
+                    'Requisition submitted for approval',
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_section == 'applications') {
+      const nextStage = <String, String>{
+        'APPLIED': 'SCREENING',
+        'SCREENING': 'INTERVIEW',
+        'INTERVIEW': 'OFFERED',
+      };
+      final next = nextStage[status];
+      return Card(
+        child: ListTile(
+          title: Text('Application $id'),
+          subtitle: Text(
+            'Candidate: ${row['candidate_id'] ?? ''} • Requisition: ${row['requisition_id'] ?? ''}',
+          ),
+          trailing: Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              HrStatusBadge(status: status),
+              if (next != null &&
+                  widget.auth.hasPermission('hr.application.update'))
+                TextButton(
+                  onPressed: () => _run(
+                    () => widget.service.updateRecord('applications', id, {
+                      'status': next,
+                    }),
+                    'Application moved to $next',
+                  ),
+                  child: Text('Move to $next'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_section == 'interviews') {
+      return Card(
+        child: ListTile(
+          title: Text(
+            '${row['interview_type'] ?? 'INTERVIEW'} • ${row['scheduled_at'] ?? ''}',
+          ),
+          subtitle: Text('Application: ${row['application_id'] ?? ''}'),
+          trailing: Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (row['result'] != null)
+                HrStatusBadge(status: row['result'].toString()),
+              if (widget.auth.hasPermission('hr.interview_evaluation.create'))
+                TextButton(
+                  onPressed: () => _evaluateInterview(id),
+                  child: const Text('Evaluate'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_section == 'jobOffers') {
+      return Card(
+        child: ListTile(
+          title: Text(
+            '${row['offer_no'] ?? id} • Salary: ${row['salary'] ?? '-'} ${row['currency'] ?? ''}',
+          ),
+          subtitle: Text(
+            'Application: ${row['application_id'] ?? ''} • Joining: ${row['joining_date'] ?? '-'}',
+          ),
+          trailing: Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              HrStatusBadge(status: status),
+              if (const {'DRAFT', 'OFFERED', 'SENT'}.contains(status) &&
+                  widget.auth.hasPermission('hr.job_offer.update')) ...[
+                TextButton(
+                  onPressed: () => _run(
+                    () => widget.service.acceptOffer(id),
+                    'Offer accepted',
+                  ),
+                  child: const Text('Accept'),
+                ),
+                TextButton(
+                  onPressed: () => _run(
+                    () => widget.service.rejectOffer(id),
+                    'Offer rejected',
+                  ),
+                  child: const Text('Reject'),
+                ),
+              ],
+              if (status == 'ACCEPTED' &&
+                  widget.auth.hasPermission('hr.onboarding.create'))
+                FilledButton.tonal(
+                  onPressed: () => _run(
+                    () => widget.service.onboardOffer(id),
+                    'Candidate converted to employee and onboarding created',
+                  ),
+                  child: const Text('Convert to Employee'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      child: ListTile(
+        title: Text(
+          (row['title'] ?? row['name'] ?? row['candidate_no'] ?? id).toString(),
+        ),
+        subtitle: Text(
+          (row['opening_code'] ?? row['email'] ?? row['phone'] ?? '')
+              .toString(),
+        ),
+        trailing: HrStatusBadge(status: status),
+      ),
+    );
+  }
+}

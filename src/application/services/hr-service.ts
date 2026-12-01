@@ -122,10 +122,23 @@ export class HrService {
     return entry;
   }
 
-  async list(c: HrContext, kind: string, page = 1, pageSize = 20, search?: string) {
+  async list(
+    c: HrContext,
+    kind: string,
+    page = 1,
+    pageSize = 20,
+    search?: string,
+    filters?: { employeeId?: string; payrollRunId?: string },
+  ) {
     const meta = this.meta(kind);
     await this.auth(c, meta.resource, 'read', requiresBranchContext(meta.scope));
     if (page < 1 || pageSize < 1 || pageSize > 100) throw new ValidationError('Invalid pagination.');
+    if (filters?.employeeId && !isUuid(filters.employeeId)) {
+      throw new ValidationError('Invalid employeeId filter.');
+    }
+    if (filters?.payrollRunId && !isUuid(filters.payrollRunId)) {
+      throw new ValidationError('Invalid payrollRunId filter.');
+    }
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const params: unknown[] = [c.tenantId];
       let where = 't.tenant_id = $1';
@@ -133,6 +146,24 @@ export class HrService {
         params.push(c.branchId);
         const predicate = buildHrScopePredicate(meta.scope, `$${params.length}`);
         if (predicate) where += ` AND ${predicate}`;
+      }
+      if (filters?.employeeId) {
+        if (kind === 'employees') {
+          params.push(filters.employeeId);
+          where += ` AND t.id = $${params.length}`;
+        } else if (meta.scope === 'employee' || meta.scope === 'employee_nullable') {
+          params.push(filters.employeeId);
+          where += ` AND t.employee_id = $${params.length}`;
+        }
+      }
+      if (
+        filters?.payrollRunId &&
+        ['payslips', 'statutoryCalculations', 'payrollValidationResults', 'payrollReversals', 'financePostings'].includes(
+          kind,
+        )
+      ) {
+        params.push(filters.payrollRunId);
+        where += ` AND t.payroll_run_id = $${params.length}`;
       }
       if (search && meta.searchColumns.length > 0) {
         params.push(`%${search.trim()}%`);

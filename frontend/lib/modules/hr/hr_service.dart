@@ -1,17 +1,578 @@
-// dart format off
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
 import '../../core/auth/auth_service.dart';
 import '../../core/network/api_client.dart';
 
 class HrService extends ChangeNotifier {
-  final ApiClient apiClient; final AuthService auth;
-  HrService({required this.apiClient,required this.auth});
-  bool loading=false; String? error; List<Map<String,dynamic>> employees=[]; final Map<String,List<Map<String,dynamic>>> data={};
-  Future<void> loadEmployees()=>load('employees');
-  Future<void> load(String resource) async { loading=true; error=null; notifyListeners(); try { final response=await apiClient.get('/api/v1/hr/$resource?page=1&page_size=100'); if(response.statusCode!=200)throw Exception(response.body); final body=jsonDecode(response.body) as Map<String,dynamic>; final rows=((body['items'] as List?)??const[]).map((x)=>Map<String,dynamic>.from(x as Map)).toList(); data[resource]=rows; if(resource=='employees')employees=rows; } catch(e){error=e.toString();} finally{loading=false;notifyListeners();} }
-  Future<Map<String,dynamic>> createEmployee(Map<String,dynamic> body) async=>create('employees',body);
-  Future<Map<String,dynamic>> create(String resource,Map<String,dynamic> body) async { final response=await apiClient.post('/api/v1/hr/$resource',body:body); if(response.statusCode<200||response.statusCode>=300)throw Exception(response.body); final record=Map<String,dynamic>.from((jsonDecode(response.body) as Map<String,dynamic>)['record'] as Map); await load(resource); return record; }
-  Future<void> punch(String employeeId,bool checkIn) async { final suffix=checkIn?'/check-in':'/check-out'; final response=await apiClient.post('/api/v1/hr/attendance/$employeeId$suffix',body:const{}); if(response.statusCode<200||response.statusCode>=300)throw Exception(response.body); await load('attendance'); }
-  Future<void> submit(String resource,String id) async { final response=await apiClient.post('/api/v1/hr/$resource/$id/submit',body:const{}); if(response.statusCode<200||response.statusCode>=300)throw Exception(response.body); await load(resource); }
+  final ApiClient apiClient;
+  final AuthService auth;
+
+  HrService({required this.apiClient, required this.auth});
+
+  bool loading = false;
+  String? error;
+  List<Map<String, dynamic>> employees = [];
+  final Map<String, List<Map<String, dynamic>>> data = {};
+  final Map<String, int> totals = {};
+  Map<String, dynamic>? essProfile;
+  Map<String, dynamic>? workforceSummary;
+  List<Map<String, dynamic>> leaveCalendar = const [];
+  List<Map<String, dynamic>> analyticsRows = const [];
+
+  String _extractError(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final message = decoded['message'] ?? decoded['error'];
+        if (message != null && message.toString().trim().isNotEmpty) {
+          return message.toString();
+        }
+      }
+    } catch (_) {
+      // Fall back to raw response body below.
+    }
+    return response.body.isNotEmpty
+        ? response.body
+        : 'Request failed (${response.statusCode})';
+  }
+
+  Map<String, dynamic> _decodeJson(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(_extractError(response));
+    }
+    final body = jsonDecode(response.body);
+    return body is Map<String, dynamic> ? body : <String, dynamic>{};
+  }
+
+  Future<void> loadEmployees({int page = 1, String? search}) =>
+      load('employees', page: page, search: search);
+
+  Future<void> load(
+    String resource, {
+    int page = 1,
+    int pageSize = 100,
+    String? search,
+    String? employeeId,
+    String? payrollRunId,
+  }) async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final params = <String, String>{
+        'page': '$page',
+        'page_size': '$pageSize',
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        if (employeeId != null && employeeId.trim().isNotEmpty)
+          'employeeId': employeeId.trim(),
+        if (payrollRunId != null && payrollRunId.trim().isNotEmpty)
+          'payrollRunId': payrollRunId.trim(),
+      };
+      final query = Uri(queryParameters: params).query;
+      final response = await apiClient.get('/api/v1/hr/$resource?$query');
+      final body = _decodeJson(response);
+      final rows = ((body['items'] as List?) ?? const [])
+          .map((x) => Map<String, dynamic>.from(x as Map))
+          .toList();
+      data[resource] = rows;
+      totals[resource] = (body['total'] as num?)?.toInt() ?? rows.length;
+      if (resource == 'employees') {
+        employees = rows;
+      }
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> getRecord(String resource, String id) async {
+    final response = await apiClient.get('/api/v1/hr/$resource/$id');
+    final body = _decodeJson(response);
+    return Map<String, dynamic>.from((body['record'] as Map?) ?? const {});
+  }
+
+  Future<Map<String, dynamic>> createEmployee(Map<String, dynamic> body) =>
+      create('employees', body);
+
+  Future<Map<String, dynamic>> create(
+    String resource,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await apiClient.post('/api/v1/hr/$resource', body: body);
+    final decoded = _decodeJson(response);
+    final record = Map<String, dynamic>.from(
+      (decoded['record'] as Map?) ?? const {},
+    );
+    await load(resource);
+    return record;
+  }
+
+  Future<Map<String, dynamic>> updateRecord(
+    String resource,
+    String id,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await apiClient.patch(
+      '/api/v1/hr/$resource/$id',
+      body: body,
+    );
+    final decoded = _decodeJson(response);
+    final record = Map<String, dynamic>.from(
+      (decoded['record'] as Map?) ?? const {},
+    );
+    await load(resource);
+    return record;
+  }
+
+  Future<void> deleteRecord(String resource, String id) async {
+    final response = await apiClient.delete('/api/v1/hr/$resource/$id');
+    _decodeJson(response);
+    await load(resource);
+  }
+
+  Future<void> submit(
+    String resource,
+    String id, {
+    int expectedVersion = 1,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/$resource/$id/submit',
+      body: {'expectedVersion': expectedVersion},
+    );
+    _decodeJson(response);
+    await load(resource);
+  }
+
+  // Stage A: Employee Lifecycle & ERP Access
+  Future<Map<String, dynamic>> transitionEmployeeStatus(
+    String employeeId, {
+    required String status,
+    required String effectiveDate,
+    String? reason,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/employees/$employeeId/status',
+      body: {
+        'status': status,
+        'effectiveDate': effectiveDate,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('employees');
+    return Map<String, dynamic>.from((decoded['employee'] as Map?) ?? const {});
+  }
+
+  Future<Map<String, dynamic>> transferEmployee(
+    String employeeId, {
+    String? departmentId,
+    String? positionId,
+    String? grade,
+    required String effectiveDate,
+    String? reason,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/employees/$employeeId/transfer',
+      body: {
+        if (departmentId != null && departmentId.trim().isNotEmpty)
+          'departmentId': departmentId.trim(),
+        if (positionId != null && positionId.trim().isNotEmpty)
+          'positionId': positionId.trim(),
+        if (grade != null && grade.trim().isNotEmpty) 'grade': grade.trim(),
+        'effectiveDate': effectiveDate,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('employees');
+    return Map<String, dynamic>.from((decoded['employee'] as Map?) ?? const {});
+  }
+
+  Future<Map<String, dynamic>> exitEmployee(
+    String employeeId, {
+    required String exitDate,
+    String exitType = 'EXIT',
+    String? reason,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/employees/$employeeId/exit',
+      body: {
+        'exitDate': exitDate,
+        'exitType': exitType,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('employees');
+    return Map<String, dynamic>.from((decoded['employee'] as Map?) ?? const {});
+  }
+
+  Future<Map<String, dynamic>> rejoinEmployee(
+    String employeeId, {
+    required String joiningDate,
+    String? reason,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/employees/$employeeId/rejoin',
+      body: {
+        'joiningDate': joiningDate,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('employees');
+    return Map<String, dynamic>.from((decoded['employee'] as Map?) ?? const {});
+  }
+
+  Future<Map<String, dynamic>> grantEmployeeAccess(
+    String employeeId, {
+    required String username,
+    required String email,
+    required String password,
+    String roleCode = 'member',
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/employees/$employeeId/grant-access',
+      body: {
+        'username': username.trim(),
+        'email': email.trim(),
+        'password': password,
+        'roleCode': roleCode.trim(),
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('employees');
+    return decoded;
+  }
+
+  Future<Map<String, dynamic>> updateEmployeeAccess(
+    String employeeId, {
+    required String action,
+    String? reason,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/employees/$employeeId/access',
+      body: {
+        'action': action,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('employees');
+    return Map<String, dynamic>.from((decoded['result'] as Map?) ?? const {});
+  }
+
+  // Stage B: Attendance & Time Management
+  Future<void> punch(String employeeId, bool checkIn, {String? at}) async {
+    final suffix = checkIn ? '/check-in' : '/check-out';
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/$employeeId$suffix',
+      body: at != null && at.trim().isNotEmpty ? {'at': at.trim()} : const {},
+    );
+    _decodeJson(response);
+    await load('attendance');
+  }
+
+  Future<void> evaluateAttendance(String attendanceId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/$attendanceId/evaluate',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('attendance');
+  }
+
+  Future<void> finalizeAttendance(String attendanceId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/$attendanceId/finalize',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('attendance');
+  }
+
+  Future<int> finalizeAttendancePeriod(String startDate, String endDate) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/finalize-period',
+      body: {'startDate': startDate, 'endDate': endDate},
+    );
+    final decoded = _decodeJson(response);
+    await load('attendance');
+    return ((decoded['result'] as Map?)?['finalized'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<void> resolveMissingPunch(
+    String caseId, {
+    required String resolutionType,
+    String? reason,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/missing-punch/$caseId/resolve',
+      body: {
+        'resolutionType': resolutionType,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    _decodeJson(response);
+    await load('missingPunchCases');
+  }
+
+  Future<void> calculateOvertime({
+    required String employeeId,
+    required String attendanceId,
+    required int minutes,
+    required double rate,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/overtime',
+      body: {
+        'employeeId': employeeId,
+        'attendanceId': attendanceId,
+        'minutes': minutes,
+        'rate': rate,
+      },
+    );
+    _decodeJson(response);
+    await load('overtimeRecords');
+  }
+
+  // Stage C: Leave Management & Employee Self-Service
+  Future<void> initializeLeaveBalances(String employeeId, int year) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/employees/$employeeId/leave-balances/initialize',
+      body: {'year': year},
+    );
+    _decodeJson(response);
+    await load('leaveBalances');
+  }
+
+  Future<void> runLeaveAccrual(int year) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave/accrual',
+      body: {'year': year},
+    );
+    _decodeJson(response);
+    await load('leaveBalances');
+  }
+
+  Future<void> runLeavePolicy(int year) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave/policy-run',
+      body: {'year': year},
+    );
+    _decodeJson(response);
+    await load('leaveBalances');
+  }
+
+  Future<void> encashLeave({
+    required String employeeId,
+    required String leaveTypeId,
+    required int year,
+    required double days,
+    required double amount,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave/encash',
+      body: {
+        'employeeId': employeeId,
+        'leaveTypeId': leaveTypeId,
+        'year': year,
+        'days': days,
+        'amount': amount,
+      },
+    );
+    _decodeJson(response);
+    await load('leaveBalances');
+  }
+
+  Future<void> cancelLeave(String leaveRequestId, String reason) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-requests/$leaveRequestId/cancel',
+      body: {'reason': reason.trim()},
+    );
+    _decodeJson(response);
+    await load('leaveRequests');
+  }
+
+  Future<void> loadLeaveCalendar({String? startDate, String? endDate}) async {
+    final query = Uri(
+      queryParameters: {
+        if (startDate != null && startDate.isNotEmpty) 'startDate': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'endDate': endDate,
+      },
+    ).query;
+    final response = await apiClient.get('/api/v1/hr/leave/calendar?$query');
+    final decoded = _decodeJson(response);
+    leaveCalendar = ((decoded['items'] as List?) ?? const [])
+        .map((x) => Map<String, dynamic>.from(x as Map))
+        .toList();
+    notifyListeners();
+  }
+
+  Future<void> loadEss() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final response = await apiClient.get('/api/v1/hr/ess/me');
+      essProfile = _decodeJson(response);
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  // Stage D: Recruitment
+  Future<void> acceptOffer(String offerId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/job-offers/$offerId/accept',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('jobOffers');
+  }
+
+  Future<void> rejectOffer(String offerId, {String? reason}) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/job-offers/$offerId/reject',
+      body: {
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    _decodeJson(response);
+    await load('jobOffers');
+  }
+
+  Future<Map<String, dynamic>> onboardOffer(String offerId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/job-offers/$offerId/onboard',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    await Future.wait([
+      load('jobOffers'),
+      load('applications'),
+      load('employees'),
+    ]);
+    return Map<String, dynamic>.from((decoded['result'] as Map?) ?? const {});
+  }
+
+  // Stage E: Payroll
+  Future<void> calculatePayroll(String runId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$runId/calculate',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('payrollRuns');
+  }
+
+  Future<Map<String, dynamic>> validatePayroll(String runId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$runId/validate',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    await load('payrollRuns');
+    return Map<String, dynamic>.from(
+      (decoded['validation'] as Map?) ?? const {},
+    );
+  }
+
+  Future<void> calculateStatutory(String runId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$runId/statutory-calculate',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('statutoryCalculations', payrollRunId: runId);
+  }
+
+  Future<void> approvePayroll(String runId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$runId/approve',
+      body: const {'expectedVersion': 1},
+    );
+    _decodeJson(response);
+    await load('payrollRuns');
+  }
+
+  Future<void> closePayroll(String runId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$runId/close',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('payrollRuns');
+  }
+
+  Future<void> reversePayroll(String runId, String reason) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$runId/reverse',
+      body: {'reason': reason.trim()},
+    );
+    _decodeJson(response);
+    await load('payrollRuns');
+  }
+
+  Future<void> postPayrollToFinance(String runId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$runId/post-finance',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('financePostings', payrollRunId: runId);
+  }
+
+  // Stage F: Training, Compliance, Analytics
+  Future<void> completeTraining(String enrollmentId, {double? score}) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/training-enrollments/$enrollmentId/complete',
+      body: {if (score != null) 'score': score},
+    );
+    _decodeJson(response);
+    await load('trainingEnrollments');
+  }
+
+  Future<Map<String, dynamic>> runComplianceSweep({int days = 30}) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/compliance/sweep',
+      body: {'days': days},
+    );
+    final decoded = _decodeJson(response);
+    await load('complianceTasks');
+    return Map<String, dynamic>.from((decoded['result'] as Map?) ?? const {});
+  }
+
+  Future<void> loadWorkforceSummary() async {
+    final response = await apiClient.get('/api/v1/hr/analytics/workforce');
+    workforceSummary = _decodeJson(response);
+    notifyListeners();
+  }
+
+  Future<void> loadAnalyticsReport(
+    String report, {
+    String? startDate,
+    String? endDate,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        if (startDate != null && startDate.isNotEmpty) 'startDate': startDate,
+        if (endDate != null && endDate.isNotEmpty) 'endDate': endDate,
+      },
+    ).query;
+    final response = await apiClient.get('/api/v1/hr/analytics/$report?$query');
+    final decoded = _decodeJson(response);
+    analyticsRows = ((decoded['items'] as List?) ?? const [])
+        .map((x) => Map<String, dynamic>.from(x as Map))
+        .toList();
+    notifyListeners();
+  }
 }

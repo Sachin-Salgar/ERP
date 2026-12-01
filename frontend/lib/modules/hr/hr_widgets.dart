@@ -1,0 +1,273 @@
+import 'package:flutter/material.dart';
+
+class HrStatusBadge extends StatelessWidget {
+  final String status;
+
+  const HrStatusBadge({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = status.toUpperCase();
+    final scheme = Theme.of(context).colorScheme;
+    Color bg = scheme.surfaceContainerHighest;
+    Color fg = scheme.onSurfaceVariant;
+    if (const {
+      'ACTIVE',
+      'APPROVED',
+      'PRESENT',
+      'COMPLETED',
+      'PASSED',
+      'ACCEPTED',
+      'HIRED',
+      'FINALIZED',
+    }.contains(normalized)) {
+      bg = Colors.green.withValues(alpha: 0.14);
+      fg = Colors.green.shade800;
+    } else if (const {
+      'PENDING',
+      'DRAFT',
+      'SUBMITTED',
+      'PROBATION',
+      'OPEN',
+      'CALCULATED',
+      'OFFERED',
+      'SENT',
+      'SCREENING',
+      'INTERVIEW',
+    }.contains(normalized)) {
+      bg = Colors.amber.withValues(alpha: 0.18);
+      fg = Colors.amber.shade900;
+    } else if (const {
+      'REJECTED',
+      'TERMINATED',
+      'EXITED',
+      'RESIGNED',
+      'CANCELLED',
+      'SUSPENDED',
+      'FAILED',
+      'REVERSED',
+      'MISSING_PUNCH',
+      'ABSENT',
+    }.contains(normalized)) {
+      bg = scheme.errorContainer;
+      fg = scheme.onErrorContainer;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        normalized,
+        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class HrEmptyOrErrorState extends StatelessWidget {
+  final bool loading;
+  final String? error;
+  final bool isEmpty;
+  final String emptyMessage;
+  final VoidCallback? onRetry;
+
+  const HrEmptyOrErrorState({
+    super.key,
+    required this.loading,
+    required this.error,
+    required this.isEmpty,
+    required this.emptyMessage,
+    this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (error != null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Icon(
+                Icons.error_outline,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+              if (onRetry != null)
+                TextButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(child: Text(emptyMessage)),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+}
+
+class HrFieldSpec {
+  final String key;
+  final String label;
+  final bool required;
+  final bool multiline;
+  final String? initialValue;
+  final String? hint;
+
+  const HrFieldSpec({
+    required this.key,
+    required this.label,
+    this.required = false,
+    this.multiline = false,
+    this.initialValue,
+    this.hint,
+  });
+}
+
+Future<Map<String, String>?> showHrFormDialog(
+  BuildContext context, {
+  required String title,
+  required List<HrFieldSpec> fields,
+  String submitLabel = 'Save',
+}) {
+  return showDialog<Map<String, String>>(
+    context: context,
+    builder: (dialogContext) =>
+        _HrFormDialog(title: title, fields: fields, submitLabel: submitLabel),
+  );
+}
+
+class _HrFormDialog extends StatefulWidget {
+  final String title;
+  final List<HrFieldSpec> fields;
+  final String submitLabel;
+
+  const _HrFormDialog({
+    required this.title,
+    required this.fields,
+    required this.submitLabel,
+  });
+
+  @override
+  State<_HrFormDialog> createState() => _HrFormDialogState();
+}
+
+class _HrFormDialogState extends State<_HrFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final Map<String, TextEditingController> _controllers;
+
+  @override
+  void initState() {
+    super.initState();
+    _controllers = <String, TextEditingController>{
+      for (final f in widget.fields)
+        f.key: TextEditingController(text: f.initialValue ?? ''),
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 440,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final f in widget.fields)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextFormField(
+                      controller: _controllers[f.key],
+                      maxLines: f.multiline ? 3 : 1,
+                      decoration: InputDecoration(
+                        labelText: f.required ? '${f.label} *' : f.label,
+                        hintText: f.hint,
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: f.required
+                          ? (v) => (v == null || v.trim().isEmpty)
+                                ? '${f.label} is required'
+                                : null
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            final out = <String, String>{};
+            for (final entry in _controllers.entries) {
+              final val = entry.value.text.trim();
+              if (val.isNotEmpty) out[entry.key] = val;
+            }
+            Navigator.of(context).pop(out);
+          },
+          child: Text(widget.submitLabel),
+        ),
+      ],
+    );
+  }
+}
+
+void showHrSnackBar(
+  BuildContext context,
+  String message, {
+  bool isError = false,
+}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
+    ),
+  );
+}
+
+String hrDisplayName(Map<String, dynamic> emp) {
+  final parts = [
+    emp['first_name'],
+    emp['last_name'],
+  ].where((x) => x != null && x.toString().trim().isNotEmpty).toList();
+  if (parts.isNotEmpty) return parts.join(' ');
+  return emp['employee_no']?.toString() ?? emp['id']?.toString() ?? 'Employee';
+}
