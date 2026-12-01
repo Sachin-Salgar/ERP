@@ -33,13 +33,14 @@ describe('WorkflowService generic document integration', () => {
     expect(transition).toHaveBeenCalledWith(context, { id: 'po', status: 'APPROVED', expectedVersion: 2 });
   });
 
-  it('does not send an unconfigured non-Procurement document through the Purchase Order transition', async () => {
+  it('fails closed when an unconfigured non-Procurement document has no active workflow', async () => {
     const transition = vi.fn();
     const { service: workflow } = service({
       getActiveDefinition: vi.fn().mockResolvedValue(null),
     } as unknown as WorkflowRepository, transition);
 
-    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key')).resolves.toEqual({ status: 'APPROVED' });
+    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key'))
+      .rejects.toThrow('Workflow integration is not configured for SALES_ORDER.');
     expect(transition).not.toHaveBeenCalled();
   });
 
