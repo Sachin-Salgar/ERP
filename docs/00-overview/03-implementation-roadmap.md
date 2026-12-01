@@ -3,8 +3,8 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-02
-**Branch:** `chore/adr42-self-hosted-deployment`
+**Last reconciled:** 2026-12-01 (branch and dependency/CI metadata only; roadmap implementation status not re-audited)
+**Branch:** `main`
 
 ## Status definitions
 

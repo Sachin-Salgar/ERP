@@ -6,16 +6,15 @@
 
 The matrix below records evidence inspected at the audited commit above. Re-check the current source, tests, and CI before relying on any status as current.
 
-## Current branch reconciliation (2026-12-02)
+## Main branch documentation reference (2026-12-01)
 
 The matrix below remains a historical snapshot and its HR `Implemented` state
-must not be treated as the current verified baseline. On branch
-`chore/adr42-self-hosted-deployment`, HR is **PARTIAL**: migrations, a backend
-service/API, a Flutter workspace, and focused tests exist, but the evidence does
-not establish completion of the full HR architecture target. The current
-roadmap row and
-[HR implementation status](./08-hr-implementation-status.md) record this
-classification.
+must not be treated as the current verified baseline. The current `main`
+branch's roadmap row and
+[HR implementation status](./08-hr-implementation-status.md) classify HR as
+**PARTIAL**. This dependency and CI audit did not reassess HR/Sales module
+completion; rely on those module documents and their cited evidence for that
+scope.
 
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)
