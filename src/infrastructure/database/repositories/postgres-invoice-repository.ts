@@ -4,7 +4,7 @@ import type { InvoiceRecord, InvoiceRepository } from '../../../domain/contracts
 import { withTenantContext } from '../tenant-context.js';
 import { ValidationError } from '../../../domain/errors.js';
 
-const C = `id,tenant_id AS "tenantId",branch_id AS "branchId",financial_year_id AS "financialYearId",invoice_number AS "invoiceNumber",sales_order_id AS "salesOrderId",delivery_id AS "deliveryId",customer_id AS "customerId",status,idempotency_key AS "idempotencyKey",finance_status AS "financeStatus",tax_status AS "taxStatus",finance_reference AS "financeReference",tax_reference AS "taxReference",taxable_amount::float8 AS "taxableAmount",tax_rate::float8 AS "taxRate",tax_amount::float8 AS "taxAmount",subtotal::float8 AS subtotal,discount_total::float8 AS "discountTotal",total::float8 AS total,notes,created_at AS "createdAt",created_by AS "createdBy",updated_at AS "updatedAt",updated_by AS "updatedBy",version_number AS "versionNumber"`;
+const C = `id,tenant_id AS "tenantId",branch_id AS "branchId",financial_year_id AS "financialYearId",invoice_number AS "invoiceNumber",sales_order_id AS "salesOrderId",delivery_id AS "deliveryId",customer_id AS "customerId",status,idempotency_key AS "idempotencyKey",finance_status AS "financeStatus",tax_status AS "taxStatus",finance_reference AS "financeReference",tax_reference AS "taxReference",taxable_amount::float8 AS "taxableAmount",tax_rate::float8 AS "taxRate",tax_amount::float8 AS "taxAmount",invoice_date AS "invoiceDate",payment_terms AS "paymentTerms",due_date AS "dueDate",subtotal::float8 AS subtotal,discount_total::float8 AS "discountTotal",total::float8 AS total,notes,created_at AS "createdAt",created_by AS "createdBy",updated_at AS "updatedAt",updated_by AS "updatedBy",version_number AS "versionNumber"`;
 export class PostgresInvoiceRepository implements InvoiceRepository {
   constructor(
     private readonly pool: Pool,
@@ -132,15 +132,18 @@ export class PostgresInvoiceRepository implements InvoiceRepository {
       ],
     );
   }
-  async updateTaxSnapshot(i: any) {
+  async updateIssuanceSnapshot(i: any) {
     return this.mutate(
       i,
-      `UPDATE sales_invoices SET tax_status='CALCULATED',tax_reference=$1,tax_rate=$2,taxable_amount=$3,tax_amount=$4,updated_at=now(),updated_by=$5,version_number=version_number+1 WHERE tenant_id=$6 AND branch_id=$7 AND financial_year_id=$8 AND id=$9 AND status='DRAFT' RETURNING ${C}`,
+      `UPDATE sales_invoices SET tax_status='CALCULATED',tax_reference=$1,tax_rate=$2,taxable_amount=$3,tax_amount=$4,invoice_date=$5,payment_terms=$6,due_date=$7,updated_at=now(),updated_by=$8,version_number=version_number+1 WHERE tenant_id=$9 AND branch_id=$10 AND financial_year_id=$11 AND id=$12 AND status='DRAFT' RETURNING ${C}`,
       [
         i.taxReference,
         i.taxRate,
         i.taxableAmount,
         i.taxAmount,
+        i.invoiceDate,
+        i.paymentTerms,
+        i.dueDate,
         i.actorUserId,
         i.tenantId,
         i.branchId,

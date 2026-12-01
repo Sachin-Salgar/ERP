@@ -67,6 +67,9 @@ class _SalesInvoiceDetailsScreenState extends State<SalesInvoiceDetailsScreen> {
         children: [
           Text('Status: $status'),
           Text('Delivery: ${current['deliveryId'] ?? ''}'),
+          Text('Invoice date: ${current['invoiceDate'] ?? 'Pending issue'}'),
+          Text('Payment terms: ${current['paymentTerms'] ?? 'Pending issue'}'),
+          Text('Due date: ${current['dueDate'] ?? 'Pending issue'}'),
           Text('Finance: ${current['financeStatus'] ?? 'NOT_CONNECTED'}'),
           Text('Tax: ${current['taxStatus'] ?? 'NOT_CONNECTED'}'),
           if (status == 'DRAFT' && auth.hasPermission('sales.invoice.issue'))

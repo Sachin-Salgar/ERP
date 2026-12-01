@@ -27,6 +27,11 @@ The current HR code contains `HR_*` workflow submission/decision handling.
 ADR-0043 now authorizes the bounded HR workflow profiles; HR remains
 authoritative for employee and workforce persistence and lifecycle effects.
 
+Sales invoice issuance snapshots UTC issue date, effective `Net N` terms, and
+due date through the Customer credit-day contract. Credit-limit enforcement
+remains blocked because the bounded Finance contract does not expose
+authoritative receivable exposure or payment settlement.
+
 ## Purpose
 
 This catalog keeps business-module architecture, documented feature scope, implementation state, API/runtime entry points, and architectural decisions aligned.
@@ -96,7 +101,9 @@ Canonical platform behavior covers account registration, password recovery, emai
 - Quotation: create, read/list, update, delete, lifecycle transition.
 - Sales Order: create, read/list, update, delete, lifecycle transition, inventory reservation.
 - Delivery: create, read/list, update, lifecycle transition.
-- Invoice: create, read/list, update, lifecycle transition.
+- Invoice: create, read/list, update, lifecycle transition; issuance snapshots
+  issue date, effective payment terms, and due date, which are displayed in the
+  Flutter invoice views.
 - Sales Return: create, read/list, update, inspect/approve/reject/process/close/cancel lifecycle; processed returns call Inventory using an idempotent stock-return contract.
 - Credit Note: create, read/list, update, lifecycle transition.
 - Pricing: create/list/get/update, item association, price resolution, lifecycle.

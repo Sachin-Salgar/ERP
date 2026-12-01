@@ -366,10 +366,10 @@ export async function createApplication(
     auditLogger,
     transactionRunner,
     {
-      calculate: async (context, _documentType, _documentId, taxableAmount = 0) => {
+      calculate: async (context, _documentType, _documentId, taxableAmount = 0, asOf) => {
         const result = await taxService.calculate(
           { tenantId: context.tenantId, userId: context.actorUserId },
-          { amount: taxableAmount, asOf: new Date().toISOString().slice(0, 10) },
+          { amount: taxableAmount, asOf: asOf ?? new Date().toISOString().slice(0, 10) },
         );
         return {
           status: 'CALCULATED',
@@ -396,6 +396,13 @@ export async function createApplication(
         ),
     },
     invoiceWorkflowRef,
+    {
+      getCreditDays: (context, customerId) =>
+        customerService.getCreditDaysForSalesInvoice(
+          { tenantId: context.tenantId, userId: context.actorUserId },
+          customerId,
+        ),
+    },
   );
   const salesReturnWorkflowRef: { current?: any } = {};
   const salesReturnService = new SalesReturnService(

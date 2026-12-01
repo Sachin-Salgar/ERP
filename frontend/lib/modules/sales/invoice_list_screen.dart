@@ -83,10 +83,11 @@ class _SalesInvoiceListScreenState extends State<SalesInvoiceListScreen> {
                         itemCount: service.invoices.length,
                         itemBuilder: (context, index) {
                           final invoice = service.invoices[index];
+                          final dueDate = invoice['dueDate'];
                           return ListTile(
                             title: Text('${invoice['invoiceNumber'] ?? ''}'),
                             subtitle: Text(
-                              '${invoice['status'] ?? ''}  •  Finance: ${invoice['financeStatus'] ?? 'NOT_CONNECTED'}',
+                              '${invoice['status'] ?? ''}  •  Finance: ${invoice['financeStatus'] ?? 'NOT_CONNECTED'}${dueDate == null ? '' : '  •  Due: $dueDate'}',
                             ),
                             onTap: () => Navigator.pushNamed(
                               context,

@@ -840,6 +840,9 @@ export interface InvoiceRecord {
   taxableAmount?: number;
   taxRate?: number;
   taxAmount?: number;
+  invoiceDate: string | null;
+  paymentTerms: string | null;
+  dueDate: string | null;
   subtotal?: number;
   discountTotal?: number;
   total?: number;
@@ -897,7 +900,7 @@ export interface InvoiceRepository {
     expectedVersion: number;
     actorUserId: string;
   }): Promise<InvoiceRecord | null>;
-  updateTaxSnapshot?(input: {
+  updateIssuanceSnapshot?(input: {
     tenantId: string;
     branchId: string;
     financialYearId: string;
@@ -906,6 +909,9 @@ export interface InvoiceRepository {
     taxRate: number;
     taxableAmount: number;
     taxAmount: number;
+    invoiceDate: string;
+    paymentTerms: string;
+    dueDate: string;
     actorUserId: string;
   }): Promise<InvoiceRecord | null>;
   updateFinanceStatus?(input: {

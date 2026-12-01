@@ -168,10 +168,12 @@ run explicitly identifies that branch.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Continue bounded HR and Sales implementation. The next Sales unit is to
-complete the documented customer credit-exposure and invoice payment-term
-behavior against the authoritative Customer and Finance contracts, with focused
-tests and end-to-end validation.**
+**Continue bounded HR and Sales implementation. The next Sales credit-exposure
+unit is blocked until Finance publishes an authoritative receivable-balance and
+settlement contract. Invoice payment-term snapshots are implemented through the
+Customer contract. Sales must not estimate exposure from its own invoices or
+query Finance tables. Continue other unblocked HR/Sales implementation while
+that Finance boundary remains governed and unresolved.**
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The
@@ -182,9 +184,10 @@ The bounded Purchase v1 implementation and its dedicated hardening validation
 are complete for suppliers, requisitions, purchase orders, receipts, lifecycle
 transitions, optimistic version checks, FORCE RLS, authorization, Inventory
 receipt integration, transaction rollback, idempotency, and the focused Flutter
-workflow client. Sales remains PARTIAL; bounded workflow profiles are
-implemented, while credit exposure, payment-term behavior, and broader
-end-to-end coverage remain to be verified and completed.
+workflow client. Sales remains PARTIAL; bounded workflow profiles and invoice payment-term
+snapshots are implemented in the current branch. Finance-owned credit exposure
+remains blocked, and broader end-to-end coverage remains to be verified and
+completed.
 
 Prerequisites already satisfied:
 
@@ -437,6 +440,11 @@ posting foundation is implemented under ADR-0039 with idempotent invoice and
 credit-note postings, RLS/FORCE RLS, and Sales references. Documents, Notifications, and external adapters remain provider-neutral where
 no concrete provider exists. Richer Workflow/BPM rule evaluation and complete
 cross-module atomicity remain partial.
+Invoice issuance now also snapshots the UTC issue date, effective `Net N`
+payment terms, and due date from Customer `creditDays` (null defaults to 30,
+range 0–365). Finance-owned credit-exposure enforcement remains blocked until
+Finance publishes an authoritative receivables/settlement contract; Sales does
+not calculate exposure from Sales invoices.
 Sales administration
 and lifecycle frontend coverage is implemented, including confirmed-order to
 delivery creation; historical quotation rows without authoritative context

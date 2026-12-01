@@ -93,6 +93,29 @@ describe('CustomerService', () => {
     await expect(service.list(context, { pageSize: 101 })).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it('limits customer invoice credit days to 365 and exposes the configured value', async () => {
+    const { service, repository } = createService();
+    const customerId = randomUUID();
+    repository.customer = record({
+      id: customerId,
+      taxPaymentTerms: {
+        id: randomUUID(),
+        customerId,
+        taxCategory: null,
+        paymentTerms: null,
+        creditDays: 365,
+        taxRegistrationType: null,
+        createdAt: new Date(),
+        updatedAt: null,
+      },
+    });
+
+    await expect(service.getCreditDaysForSalesInvoice(context, repository.customer.id)).resolves.toBe(365);
+    await expect(
+      service.create(context, { name: 'Acme', taxPaymentTerms: { creditDays: 366 } }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
   it('enforces module access and customer permissions', async () => {
     await expect(createService({ moduleEnabled: false }).service.list(context)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(createService({ permission: false }).service.list(context)).rejects.toBeInstanceOf(ForbiddenError);

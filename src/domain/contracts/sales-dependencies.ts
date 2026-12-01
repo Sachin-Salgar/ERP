@@ -11,6 +11,10 @@ export interface CustomerReferencePort {
   assertActiveCustomer(context: SalesDependencyContext, customerId: string): Promise<void>;
 }
 
+export interface CustomerInvoicePaymentTermsPort {
+  getCreditDays(context: SalesDependencyContext, customerId: string): Promise<number | null>;
+}
+
 export type SalesInventoryPort = InventoryDependencyPort;
 
 export interface InventoryReturnPort {
@@ -35,6 +39,7 @@ export interface TaxCalculationPort {
     documentType: 'INVOICE' | 'CREDIT_NOTE',
     documentId: string,
     taxableAmount?: number,
+    asOf?: string,
   ): Promise<{
     status: 'NOT_CONNECTED' | 'CALCULATED';
     reference?: string;

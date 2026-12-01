@@ -80,14 +80,24 @@ delegation execution, and escalation remain future verticals.
 4. **Credit limits**
    - Customer `outstandingLimit` is the tenant-scoped credit limit.
    - `null` means no configured limit; a numeric limit, including zero, is
-     enforced against current server-side outstanding exposure.
-   - Confirmation/issuance exceeding the available limit is rejected. An
-     authorized override requires `sales.credit_limit.override`.
-
+     intended to be enforced against authoritative current Finance exposure.
+   - Enforcement is **BLOCKED**: ADR-0039 provides idempotent posting only and
+     does not expose receivable balances, receipts, or settlements. Sales must
+     not estimate exposure from its invoices or query Finance-owned tables.
+   - Issuance must reject an over-limit customer unless an authorized override
+     is implemented through a registered `sales.credit_limit.override`
+     permission. Neither exposure enforcement nor the override is currently
+     implemented.
 5. **Payment terms**
    - The default is Net 30.
    - Customer `creditDays`, from 0 through 365, overrides the default.
-   - Due date is invoice date plus customer credit days.
+   - The issue date is the UTC calendar date when invoice issuance succeeds.
+   - The immutable invoice snapshot is `Net N`, where N is the effective
+     numeric credit-day value; due date is the issue date plus N calendar days.
+     Null customer credit days use 30. Draft invoices have no date/terms
+     snapshot, and the snapshot is written only during issuance.
+   - Customer free-text `paymentTerms` is not used to calculate the due date;
+     the numeric `creditDays` value is authoritative for this bounded rule.
 
 6. **Invoice workflow**
    - Lifecycle is `DRAFT -> ISSUED -> CANCELLED`.

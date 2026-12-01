@@ -130,6 +130,16 @@ export class CustomerService {
     return customer;
   }
 
+  async getCreditDaysForSalesInvoice(context: CustomerContext, customerId: string): Promise<number | null> {
+    const customer = await this.get(context, customerId);
+    const creditDays = customer.taxPaymentTerms?.creditDays;
+    if (creditDays === undefined || creditDays === null) return null;
+    if (!Number.isInteger(creditDays) || creditDays < 0 || creditDays > 365) {
+      throw new ValidationError('Customer creditDays must be an integer from 0 through 365.');
+    }
+    return creditDays;
+  }
+
   async list(context: CustomerContext, input: CustomerListInput = {}) {
     await this.authorize(context, CUSTOMER_PERMISSIONS.read);
     const query: CustomerListQuery = {
@@ -273,7 +283,9 @@ export class CustomerService {
       ]);
       if (normalized.taxPaymentTerms && Object.prototype.hasOwnProperty.call(normalized.taxPaymentTerms, 'creditDays')) {
         const creditDays = this.coerceNumber((normalized.taxPaymentTerms as Record<string, unknown>).creditDays, 'creditDays');
-        if (!Number.isInteger(creditDays) || creditDays < 0) throw new ValidationError('creditDays must be a non-negative integer.');
+        if (!Number.isInteger(creditDays) || creditDays < 0 || creditDays > 365) {
+          throw new ValidationError('creditDays must be an integer from 0 through 365.');
+        }
         (normalized.taxPaymentTerms as Record<string, unknown>).creditDays = creditDays;
       }
     }

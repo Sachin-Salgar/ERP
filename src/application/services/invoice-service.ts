@@ -5,7 +5,10 @@ import type { ModuleAccessService } from './module-access-service.js';
 import type { InvoiceRecord, InvoiceRepository } from '../../domain/contracts/repositories.js';
 import { INVOICE_PERMISSIONS, type InvoicePermission, type InvoiceStatus } from '../../domain/contracts/invoice.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
-import type { TaxCalculationPort } from '../../domain/contracts/sales-dependencies.js';
+import type {
+  CustomerInvoicePaymentTermsPort,
+  TaxCalculationPort,
+} from '../../domain/contracts/sales-dependencies.js';
 import type { FinancePostingPort } from '../../domain/contracts/sales-dependencies.js';
 import type { WorkflowService } from './workflow-service.js';
 
@@ -35,6 +38,7 @@ export class InvoiceService {
     private readonly tax?: TaxCalculationPort,
     private readonly finance?: FinancePostingPort,
     private readonly workflowRef?: { current?: Pick<WorkflowService, 'onDocumentSubmitted'> },
+    private readonly customerInvoicePaymentTerms?: CustomerInvoicePaymentTermsPort,
   ) {}
   async submitForApproval(context: InvoiceContext, id: string, expectedVersion: number) {
     await this.authorize(context, INVOICE_PERMISSIONS.issue);
@@ -155,14 +159,33 @@ export class InvoiceService {
       if (!transitions[current.status].includes(status))
         throw new ValidationError(`Invoice cannot transition from ${current.status} to ${status}.`);
       if (status === 'ISSUED') {
-        if (!this.tax || !this.repository.updateTaxSnapshot)
+        if (!this.customerInvoicePaymentTerms)
+          throw new ValidationError('Customer payment-terms provider is not configured.');
+        if (!this.tax || !this.repository.updateIssuanceSnapshot)
           throw new ValidationError('Tax provider is not configured.');
+        const creditDays = await this.customerInvoicePaymentTerms.getCreditDays(
+          {
+            tenantId: context.tenantId,
+            branchId: context.branchId,
+            financialYearId: context.financialYearId,
+            actorUserId: context.userId,
+            correlationId: id,
+            idempotencyKey: `invoice-payment-terms:${id}`,
+          },
+          current.customerId,
+        );
+        const effectiveCreditDays = creditDays ?? 30;
+        if (!Number.isInteger(effectiveCreditDays) || effectiveCreditDays < 0 || effectiveCreditDays > 365)
+          throw new ValidationError('Customer creditDays must be an integer from 0 through 365.');
+        const invoiceDate = new Date().toISOString().slice(0, 10);
+        const dueDate = addCalendarDays(invoiceDate, effectiveCreditDays);
         const taxableAmount = current.items.reduce((total, item) => total + item.lineTotal, 0);
         const result = await this.tax.calculate(
           { ...context, actorUserId: context.userId, correlationId: id, idempotencyKey: `invoice-tax:${id}` },
           'INVOICE',
           id,
           taxableAmount,
+          invoiceDate,
         );
         if (
           result.status !== 'CALCULATED' ||
@@ -172,13 +195,16 @@ export class InvoiceService {
           result.taxAmount === undefined
         )
           throw new ValidationError('Authoritative tax calculation failed.');
-        const snapshotted = await this.repository.updateTaxSnapshot({
+        const snapshotted = await this.repository.updateIssuanceSnapshot({
           ...context,
           invoiceId: id,
           taxReference: result.reference,
           taxRate: result.rate,
           taxableAmount: result.taxableAmount,
           taxAmount: result.taxAmount,
+          invoiceDate,
+          paymentTerms: `Net ${effectiveCreditDays}`,
+          dueDate,
           actorUserId: context.userId,
         });
         if (!snapshotted) throw new ValidationError('Invoice tax snapshot could not be persisted.');
@@ -246,4 +272,10 @@ export class InvoiceService {
     if (!Number.isInteger(value) || value < 1)
       throw new ValidationError('Expected version must be a positive integer.');
   }
+}
+
+function addCalendarDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
