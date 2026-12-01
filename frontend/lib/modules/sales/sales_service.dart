@@ -168,9 +168,26 @@ class SalesService extends ChangeNotifier {
   }
 
   Future<String?> requestReturnApproval(String id, int expectedVersion) async {
+    return submitDocument('returns', id, expectedVersion);
+  }
+
+  Future<String?> submitDocument(
+    String kind,
+    String id,
+    int expectedVersion,
+  ) async {
     try {
+      final singular = kind == 'returns'
+          ? 'sales/returns'
+          : kind == 'credit-notes'
+          ? 'sales/credit-notes'
+          : kind == 'invoices'
+          ? 'sales/invoices'
+          : kind == 'orders'
+          ? 'sales/orders'
+          : 'sales/quotations';
       final response = await apiClient.post(
-        '/api/v1/sales/returns/$id/request-approval',
+        '/api/v1/$singular/$id/submit',
         body: {'expectedVersion': expectedVersion},
       );
       if (response.statusCode == 200) return null;

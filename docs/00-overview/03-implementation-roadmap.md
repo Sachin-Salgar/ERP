@@ -264,6 +264,11 @@ and AI Workflow Validation
 [46577188133](https://github.com/Sachin-Salgar/ERP/actions/runs/46577188133)
 passed on commit `5f1204235fe2724854b4743226559bd02961d65f`.
 
+**2026-12-01 HR/Sales frontend workflow controls:** HR approval-bearing
+records expose canonical submit actions, and the Sales service exposes canonical
+submit helpers for Quotation, Order, Invoice, Return, and Credit Note. Exact-commit
+GitHub Actions verification is pending.
+
 ## 3. Tenancy, identity and authentication
 
 | Area                                       | Status                               | Current implementation / remaining work                                                                                                                                            |

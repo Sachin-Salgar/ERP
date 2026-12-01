@@ -15,6 +15,14 @@ class _HrScreenState extends State<HrScreen>{
  TextEditingController _c(String k)=>fields.putIfAbsent(k,()=>TextEditingController());
  String _label(String k)=>k.replaceAll('_',' ');
  Future<void> _create(String resource) async{final data=<String,dynamic>{};for(final e in fields.entries)if(e.value.text.trim().isNotEmpty)data[e.key]=e.value.text.trim();if(resource=='employees'){data['employment_status']='ACTIVE';data['joining_date']=data['joining_date']??DateTime.now().toIso8601String().substring(0,10);}try{await service.create(resource,data);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('HR record created')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+ Future<void> _submit(String resource,String id) async {
+  try {
+   await service.submit(resource,id);
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Submitted for approval')));
+  } catch(e) {
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+  }
+ }
  Widget _field(String key,{bool multiline=false})=>Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:_c(key),maxLines:multiline?3:1,decoration:InputDecoration(labelText:_label(key),border:const OutlineInputBorder())));
  List<String> _formFields(String resource){switch(resource){case'employees':return['employee_no','first_name','middle_name','last_name','preferred_name','gender','date_of_birth','personal_email','work_email','phone','joining_date','confirmation_date','employment_type','grade','cost_center','branch_id','department_id','position_id'];case'departments':return['code','name','branch_id','parent_id'];case'attendance':return['employee_id','attendance_date','status','check_in','check_out','break_minutes','overtime_minutes','remarks'];case'leaveRequests':return['employee_id','leave_type_id','start_date','end_date','days','reason'];case'payrollRuns':return['payroll_period_id'];case'requisitions':return['requisition_no','title','department_id','position_id','vacancies','justification'];case'performanceCycles':return['code','name','start_date','end_date'];case'trainingPrograms':return['code','name','description','provider','duration_hours'];case'compliance':return['employee_id','record_type','title','due_date','details'];case'employeeRequests':return['employee_id','request_type','payload'];case'jobOpenings':return['opening_code','title','requisition_id','vacancies','open_date','close_date'];case'jobOffers':return['offer_no','application_id','offered_on','joining_date','salary','currency','status'];case'performanceGoals':return['cycle_id','employee_id','title','description','weight','target','achievement'];case'trainingBatches':return['batch_code','program_id','catalog_id','start_date','end_date','capacity','location','trainer'];case'trainingEnrollments':return['batch_id','employee_id','status'];case'grievances':return['employee_id','grievance_no','subject','details','status'];case'complianceTasks':return['employee_id','task_type','due_date','status','details'];case'payrollSettlements':return['employee_id','exit_record_id','settlement_date','earnings','deductions','net_amount','status'];default:return['code','name'];}}
  String _title(String resource){for(final t in tabs)if(t['resource']==resource)return t['title']!;return _label(resource);}
@@ -62,6 +70,13 @@ class _HrScreenState extends State<HrScreen>{
         child: ListTile(
           title: Text(_primary(row)),
           subtitle: Text(_secondary(row)),
+          trailing: const {'leaveRequests','requisitions','payrollRuns','attendanceCorrections','employeeRequests','payrollReimbursements','payrollLoans','attendanceRegularizations'}.contains(resource)
+              ? IconButton(
+                  tooltip: 'Submit for approval',
+                  icon: const Icon(Icons.approval),
+                  onPressed: () => _submit(resource,row['id']?.toString()??''),
+                )
+              : null,
         ),
       ),
     );
