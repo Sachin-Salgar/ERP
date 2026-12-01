@@ -165,7 +165,7 @@ Broader batch/serial traceability, valuation/costing, physical inventory/cycle c
 - Module enablement and fine-grained manufacturing permissions.
 - Tenant/branch/financial-year authorization, audit, transactions, and optimistic/concurrency controls.
 
-Manufacturing scheduling invokes the canonical Workflow/BPM service with document type manufacturing_work_order. This is currently a workflow gate. The completion callback path must be verified before claiming a complete end-to-end Manufacturing approval integration.
+Manufacturing Work Order Scheduling currently uses its domain service without a configurable Workflow/BPM gate. ADR-0043 does not authorize a Manufacturing workflow profile; any future integration requires an explicit scope extension and a verified domain callback.
 
 ## HR
 
@@ -283,7 +283,7 @@ Purchase Order is the authoritative end-to-end integration documented by ADR-004
 
 Workflow must not directly mutate Procurement private tables. Procurement owns Purchase Order state; Workflow owns workflow state.
 
-Manufacturing currently invokes the engine as a scheduling approval gate. This is narrower than a fully registered module callback and must be documented as such until the completion transition is verified end-to-end.
+Manufacturing is not currently integrated with Workflow/BPM. Its previous unregistered scheduling call was removed because ADR-0043 does not authorize a Manufacturing profile; any future integration requires an explicit scope extension and a verified module callback.
 
 ## Cross-module rules
 

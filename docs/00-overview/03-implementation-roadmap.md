@@ -41,11 +41,11 @@ The old host/deployment **TenantResolver is retired** and is not a current imple
 
 **Current phase:** Unified Login Phase 1 backend and Phase 2 Flutter integration
 are complete. The bounded Audit Query / Read API slice is implemented and
-validated. The approved Workflow/BPM foundation is now implemented through the
-bounded Procurement Purchase Order integration, with full workflow integration
-validation still pending. Sales remains a partial module with bounded
-foundations implemented; its remaining capabilities require their separate
-specifications and dependency boundaries before implementation is selected.
+validated. The approved Workflow/BPM foundation is implemented through the
+bounded Procurement Purchase Order integration and the HR/Sales document
+profiles authorized by ADR-0043. HR and Sales remain partial modules; the
+remaining implementation must follow their specifications and dependency
+boundaries.
 
 ### Historical validation evidence captured on referenced refs
 
@@ -168,7 +168,10 @@ run explicitly identifies that branch.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Reconcile the remaining implementation queue against current approved module specifications, then select a bounded implementation unit.**
+**Continue bounded HR and Sales implementation. The next Sales unit is to
+complete the documented customer credit-exposure and invoice payment-term
+behavior against the authoritative Customer and Finance contracts, with focused
+tests and end-to-end validation.**
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The
@@ -179,9 +182,9 @@ The bounded Purchase v1 implementation and its dedicated hardening validation
 are complete for suppliers, requisitions, purchase orders, receipts, lifecycle
 transitions, optimistic version checks, FORCE RLS, authorization, Inventory
 receipt integration, transaction rollback, idempotency, and the focused Flutter
-workflow client. Sales remains PARTIAL, but its remaining capabilities are
-separately specified and include unresolved workflow/provider and business-rule
-boundaries.
+workflow client. Sales remains PARTIAL; bounded workflow profiles are
+implemented, while credit exposure, payment-term behavior, and broader
+end-to-end coverage remain to be verified and completed.
 
 Prerequisites already satisfied:
 
@@ -213,7 +216,7 @@ Remaining blockers and residuals:
 - Audited the central Workflow/BPM architecture, ADR-0043, Procurement module architecture, Sales module architecture, Sales Workflow integration specification, and Manufacturing module architecture against the executable branch implementation.
 - **Procurement:** the code removal is aligned with the higher-level Workflow/BPM architecture and ADR-0043. Procurement retains domain lifecycle operations while canonical Workflow/BPM owns configurable approval decisions. The Procurement module architecture's old bounded-implementation text was stale because it still described direct approve/reject transitions and workflow permissions; that documentation has now been reconciled to the canonical engine.
 - **Sales Return:** the direct approve/reject endpoints and permissions were removed. The Sales Return service now requests canonical workflow approval and applies APPROVED/REJECTED through an explicit module callback. The Sales Workflow specification previously said NOT CONNECTED; that was stale relative to approved ADR-0043 and has now been reconciled to the bounded implemented integration.
-- **Manufacturing:** the Work Order Scheduling approval gate already uses the canonical Workflow/BPM engine; no second module-local approval engine was introduced by this change.
+- **Manufacturing:** at the time of this historical audit, Work Order Scheduling called the generic Workflow/BPM service. Reconciliation against ADR-0043 found no approved Manufacturing profile or registered callback; the unsupported call has since been removed.
 - **Canonical engine:** workflow definitions/instances/tasks/decisions remain in the shared Workflow/BPM layer. Business modules remain authoritative for business state and invariants. The current foundation remains bounded; ADR-0043 capabilities such as parallel approval levels, dynamic routing, delegation, escalation/SLA, and affected-level restart are not claimed implemented.
 - **Legacy approval surface audit:** the removed Procurement and Sales Return approval endpoints/permissions are absent from the branch source/bootstrap fixtures, and migration 0014 removes the legacy permission records. Domain lifecycle transitions and non-approval operations remain module-owned.
 - **Procurement no-workflow behavior:** when no published approval workflow is configured, submission is treated as requiring no approval and the module completes the domain transition to APPROVED. When a published workflow exists, submission remains SUBMITTED until the canonical workflow callback applies the outcome. This preserves configurable approval policy without restoring module-local approval endpoints.
@@ -225,7 +228,7 @@ advanced Workflow/BPM capabilities are implemented or independently validated.
 
 ## Workflow/BPM adoption
 
-- **IMPLEMENTED — canonical engine foundation and bounded integrations.** Manufacturing Work Order Scheduling, Procurement Requisition/Purchase Order approval, and Sales Return approval request/decision integration use the shared Workflow/BPM capability. Module-local approval decision endpoints are not permitted; modules retain only domain lifecycle transitions and explicit workflow integration callbacks.
+- **IMPLEMENTED — canonical engine foundation and bounded integrations.** Procurement Purchase Order approval and the HR/Sales profiles authorized by ADR-0043 use the shared Workflow/BPM capability. Module-local approval decision endpoints are not permitted; modules retain domain lifecycle transitions and explicit workflow integration callbacks. Manufacturing Work Order Scheduling is not an authorized workflow profile and no longer invokes the engine.
 - Advanced BPM capabilities defined by ADR-0043 (parallel approval levels, dynamic rule evaluation, delegation, escalation/SLA, affected-level restart, etc.) remain future vertical slices and are not represented as completed functionality.
 
 **2026-12-01 scope reconciliation:** ADR-0043 is expanded by the Project Owner
@@ -241,6 +244,18 @@ Frontend CI run
 and AI Workflow Validation run
 [46571115767](https://github.com/Sachin-Salgar/ERP/actions/runs/46571115767)
 passed on commit `469b208136a17f9deff22a1aa669e2c1f3c094d2`.
+
+**2026-12-01 workflow integration boundary correction:** the generic workflow
+service previously routed unregistered document types through the Procurement
+Purchase Order transition. Its Procurement fallback is now limited to Purchase
+Order document types; approval-required submissions without a registered
+handler fail before instance creation, and decisions for unsupported documents
+fail rather than mutating Procurement data. Manufacturing Work Order Scheduling
+no longer calls Workflow/BPM because ADR-0043 does not authorize that profile;
+it uses the existing domain scheduling operation. Focused workflow and
+Manufacturing unit tests pass (14 tests), as do the full unit suite (215 tests),
+typecheck, build, lint, and AI Workflow Validation. Exact-commit GitHub Actions
+validation is pending.
 
 **2026-12-01 bounded Sales workflow expansion:** Sales Quotation, Order,
 Invoice, Return, and Credit Note submission surfaces now use canonical
@@ -360,7 +375,7 @@ Project Management is explicitly removed/deferred and is not an implementation t
 | 2        | Sales              | **PARTIAL — QUOTATION, ORDER, DELIVERY, INVOICE, RETURN, CREDIT NOTE, PRICING, AND DISCOUNT BOUNDED FOUNDATIONS IMPLEMENTED** — [Sales specification package](../08-business-modules/03-sales-module-architecture.md) |
 | 3        | Procurement        | **COMPLETE** — bounded Purchase v1 backend/frontend slice and dedicated API, RLS, transaction, Inventory, idempotency, concurrency, authorization, Flutter, and repository validation are complete; configurable Requisition/Purchase Order approvals now use the canonical Workflow/BPM engine and legacy direct approve/reject endpoints are removed.   |
 | 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
-| 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; configurable Workflow/BPM approval gate integrated for Work Order Scheduling; advanced OEE/analytics, HR, maintenance planning, and broader manufacturing optimization remain outside this slice.**                                                                                                                                                                                                           |
+| 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.** |
 | 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
 | 7        | Human Resources    | **PARTIAL** — bounded database, backend service/API, Flutter workspace, and focused tests exist; statutory, recruitment, performance, reporting, Finance, and end-to-end workflow verification remains. ADR-0043 now authorizes bounded HR workflow profiles. |
 | 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
@@ -384,9 +399,10 @@ contracts, authorization, and validation. Quotation updates and lifecycle
 transitions now require and atomically enforce the expected version, and
 canceling a reserved order releases its Inventory reservations before the
 order transition. Legacy quotation rows without
-authoritative context remain a documented data-remediation residual. The
-Workflow remains not connected, while provider-neutral integration boundaries
-and a bounded Sales document-summary report are implemented. Finance and Tax
+authoritative context remain a documented data-remediation residual. Canonical
+Workflow/BPM submission and registered decision callbacks are now connected
+for the bounded HR/Sales document profiles; provider-neutral integration
+boundaries and a bounded Sales document-summary report are implemented. Finance and Tax
 remain authoritative bounded dependencies. Transaction-facing Pricing/Discount
 resolution is implemented for quotation creation and draft updates, with
 immutable snapshots copied through order and invoice conversion. The Inventory
@@ -411,9 +427,9 @@ orchestration are connected for new Inventory-backed records. The bounded Tax fo
 ADR-0038 with tenant-scoped deterministic rules, authenticated API
 administration, RLS/FORCE RLS, and invoice tax snapshots. The bounded Finance
 posting foundation is implemented under ADR-0039 with idempotent invoice and
-credit-note postings, RLS/FORCE RLS, and Sales references. Workflow, Documents,
-Notifications, and external adapters remain provider-neutral where no concrete
-provider exists.
+credit-note postings, RLS/FORCE RLS, and Sales references. Documents, Notifications, and external adapters remain provider-neutral where
+no concrete provider exists. Richer Workflow/BPM rule evaluation and complete
+cross-module atomicity remain partial.
 Sales administration
 and lifecycle frontend coverage is implemented, including confirmed-order to
 delivery creation; historical quotation rows without authoritative context
@@ -456,8 +472,9 @@ Specification package evidence:
 - [Sales Reporting](../08-business-modules/sales/11-sales-reporting.md)
 
 These documents record the implemented bounded foundations and the remaining
-dependency boundaries. Workflow/BPM provider behavior and cross-module
-integration effects remain explicitly not connected.
+dependency boundaries. Workflow/BPM is connected for the bounded HR/Sales
+profiles, while advanced rule behavior and cross-module integration effects
+remain partial.
 
 ## 8. Verification gate disposition
 

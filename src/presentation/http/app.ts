@@ -531,7 +531,6 @@ export async function createApplication(
     moduleAccessService,
     auditLogger,
     transactionRunner,
-    workflowService,
   );
   workflowServiceRef.current = workflowService;
   const accountSecurityService = new AccountSecurityService(

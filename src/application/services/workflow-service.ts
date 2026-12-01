@@ -65,17 +65,15 @@ export class WorkflowService implements ProcurementWorkflowPort {
   ) {
     const definition = await this.repository.getActiveDefinition(context.tenantId, context.branchId, documentType);
     if (!definition) {
-      const handler = this.documentHandlers.get(documentType);
-      if (handler) await handler(context, documentId, 'APPROVED');
-      else await this.transitionPurchaseOrderFromWorkflow(context, { id: documentId, status: 'APPROVED', expectedVersion });
+      await this.applyDocumentStatus(context, documentType, documentId, 'APPROVED', expectedVersion);
       return { status: 'APPROVED' };
     }
     if (!definition.approvalRequired) {
-      const handler = this.documentHandlers.get(documentType);
-      if (handler) await handler(context, documentId, 'APPROVED');
-      else await this.transitionPurchaseOrderFromWorkflow(context, { id: documentId, status: 'APPROVED', expectedVersion });
+      await this.applyDocumentStatus(context, documentType, documentId, 'APPROVED', expectedVersion);
       return { status: 'APPROVED' };
     }
+    if (!this.documentHandlers.has(documentType) && !this.isPurchaseOrderDocument(documentType))
+      throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
     const instance = await this.repository.createInstance(context, definition, documentType, documentId, expectedVersion, operationKey);
     if (this.scheduler && definition.escalationAfterMinutes) {
       await this.scheduler.schedule({
@@ -120,13 +118,13 @@ export class WorkflowService implements ProcurementWorkflowPort {
     const result = await this.tx.runInTransaction(async () => {
       const decisionResult = await this.repository.decide(context, instanceId, taskId, decision, expectedVersion, operationKey);
       if (decisionResult.documentStatus && decisionResult.documentId && decisionResult.documentVersion) {
-        const handler = this.documentHandlers.get(decisionResult.documentType ?? '');
-        if (handler) {
-          const status = decisionResult.documentStatus as 'APPROVED' | 'REJECTED' | 'CORRECTION';
-          await handler(context, decisionResult.documentId, status);
-        } else {
-          await this.transitionPurchaseOrderFromWorkflow(context, { id: decisionResult.documentId, status: decisionResult.documentStatus as 'APPROVED' | 'REJECTED' | 'DRAFT', expectedVersion: decisionResult.documentVersion });
-        }
+        await this.applyDocumentStatus(
+          context,
+          decisionResult.documentType ?? '',
+          decisionResult.documentId,
+          decisionResult.documentStatus as 'APPROVED' | 'REJECTED' | 'CORRECTION',
+          decisionResult.documentVersion,
+        );
       }
 
       return decisionResult;
@@ -156,6 +154,33 @@ export class WorkflowService implements ProcurementWorkflowPort {
       : this.procurement.transitionPurchaseOrder
         ? this.procurement.transitionPurchaseOrder(context, input)
         : Promise.reject(new ValidationError('Workflow procurement transition is not configured.'));
+  }
+
+  private isPurchaseOrderDocument(documentType: string) {
+    return documentType === 'PURCHASE_ORDER' || documentType === 'PROCUREMENT.PURCHASE_ORDER';
+  }
+
+  private async applyDocumentStatus(
+    context: ProcurementContext,
+    documentType: string,
+    documentId: string,
+    status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+    expectedVersion: number,
+  ) {
+    const handler = this.documentHandlers.get(documentType);
+    if (handler) {
+      await handler(context, documentId, status);
+      return;
+    }
+    if (!this.isPurchaseOrderDocument(documentType)) {
+      if (status === 'APPROVED') return;
+      throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
+    }
+    await this.transitionPurchaseOrderFromWorkflow(context, {
+      id: documentId,
+      status: status === 'CORRECTION' ? 'DRAFT' : status,
+      expectedVersion,
+    });
   }
 
   async decide(context: ProcurementContext, instanceId: string, taskId: string, decision: 'APPROVE' | 'REJECT' | 'CORRECTION', expectedVersion: number, operationKey: string) {

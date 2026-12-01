@@ -68,7 +68,7 @@ ERP users who are not HR employees remain valid platform users. Tenant administr
 | Learning/Training | Training and learning records/certification | hr-service |
 | Compliance/Employee Relations | Compliance tasks and ER records | hr-service |
 | Reporting | Workforce/HR summary reporting | hr-service/reporting routes |
-| Workflow | HR workflow submission/decision code exists, but is outside ADR-0043's approved integration scope and is blocked pending a new approved decision | workflow-service + HR integration |
+| Workflow | Bounded HR document profiles are authorized by ADR-0043 and registered through HR application-service callbacks; broader HR workflow behavior remains partial | workflow-service + HR integration |
 
 ### Evidence requirements
 
