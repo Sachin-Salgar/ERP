@@ -246,9 +246,9 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
       gross_monthly: 40000,
     });
     const period = await hrService.create(ctx, 'payrollPeriods', {
-      code: '2026-08-RPL',
-      period_start: '2026-08-01',
-      period_end: '2026-08-31',
+      code: '2026-09-RPL',
+      period_start: '2026-09-01',
+      period_end: '2026-09-30',
     });
 
     const reimb = await hrService.create(ctx, 'payrollReimbursements', {

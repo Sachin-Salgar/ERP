@@ -24,6 +24,12 @@ ALTER TABLE public.hr_payroll_loans
 ALTER TABLE public.hr_payroll_loans
   ALTER COLUMN status SET DEFAULT 'PENDING';
 
+ALTER TABLE public.hr_employment_history
+  ADD COLUMN IF NOT EXISTS change_type varchar(40),
+  ADD COLUMN IF NOT EXISTS previous_value jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS new_value jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS reason text;
+
 CREATE INDEX IF NOT EXISTS ix_hr_recruitment_requisitions_tenant_branch
   ON public.hr_recruitment_requisitions(tenant_id, branch_id);
 
