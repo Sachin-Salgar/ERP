@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SalesReturnService, type SalesReturnContext } from '../../src/application/services/sales-return-service.js';
 import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { SalesReturnRecord, SalesReturnRepository } from '../../src/domain/contracts/repositories.js';
-import { ValidationError } from '../../src/domain/errors.js';
+import { ConflictError, ValidationError } from '../../src/domain/errors.js';
 
 const context: SalesReturnContext = {
   tenantId: randomUUID(),
@@ -108,6 +108,16 @@ it('submits a Sales Return to the canonical workflow and applies approved decisi
     status: 'APPROVED',
   });
   expect(audit.actions).toContain('sales_return.workflow_approved');
+});
+
+it('rejects a workflow decision when the Sales Return changed after submission', async () => {
+  const { service, repository } = createService();
+  repository.value = { ...record('INSPECTED'), versionNumber: 2 };
+
+  await expect(
+    service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
+  ).rejects.toBeInstanceOf(ConflictError);
+  expect(repository.transitionCalls).toBe(0);
 });
 
 it.each([
