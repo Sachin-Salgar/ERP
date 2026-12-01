@@ -26,7 +26,10 @@ class HrService extends ChangeNotifier {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
-        final message = decoded['message'] ?? decoded['error'];
+        final nestedError = decoded['error'];
+        final message =
+            decoded['message'] ??
+            (nestedError is Map ? nestedError['message'] : nestedError);
         if (message != null && message.toString().trim().isNotEmpty) {
           return message.toString();
         }

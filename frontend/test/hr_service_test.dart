@@ -20,6 +20,39 @@ class _MemorySecureStorage implements SecureStorageLike {
 }
 
 void main() {
+  test(
+    'HrService surfaces the message from a nested API error response',
+    () async {
+      const message = 'Check-out timestamp cannot precede check-in.';
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'error': {'code': 'VALIDATION_ERROR', 'message': message},
+          }),
+          400,
+        ),
+      );
+      final api = ApiClient(baseUrl: 'http://example.com', httpClient: client);
+      final auth = AuthService(
+        secureStorage: _MemorySecureStorage(),
+        apiClientFactory: (_) => api,
+        authzService: AuthZService(),
+      );
+      final service = HrService(apiClient: api, auth: auth);
+
+      await expectLater(
+        service.punch('emp-1', false, at: '2026-01-02T08:00:00.000Z'),
+        throwsA(
+          isA<Exception>().having(
+            (error) => error.toString(),
+            'message',
+            contains(message),
+          ),
+        ),
+      );
+    },
+  );
+
   test('HrService exercises lifecycle, attendance, leave, recruitment, payroll, and compliance endpoints', () async {
     final calls = <String>[];
     final client = MockClient((request) async {
