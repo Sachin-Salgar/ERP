@@ -33,13 +33,14 @@ describe('WorkflowService generic document integration', () => {
     expect(transition).toHaveBeenCalledWith(context, { id: 'po', status: 'APPROVED', expectedVersion: 2 });
   });
 
-  it('does not send an unconfigured non-Procurement document through the Purchase Order transition', async () => {
+  it('fails closed when an unconfigured document has no active workflow definition', async () => {
     const transition = vi.fn();
     const { service: workflow } = service({
       getActiveDefinition: vi.fn().mockResolvedValue(null),
     } as unknown as WorkflowRepository, transition);
 
-    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key')).resolves.toEqual({ status: 'APPROVED' });
+    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key'))
+      .rejects.toThrow('Workflow integration is not configured for SALES_ORDER.');
     expect(transition).not.toHaveBeenCalled();
   });
 
@@ -81,6 +82,17 @@ describe('WorkflowService generic document integration', () => {
     await expect(workflow.onDocumentSubmitted(context, 'UNSUPPORTED_DOCUMENT', 'document', 1, 'submit-key'))
       .rejects.toThrow('Workflow integration is not configured for UNSUPPORTED_DOCUMENT.');
     expect(createInstance).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when an unregistered document has approval disabled', async () => {
+    const transition = vi.fn();
+    const { service: workflow } = service({
+      getActiveDefinition: vi.fn().mockResolvedValue({ approvalRequired: false }),
+    } as unknown as WorkflowRepository, transition);
+
+    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key'))
+      .rejects.toThrow('Workflow integration is not configured for SALES_ORDER.');
+    expect(transition).not.toHaveBeenCalled();
   });
 
   it('approves a submitted document when the active branch policy disables approval', async () => {
