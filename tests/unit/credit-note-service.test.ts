@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CreditNoteService, type CreditNoteContext } from '../../src/application/services/credit-note-service.js';
 import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { CreditNoteRecord, CreditNoteRepository } from '../../src/domain/contracts/repositories.js';
+import { ConflictError, ValidationError } from '../../src/domain/errors.js';
 
 
 const context: CreditNoteContext = {
