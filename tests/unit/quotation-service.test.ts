@@ -7,7 +7,7 @@ import type {
   QuotationRecord,
   QuotationItemInput,
 } from '../../src/domain/contracts/repositories.js';
-import { ForbiddenError, ValidationError } from '../../src/domain/errors.js';
+
 
 const context = {
   tenantId: randomUUID(),
@@ -208,5 +208,15 @@ describe('QuotationService', () => {
       createService({ permission: false }).service.list(context, { page: 1, pageSize: 20, order: 'asc' }),
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
+  it('rejects stale workflow decisions before changing a quotation', async () => {
+    const { service, repository } = createService();
+    repository.value = { ...record('DRAFT'), versionNumber: 2 };
+
+    await expect(
+      service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+
 });
 
