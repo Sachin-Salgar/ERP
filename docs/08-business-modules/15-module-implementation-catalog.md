@@ -16,11 +16,11 @@ branch's roadmap row and
 completion; rely on those module documents and their cited evidence for that
 scope.
 
-The `feat/hr-completion` branch adds the first PostgreSQL-backed HR business
-flow browser test. Backend CI
-[run 46688586346](https://github.com/Sachin-Salgar/ERP/actions/runs/46688586346)
-passed on `284b98acf78b273b9b16cde23dee5693db052c15`; this branch evidence does
-not change the current `main` baseline or HR's overall **PARTIAL** state.
+The `feat/hr-completion` branch adds PostgreSQL-backed employee/attendance and
+leave request/balance browser flows. Backend CI
+[run 46698757047](https://github.com/Sachin-Salgar/ERP/actions/runs/46698757047)
+passed on `773557518dbb4e5ef1038fc1ff3183ec6d56b410`; this branch evidence
+does not change the current `main` baseline or HR's overall **PARTIAL** state.
 
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)

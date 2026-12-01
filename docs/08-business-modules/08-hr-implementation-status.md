@@ -172,11 +172,14 @@ end-to-end workflow completion.
   recruitment, payroll, ESS, and broader talent/compliance browser workflows
   remain pending.
 
-### Milestone HR-E2E-02 — Leave request and balance (CI pending)
+### Milestone HR-E2E-02 — Leave request and balance (verified)
 
 - **Scope:** use the real HR UI and PostgreSQL-backed CI API to create an
   employee, configure a leave type, initialize the employee's annual balance,
   submit one leave request, and verify persisted request/balance visibility.
+- **Determinism:** the isolated CI database uses fixed employee, leave-type,
+  joining-date, balance-year, and request-date values; the job lifecycle cleans
+  up the database.
 - **Acceptance:** reject an overlapping request through the UI with the
   server's business-rule message and verify by reloading the API-backed list
   that only one request exists.
@@ -184,8 +187,11 @@ end-to-end workflow completion.
   deterministic, authoritative workflow fixture is established. Existing
   PostgreSQL workflow integration tests remain the approval callback and
   idempotency evidence; no distributed atomicity is claimed.
-- **Validation:** run the dedicated test in the same disposable PostgreSQL
-  Browser E2E job; exact-commit CI evidence is pending. Local Flutter analysis
-  and all 96 Flutter unit/widget tests passed; the live PostgreSQL browser test
-  is unavailable locally because the supported integration database
-  environment is not configured. No migration was added.
+- **Local evidence:** Flutter analysis and all 96 Flutter unit/widget tests
+  passed. The live PostgreSQL browser test is unavailable locally because the
+  supported integration database environment is not configured.
+- **CI evidence:** Backend CI
+  [run 46698757047](https://github.com/Sachin-Salgar/ERP/actions/runs/46698757047)
+  passed on `773557518dbb4e5ef1038fc1ff3183ec6d56b410`, including PostgreSQL
+  integration and the HR leave Browser E2E step.
+- **Migration impact:** none.

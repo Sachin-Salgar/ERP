@@ -483,10 +483,12 @@ ESS browser acceptance remains outstanding.
 The `feat/hr-completion` branch also adds a live leave request/balance browser
 slice: it configures an annual leave type, initializes a branch employee's
 balance, submits a request, and verifies that overlapping dates are rejected.
-Its exact-commit CI validation is pending. The slice does not test the approval
-UI; PostgreSQL workflow integration tests remain the evidence for approval
-callback idempotency until an authoritative browser workflow fixture is
-available.
+Backend CI
+[run 46698757047](https://github.com/Sachin-Salgar/ERP/actions/runs/46698757047)
+passed on commit `773557518dbb4e5ef1038fc1ff3183ec6d56b410`. The slice does not
+test the approval UI; PostgreSQL workflow integration tests remain the
+evidence for approval callback idempotency until an authoritative browser
+workflow fixture is available.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay

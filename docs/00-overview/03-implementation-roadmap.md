@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-01 (HR completion branch audit; employee/attendance slice verified, leave slice awaiting CI)
+**Last reconciled:** 2026-12-01 (HR completion branch audit; employee/attendance and leave request/balance browser slices verified)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -249,11 +249,12 @@ Audit findings:
   Payroll integration waits for an authoritative Finance contract.
 - **HR-E2E-01 (P1, first slice verified):** employee/attendance browser slice
   passes exact-commit CI; broader recruitment/payroll/ESS browser flows remain.
-- **HR-E2E-02 (P1, CI pending):** live leave UI coverage now creates an
+- **HR-E2E-02 (P1, verified):** live leave UI coverage creates an
   employee, annual leave type, initialized balance, and one-day request; it
-  checks balance/request visibility and overlapping-date rejection. Approval
-  browser coverage remains out of scope until an authoritative deterministic
-  workflow fixture is available.
+  checks balance/request visibility and overlapping-date rejection. Fixed
+  employee/date fixtures pass exact-commit Backend CI. Approval browser
+  coverage remains out of scope until an authoritative deterministic workflow
+  fixture is available.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently
