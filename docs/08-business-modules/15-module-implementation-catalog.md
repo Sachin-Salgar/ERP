@@ -46,6 +46,11 @@ on commit `d48c8593f7b1c6d06498ea2b273d95594790bc7b`; the full integration
 suite passed (28 files, 39 tests), as did Browser E2E, Frontend CI, and AI
 Workflow Validation.
 
+Sales workflow callbacks for Quotation, Order, Invoice, Return, and Credit Note
+now return an already-final matching business state instead of applying the
+same lifecycle transition again. Focused unit tests cover approved and rejected
+decision replays for all five document types.
+
 Sales invoice issuance snapshots UTC issue date, effective `Net N` terms, and
 due date through the Customer credit-day contract. Credit-limit enforcement
 remains blocked because the bounded Finance contract does not expose

@@ -37,6 +37,7 @@ function record(status: OrderRecord['status'] = 'DRAFT'): OrderRecord {
 class FakeRepository implements OrderRepository {
   value = record();
   lastTransition?: { status: OrderRecord['status']; expectedVersion: number };
+  transitionCalls = 0;
   async create() {
     return this.value;
   }
@@ -52,6 +53,7 @@ class FakeRepository implements OrderRepository {
     return this.value;
   }
   async transition(input: { status: OrderRecord['status']; expectedVersion: number }) {
+    this.transitionCalls += 1;
     this.lastTransition = input;
     this.value = { ...this.value, status: input.status, versionNumber: input.expectedVersion + 1 };
     return this.value;
@@ -86,6 +88,19 @@ function createService(options: { permission?: boolean; module?: boolean } = {})
 }
 
 describe('OrderService', () => {
+  it.each([
+    ['APPROVED', 'CONFIRMED'],
+    ['REJECTED', 'CANCELLED'],
+  ] as const)('does not reapply a replayed %s workflow decision', async (decision, persistedStatus) => {
+    const { service, repository } = createService();
+    repository.value = record(persistedStatus);
+
+    await expect(service.applyWorkflowDecision(context, repository.value.id, decision)).resolves.toMatchObject({
+      status: persistedStatus,
+    });
+    expect(repository.transitionCalls).toBe(0);
+  });
+
   it('creates orders only from a quotation reference and audits the mutation', async () => {
     const { service, audit } = createService();
     await expect(service.create(context, { quotationId: randomUUID() })).resolves.toBeTruthy();

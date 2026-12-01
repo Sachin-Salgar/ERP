@@ -39,6 +39,7 @@ function record(status: InvoiceRecord['status'] = 'DRAFT'): InvoiceRecord {
 }
 class FakeRepository implements InvoiceRepository {
   value = record();
+  transitionCalls = 0;
   async create() {
     return this.value;
   }
@@ -84,6 +85,7 @@ class FakeRepository implements InvoiceRepository {
     return this.value;
   }
   async transition(input: { status: InvoiceRecord['status']; expectedVersion: number }) {
+    this.transitionCalls += 1;
     this.value = { ...this.value, status: input.status, versionNumber: input.expectedVersion + 1 };
     return this.value;
   }
@@ -131,6 +133,19 @@ function createService(options: { creditDays?: number | null; customerTermsAvail
 }
 
 describe('InvoiceService', () => {
+  it.each([
+    ['APPROVED', 'ISSUED'],
+    ['REJECTED', 'CANCELLED'],
+  ] as const)('does not reapply a replayed %s workflow decision', async (decision, persistedStatus) => {
+    const { service, repository } = createService();
+    repository.value = record(persistedStatus);
+
+    await expect(service.applyWorkflowDecision(context, repository.value.id, decision)).resolves.toMatchObject({
+      status: persistedStatus,
+    });
+    expect(repository.transitionCalls).toBe(0);
+  });
+
   it('creates an invoice and records the Finance/Tax boundary state', async () => {
     const { service, audit } = createService();
     await expect(

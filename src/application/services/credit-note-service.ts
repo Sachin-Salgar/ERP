@@ -67,8 +67,14 @@ export class CreditNoteService {
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
   ) {
     const current = await this.get(c, id);
-    if (status === 'APPROVED') return this.transition(c, id, 'ISSUED', current.versionNumber);
-    if (status === 'REJECTED') return this.transition(c, id, 'CANCELLED', current.versionNumber);
+    if (status === 'APPROVED') {
+      if (current.status === 'ISSUED') return current;
+      return this.transition(c, id, 'ISSUED', current.versionNumber);
+    }
+    if (status === 'REJECTED') {
+      if (current.status === 'CANCELLED') return current;
+      return this.transition(c, id, 'CANCELLED', current.versionNumber);
+    }
     return current;
   }
   async create(

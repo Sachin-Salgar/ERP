@@ -34,6 +34,7 @@ function record(status: SalesReturnRecord['status'] = 'REQUESTED'): SalesReturnR
 }
 class FakeRepository implements SalesReturnRepository {
   value = record();
+  transitionCalls = 0;
   async create() {
     return this.value;
   }
@@ -47,6 +48,7 @@ class FakeRepository implements SalesReturnRepository {
     return this.value;
   }
   async transition(input: { status: SalesReturnRecord['status']; expectedVersion: number }) {
+    this.transitionCalls += 1;
     this.value = { ...this.value, status: input.status, versionNumber: input.expectedVersion + 1 };
     return this.value;
   }
@@ -106,6 +108,19 @@ it('submits a Sales Return to the canonical workflow and applies approved decisi
     status: 'APPROVED',
   });
   expect(audit.actions).toContain('sales_return.workflow_approved');
+});
+
+it.each([
+  ['APPROVED', 'APPROVED'],
+  ['REJECTED', 'REJECTED'],
+] as const)('does not reapply a replayed %s workflow decision', async (decision, persistedStatus) => {
+  const { service, repository } = createService();
+  repository.value = record(persistedStatus);
+
+  await expect(service.applyWorkflowDecision(context, repository.value.id, decision)).resolves.toMatchObject({
+    status: persistedStatus,
+  });
+  expect(repository.transitionCalls).toBe(0);
 });
 
 describe('SalesReturnService', () => {

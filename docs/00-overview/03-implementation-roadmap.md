@@ -476,6 +476,12 @@ range 0–365). Finance-owned credit-exposure enforcement remains blocked until
 Finance publishes an authoritative receivables/settlement contract; Sales does
 not calculate exposure from Sales invoices.
 
+**2026-12-02 Sales workflow callback replay handling:** the five approved Sales
+document profiles (Quotation, Order, Invoice, Return, and Credit Note) now
+return an already-final matching record instead of repeating its business
+lifecycle transition on callback replay. Focused unit tests cover both
+approved and rejected replays for each profile.
+
 **2026-12-01 invoice payment-term vertical:** commit
 `70d49b008cdff559d1d7a619ec61d827a2a97def` passed Backend CI
 [46586995523](https://github.com/Sachin-Salgar/ERP/actions/runs/46586995523)

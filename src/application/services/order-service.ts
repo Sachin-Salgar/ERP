@@ -63,8 +63,14 @@ export class OrderService {
   ) {
     const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
     if (!current) throw new NotFoundError('Order not found.');
-    if (status === 'APPROVED') return this.transition(c, id, 'CONFIRMED', current.versionNumber);
-    if (status === 'REJECTED') return this.transition(c, id, 'CANCELLED', current.versionNumber);
+    if (status === 'APPROVED') {
+      if (current.status === 'CONFIRMED') return current;
+      return this.transition(c, id, 'CONFIRMED', current.versionNumber);
+    }
+    if (status === 'REJECTED') {
+      if (current.status === 'CANCELLED') return current;
+      return this.transition(c, id, 'CANCELLED', current.versionNumber);
+    }
     return current;
   }
 

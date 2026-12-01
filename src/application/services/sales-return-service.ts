@@ -86,6 +86,7 @@ export class SalesReturnService {
           : status === 'REJECTED'
             ? 'REJECTED'
             : 'REQUESTED';
+      if (current.status === target) return current;
       if (target === 'APPROVED' && current.status !== 'INSPECTED')
         throw new ValidationError('Only inspected Sales Returns can be approved.');
       if (target === 'REJECTED' && current.status !== 'INSPECTED')

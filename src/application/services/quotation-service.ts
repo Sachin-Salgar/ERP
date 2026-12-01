@@ -74,8 +74,14 @@ export class QuotationService {
   ) {
     const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
     if (!current) throw new NotFoundError('Quotation not found.');
-    if (status === 'APPROVED') return this.transition(c, id, 'SENT', current.versionNumber);
-    if (status === 'REJECTED') return this.transition(c, id, 'REJECTED', current.versionNumber);
+    if (status === 'APPROVED') {
+      if (current.status === 'SENT') return current;
+      return this.transition(c, id, 'SENT', current.versionNumber);
+    }
+    if (status === 'REJECTED') {
+      if (current.status === 'REJECTED') return current;
+      return this.transition(c, id, 'REJECTED', current.versionNumber);
+    }
     return current;
   }
 

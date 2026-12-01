@@ -40,6 +40,7 @@ function record(status: QuotationRecord['status'] = 'DRAFT'): QuotationRecord {
 class FakeRepository implements QuotationRepository {
   value = record();
   lastStatus?: string;
+  transitionCalls = 0;
   deleted = false;
   async create(input: { items: QuotationItemInput[] }) {
     this.value = {
@@ -60,6 +61,7 @@ class FakeRepository implements QuotationRepository {
     return this.value;
   }
   async transition(input: { status: string; expectedVersion: number }) {
+    this.transitionCalls += 1;
     this.lastStatus = input.status;
     this.value = record(input.status as QuotationRecord['status']);
     return this.value;
@@ -94,6 +96,19 @@ function createService(options: { permission?: boolean; module?: boolean } = {})
 const input = { customerId: randomUUID(), quotationDate: '2026-01-01', validUntil: '2026-01-31', items: [item] };
 
 describe('QuotationService', () => {
+  it.each([
+    ['APPROVED', 'SENT'],
+    ['REJECTED', 'REJECTED'],
+  ] as const)('does not reapply a replayed %s workflow decision', async (decision, persistedStatus) => {
+    const { service, repository } = createService();
+    repository.value = record(persistedStatus);
+
+    await expect(service.applyWorkflowDecision(context, repository.value.id, decision)).resolves.toMatchObject({
+      status: persistedStatus,
+    });
+    expect(repository.transitionCalls).toBe(0);
+  });
+
   it('validates required item unit of measure', async () => {
     const { service } = createService();
     await expect(service.create(context, { ...input, items: [{ ...item, unitOfMeasure: '' }] })).rejects.toBeInstanceOf(

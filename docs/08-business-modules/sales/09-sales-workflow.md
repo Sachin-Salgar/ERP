@@ -56,6 +56,11 @@ callbacks. The integration is limited to the currently implemented
 Workflow/BPM foundation described by ADR-0043; richer rule evaluation,
 delegation execution, and escalation remain future verticals.
 
+Terminal decision callbacks are replay-safe across all five Sales profiles:
+when the Sales record already reflects the same approved or rejected outcome,
+the callback returns the current record without repeating its lifecycle
+transition. Focused service tests cover approved and rejected decision replays.
+
 ## Approved Sales commercial and approval rules
 
 1. **Quotation approval**

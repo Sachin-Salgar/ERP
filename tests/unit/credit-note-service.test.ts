@@ -34,6 +34,7 @@ function record(status: CreditNoteRecord['status'] = 'DRAFT'): CreditNoteRecord 
 }
 class FakeRepository implements CreditNoteRepository {
   value = record();
+  transitionCalls = 0;
   async create() {
     return this.value;
   }
@@ -47,6 +48,7 @@ class FakeRepository implements CreditNoteRepository {
     return this.value;
   }
   async transition(input: { status: CreditNoteRecord['status']; expectedVersion: number }) {
+    this.transitionCalls += 1;
     this.value = { ...this.value, status: input.status, versionNumber: input.expectedVersion + 1 };
     return this.value;
   }
@@ -74,6 +76,19 @@ function createService() {
 }
 
 describe('CreditNoteService', () => {
+  it.each([
+    ['APPROVED', 'ISSUED'],
+    ['REJECTED', 'CANCELLED'],
+  ] as const)('does not reapply a replayed %s workflow decision', async (decision, persistedStatus) => {
+    const { service, repository } = createService();
+    repository.value = record(persistedStatus);
+
+    await expect(service.applyWorkflowDecision(context, repository.value.id, decision)).resolves.toMatchObject({
+      status: persistedStatus,
+    });
+    expect(repository.transitionCalls).toBe(0);
+  });
+
   it('creates and audits a not-connected credit note', async () => {
     const { service, audit } = createService();
     await expect(

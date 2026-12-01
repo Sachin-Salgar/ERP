@@ -71,8 +71,12 @@ export class InvoiceService {
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
   ) {
     const current = await this.get(context, id);
-    if (status === 'APPROVED') return this.transition(context, id, 'ISSUED', current.versionNumber);
+    if (status === 'APPROVED') {
+      if (current.status === 'ISSUED') return current;
+      return this.transition(context, id, 'ISSUED', current.versionNumber);
+    }
     const target: InvoiceStatus = status === 'REJECTED' ? 'CANCELLED' : 'DRAFT';
+    if (current.status === target) return current;
     if (target === 'DRAFT') return this.get(context, id);
     return this.transition(context, id, target, current.versionNumber);
   }
