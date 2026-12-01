@@ -26,6 +26,9 @@ Payroll and attendance-regularization approval routes submit through the
 canonical engine and apply outcomes through the registered HR callback.
 Unused service-level methods that could directly approve those records have
 been removed.
+Repeated or concurrent leave-approval callbacks now lock the leave request and
+return an already-final matching decision without consuming its balance or
+writing another usage transaction.
 
 Payroll calculation is deterministic from configured salary, attendance, adjustment, loan and reimbursement inputs. Statutory behavior remains configuration-driven; no universal tax, PF, ESI, professional-tax, banking or payment-provider assumptions are embedded.
 

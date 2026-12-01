@@ -1,0 +1,141 @@
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import type { Pool } from 'pg';
+import { v7 as uuidV7 } from 'uuid';
+
+import { HrService } from '../../src/application/services/hr-service.js';
+import { PlatformBootstrapService } from '../../src/application/services/platform-bootstrap-service.js';
+import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
+import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
+import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
+import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
+import { createIntegrationFixturePool } from './database.js';
+
+const permissions = [
+  'hr.employee.create',
+  'hr.leave_type.create',
+  'hr.leave_balance.create',
+  'hr.leave_request.create',
+];
+
+function tenantInput(suffix: string) {
+  const slug = `hr-leave-${suffix}`.toLowerCase();
+  return {
+    tenant: {
+      name: 'HR Leave Idempotency',
+      displayName: 'HR Leave Idempotency',
+      subdomain: slug,
+      slug,
+      timezone: 'UTC',
+      currency: 'USD',
+      locale: 'en_US',
+    },
+    Tenant: {
+      code: `HL${suffix}`.slice(0, 18),
+      name: 'HR Leave Idempotency',
+      fiscalCalendar: 'standard',
+    },
+    branch: {
+      code: `HLB${suffix}`.slice(0, 15),
+      name: 'HR Leave Branch',
+      city: 'Pune',
+      country: 'IN',
+    },
+    administrator: {
+      username: `hr-leave-${suffix}`.slice(0, 40),
+      email: `hr-leave-${suffix}@example.com`,
+      password: 'Password123!',
+    },
+    role: { code: `hr-leave-${suffix}`.slice(0, 20), name: 'HR Leave Admin' },
+    permissions,
+    subscriptionPlanName: 'Starter',
+    initialFinancialYear: {
+      name: `FY-HL-${suffix}`,
+      startDate: '2026-04-01',
+      endDate: '2027-03-31',
+    },
+  };
+}
+
+describe('HR leave workflow decision idempotency', () => {
+  let pool: Pool | undefined;
+
+  afterAll(async () => {
+    await pool?.end();
+  });
+
+  it('consumes an approved leave request balance only once when its callback is replayed', async () => {
+    pool = createIntegrationFixturePool();
+    const repository = new PostgresPlatformRepository(pool);
+    await new PlatformBootstrapService(repository).seedReferenceData();
+
+    const suffix = Date.now().toString() + uuidV7().slice(0, 8);
+    const tenant = await new TenantBootstrapService(repository, new BcryptPasswordHasher()).bootstrapTenant(
+      tenantInput(suffix),
+    );
+    const context = {
+      tenantId: tenant.tenantId,
+      userId: uuidV7(),
+      branchId: tenant.branchId,
+    };
+    const service = new HrService(
+      pool,
+      'app.current_tenant_id',
+      {
+        hasPermission: vi.fn(async () => true),
+        hasBranchAccess: vi.fn(async () => true),
+      },
+      { isModuleEnabled: vi.fn(async () => true) },
+    );
+
+    const employee = await service.create(context, 'employees', {
+      employee_no: `LEAVE-${suffix}`,
+      first_name: 'Leave',
+      last_name: 'Test',
+      joining_date: '2026-01-01',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: tenant.branchId,
+    });
+    const leaveType = await service.create(context, 'leaveTypes', {
+      code: `ANNUAL-${suffix}`,
+      name: 'Annual Leave',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 10,
+    });
+    await service.initializeLeaveBalances(context, employee.id, 2026);
+    const leaveRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: leaveType.id,
+      start_date: '2026-08-03',
+      end_date: '2026-08-05',
+      days: 3,
+      reason: 'Annual leave',
+    });
+
+    const firstDecision = await service.applyWorkflowDecision(context, 'HR_LEAVE_REQUEST', leaveRequest.id, 'APPROVED');
+    const replayedDecision = await service.applyWorkflowDecision(
+      context,
+      'HR_LEAVE_REQUEST',
+      leaveRequest.id,
+      'APPROVED',
+    );
+
+    const result = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
+      const balance = await client.query<{ used: string }>(
+        'SELECT used FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',
+        [tenant.tenantId, employee.id, leaveType.id, 2026],
+      );
+      const transactions = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM public.hr_leave_transactions
+           WHERE tenant_id=$1 AND reference_id=$2 AND transaction_type='USAGE'`,
+        [tenant.tenantId, leaveRequest.id],
+      );
+      return { used: balance.rows[0]?.used, usageCount: transactions.rows[0]?.count };
+    });
+
+    expect(firstDecision.status).toBe('APPROVED');
+    expect(replayedDecision.status).toBe('APPROVED');
+    expect(Number(result.used)).toBe(3);
+    expect(Number(result.usageCount)).toBe(1);
+  });
+});

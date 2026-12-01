@@ -36,6 +36,10 @@ Frontend CI
 and AI Workflow Validation
 [46589396963](https://github.com/Sachin-Salgar/ERP/actions/runs/46589396963).
 Backend CI included PostgreSQL integration and Browser E2E.
+Leave workflow callbacks also guard against duplicate balance consumption by
+locking the request and returning when the same final status is already stored;
+the PostgreSQL regression proof is in
+`tests/integration/hr-leave-workflow-idempotency.test.ts`.
 
 Sales invoice issuance snapshots UTC issue date, effective `Net N` terms, and
 due date through the Customer credit-day contract. Credit-limit enforcement

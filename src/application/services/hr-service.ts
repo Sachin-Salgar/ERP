@@ -234,12 +234,19 @@ export class HrService {
     const table=TABLES[kind];
     const finalStatus=status==='APPROVED'?'APPROVED':status==='REJECTED'?'REJECTED':'CORRECTION';
     return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
-      if(documentType==='HR_LEAVE_REQUEST'&&c.branchId) {
-        const scoped=await client.query(
-          'SELECT r.id FROM hr_leave_requests r JOIN hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3 FOR UPDATE OF r,e',
-          [documentId,c.tenantId,c.branchId]
-        );
-        if(!scoped.rowCount)throw new NotFoundError('HR workflow record not found in current branch.');
+      if(documentType==='HR_LEAVE_REQUEST') {
+        const request = c.branchId
+          ? await client.query(
+              'SELECT r.* FROM hr_leave_requests r JOIN hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3 FOR UPDATE OF r,e',
+              [documentId,c.tenantId,c.branchId]
+            )
+          : await client.query(
+              'SELECT * FROM public.hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+              [documentId,c.tenantId]
+            );
+        const current = request.rows[0];
+        if(!current)throw new NotFoundError('HR workflow record not found.');
+        if(current.status===finalStatus)return current;
       }
       const sql=documentType==='HR_LEAVE_REQUEST'
         ? 'UPDATE public.'+table+' SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 RETURNING *'

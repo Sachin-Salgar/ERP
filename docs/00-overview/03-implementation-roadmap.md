@@ -314,6 +314,14 @@ and AI Workflow Validation
 passed on implementation commit `9b41059339fe235fa2adf6c33580d8e86f6f25ca`.
 Backend CI included dependency audits, PostgreSQL integration, and Browser E2E.
 
+**2026-12-02 HR leave approval idempotency:** a replayed leave decision could
+previously increment the balance and append a second usage transaction. The HR
+callback now locks the leave request and returns without repeating side effects
+when the same final status is already persisted. A PostgreSQL regression test
+was added. Local unit tests (220), lint, typecheck, and backend build pass;
+local PostgreSQL execution is blocked because `TEST_DATABASE_URL` is not
+configured. Exact-commit CI verification is pending.
+
 ## 3. Tenancy, identity and authentication
 
 | Area                                       | Status                               | Current implementation / remaining work                                                                                                                                            |
