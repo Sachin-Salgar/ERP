@@ -94,9 +94,9 @@ preflight
 ```
 
 It uses three separate credential boundaries:
-- `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator.
+- `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator. The provisioner uses it for security/RLS bootstrap, initial platform-administrator seeding, and final verification.
 - `DB_MIGRATION_DATABASE_URL`: migration/object-creating role.
-- `DATABASE_URL`: runtime application role.
+- `DATABASE_URL`: runtime application role (`erp_app`) only; it is not used for privileged platform-administrator seeding.
 
 All three connections must target the same intended database. Never place the privileged provisioning connection in normal backend runtime configuration.
 

@@ -33,14 +33,42 @@ describe('WorkflowService generic document integration', () => {
     expect(transition).toHaveBeenCalledWith(context, { id: 'po', status: 'APPROVED', expectedVersion: 2 });
   });
 
-  it('does not send an unconfigured non-Procurement document through the Purchase Order transition', async () => {
+  it('fails closed when an unconfigured non-Procurement document has no active workflow', async () => {
     const transition = vi.fn();
     const { service: workflow } = service({
       getActiveDefinition: vi.fn().mockResolvedValue(null),
     } as unknown as WorkflowRepository, transition);
 
-    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key')).resolves.toEqual({ status: 'APPROVED' });
+    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key'))
+      .rejects.toThrow('Workflow integration is not configured for SALES_ORDER.');
     expect(transition).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when an unsupported document has an active policy that disables approval', async () => {
+    const { service: workflow } = service({
+      getActiveDefinition: vi.fn().mockResolvedValue({ approvalRequired: false }),
+    } as unknown as WorkflowRepository);
+
+    await expect(workflow.onDocumentSubmitted(context, 'SALES_ORDER', 'order', 2, 'submit-key'))
+      .rejects.toThrow('Workflow integration is not configured for SALES_ORDER.');
+  });
+
+  it('passes the submitted document version to registered decision handlers', async () => {
+    const { service: workflow } = service({
+      decide: vi.fn().mockResolvedValue({
+        status: 'APPROVED',
+        documentType: 'SALES_ORDER',
+        documentId: 'order',
+        documentVersion: 7,
+        documentStatus: 'APPROVED',
+      }),
+    } as unknown as WorkflowRepository);
+    const handler = vi.fn().mockResolvedValue({ status: 'APPROVED' });
+    workflow.registerDocumentHandler('SALES_ORDER', handler);
+
+    await workflow.decideDocument(context, 'instance', 'task', 'APPROVE', 1, 'decision-key');
+
+    expect(handler).toHaveBeenCalledWith(context, 'order', 'APPROVED', 7);
   });
 
   it('creates a new workflow instance for an approval-required document submission', async () => {

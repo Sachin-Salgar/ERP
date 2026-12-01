@@ -173,5 +173,23 @@ describe('HR leave workflow decision idempotency', () => {
     expect(replayedDecision.status).toBe('APPROVED');
     expect(Number(result.used)).toBe(3);
     expect(Number(result.usageCount)).toBe(1);
+
+    const payrollPeriod = await service.create(context, 'payrollPeriods', {
+      code: `PAY-${suffix}`,
+      period_start: '2026-08-01',
+      period_end: '2026-08-31',
+    });
+    const payrollRun = await service.create(context, 'payrollRuns', {
+      payroll_period_id: payrollPeriod.id,
+    });
+    const [firstPayrollDecision, replayedPayrollDecision] = await Promise.all([
+      service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'APPROVED'),
+      service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'APPROVED'),
+    ]);
+    expect(firstPayrollDecision.status).toBe('APPROVED');
+    expect(replayedPayrollDecision.status).toBe('APPROVED');
+    await expect(
+      service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'REJECTED'),
+    ).rejects.toThrow('HR record already has a different final workflow decision.');
   });
 });

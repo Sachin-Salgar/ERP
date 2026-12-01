@@ -1,23 +1,62 @@
-Frontend scaffold for ERP
+# ERP Flutter Web Frontend
 
-This folder contains the Flutter frontend scaffold for the ERP platform. It includes:
+This directory contains the Flutter Web client for the ERP modular monolith.
+It is an implemented application with authentication, tenant/platform context
+selection, a persistent responsive application shell, permission-aware routing,
+and module workspaces. Module code is organized under
+`lib/modules/` and currently includes:
 
-- main.dart entrypoint
-- app initialization and DI
-- API client, Auth service, secure storage
-- Routing and auth guard
-- App shell and dashboard placeholder
+- Authentication and dashboard
+- Platform, tenant, branch, user, role, and permission administration
+- Customer and Sales (quotations, orders, invoices, returns, credit notes)
+- Purchase and Inventory
+- Item Master and Manufacturing
+- HR
+- Tax and Security
 
-Notes:
-- Flutter SDK may not be available in every repository validation environment; frontend validation must run in a Flutter-enabled environment.
-- To run the frontend locally:
-  1. Install Flutter SDK (https://flutter.dev/docs/get-started/install)
-  2. From this directory: flutter pub get
-  3. Run: flutter run
-  4. Run tests: flutter test
+The backend remains the authorization and tenant-isolation authority. The
+frontend's route guards and visibility rules are usability controls, not a
+security boundary.
 
-Configuration:
-- API base URL: set via `--dart-define=API_BASE_URL`.
-- The API endpoint identifies where the ERP backend is deployed. It is not tenant configuration.
-- Tenant context is established after authentication from the backend-issued tenant-scoped session.
-- The frontend does not send a client-authoritative tenant header.
+## Requirements
+
+- Flutter SDK matching the CI version: `3.47.1`
+- A reachable ERP backend for interactive use
+
+## Install and run
+
+From this directory:
+
+```sh
+flutter pub get --enforce-lockfile
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:3000
+```
+
+Replace the API URL with the address reachable from the browser/device. A
+hosted Vercel frontend cannot reach a backend through the browser's
+`localhost`; configure a reachable backend endpoint, TLS, and CORS before
+using it from another device.
+
+## Configuration
+
+- `API_BASE_URL` is supplied at build/run time using
+  `--dart-define=API_BASE_URL=...`.
+- It identifies the backend API endpoint; it is not tenant configuration.
+- Tenant/platform context is established from the backend-issued session.
+- The frontend must not treat a client-supplied tenant ID as authoritative.
+
+## Validation
+
+Run the same checks used by Frontend CI:
+
+```sh
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-fatal-infos
+flutter test
+flutter build web --release --dart-define=API_BASE_URL=https://api.example.invalid
+```
+
+GitHub Actions runs these checks in `.github/workflows/frontend-ci.yml`.
+The release build uses a non-routable placeholder API URL so the build does
+not depend on a developer's or production backend being available.

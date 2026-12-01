@@ -8,7 +8,7 @@ import {
   type SalesReturnPermission,
   type SalesReturnStatus,
 } from '../../domain/contracts/sales-return.js';
-import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import type { InventoryDependencyPort } from '../../domain/contracts/inventory.js';
 import type { WorkflowService } from './workflow-service.js';
 
@@ -55,6 +55,8 @@ export class SalesReturnService {
         id,
       );
       if (!current) throw new NotFoundError('Sales Return not found.');
+      if (current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
       if (current.status !== 'REQUESTED' && current.status !== 'INSPECTED')
         throw new ValidationError('Only requested or inspected Sales Returns can be submitted.');
       return this.workflowRef!.current!.onDocumentSubmitted(
@@ -70,6 +72,7 @@ export class SalesReturnService {
     context: SalesReturnContext,
     id: string,
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+    expectedVersion?: number,
   ) {
     this.id(id, 'Return ID');
     return this.tx.runInTransaction(async () => {
@@ -87,6 +90,8 @@ export class SalesReturnService {
             ? 'REJECTED'
             : 'REQUESTED';
       if (current.status === target) return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       if (target === 'APPROVED' && current.status !== 'INSPECTED')
         throw new ValidationError('Only inspected Sales Returns can be approved.');
       if (target === 'REJECTED' && current.status !== 'INSPECTED')
@@ -95,7 +100,7 @@ export class SalesReturnService {
         ...context,
         returnId: id,
         status: target,
-        expectedVersion: current.versionNumber,
+        expectedVersion: expectedVersion ?? current.versionNumber,
         actorUserId: context.userId,
       });
       if (!value) throw new ValidationError('Sales Return not found or version conflict.');

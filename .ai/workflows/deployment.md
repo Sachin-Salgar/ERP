@@ -36,9 +36,9 @@ Read `.ai/contracts/database-provisioning.md` before any database/deployment cha
 The explicit provisioning operation is `npm run db:provision`. It performs preflight, all journaled migrations, platform security/RLS bootstrap, platform administrator bootstrap, and final verification.
 
 Credential boundaries:
-- `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator only.
+- `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator used for security/RLS bootstrap, initial platform-administrator seeding, and final verification.
 - `DB_MIGRATION_DATABASE_URL`: migration/object-creating role.
-- `DATABASE_URL`: runtime application connection.
+- `DATABASE_URL`: runtime application connection only; never use it for privileged platform-administrator seeding.
 
 The provisioner must verify that all three URLs target the same database. Provisioning credentials must never be inherited by the normal backend runtime.
 

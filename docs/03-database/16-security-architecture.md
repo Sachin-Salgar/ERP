@@ -70,10 +70,11 @@ entry point is `npm run db:provision:compiled`.
 
 The provisioning pipeline uses three credential boundaries:
 - `DB_PROVISIONING_DATABASE_URL`: privileged operator used for security/RLS
-  bootstrap and final verification.
+  bootstrap, initial platform-administrator seeding, and final verification.
 - `DB_MIGRATION_DATABASE_URL`: the object-creating migration role, normally
   `erp`.
-- `DATABASE_URL`: runtime application connection, normally `erp_app`.
+- `DATABASE_URL`: runtime application connection, normally `erp_app`; it
+  must not be used for privileged platform-administrator seeding.
 
 The provisioning pipeline must never expose the privileged operator credential
 to the application runtime. `PLATFORM_SECURITY_DATABASE_URL` is legacy

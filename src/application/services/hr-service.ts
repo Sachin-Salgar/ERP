@@ -234,11 +234,19 @@ export class HrService {
     if(documentType==='HR_ATTENDANCE_CORRECTION') {
       const finalRegularizationStatus=status==='APPROVED'?'APPROVED':status==='REJECTED'?'REJECTED':'CORRECTION';
       const regularization=await withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
-        const r=(await client.query(
-          'UPDATE public.hr_attendance_regularizations SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 RETURNING *',
-          [finalRegularizationStatus,c.userId,documentId,c.tenantId]
+        const current=(await client.query(
+          'SELECT * FROM public.hr_attendance_regularizations WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+          [documentId,c.tenantId]
         )).rows[0];
-        if(!r)return null;
+        if(!current)return null;
+        if(current.status===finalRegularizationStatus)return current;
+        if(['APPROVED','REJECTED'].includes(current.status))
+          throw new ValidationError('Attendance regularization already has a different final workflow decision.');
+        const r=(await client.query(
+          'UPDATE public.hr_attendance_regularizations SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 AND status=$5 RETURNING *',
+          [finalRegularizationStatus,c.userId,documentId,c.tenantId,current.status]
+        )).rows[0];
+        if(!r)throw new ValidationError('Attendance regularization changed while applying its workflow decision.');
         if(status==='APPROVED'&&r.attendance_id) {
           await client.query(
             'UPDATE public.hr_attendance SET check_in=$1,check_out=$2,status=CASE WHEN $1 IS NULL THEN status ELSE \'PRESENT\' END,updated_at=NOW() WHERE id=$3 AND tenant_id=$4',
@@ -263,28 +271,33 @@ export class HrService {
     const table=TABLES[kind];
     const finalStatus=status==='APPROVED'?'APPROVED':status==='REJECTED'?'REJECTED':'CORRECTION';
     return withTenantContext(this.pool,this.tenantKey,c.tenantId,async client=>{
-      if(documentType==='HR_LEAVE_REQUEST') {
-        const request = c.branchId
-          ? await client.query(
-              'SELECT r.* FROM hr_leave_requests r JOIN hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3 FOR UPDATE OF r,e',
-              [documentId,c.tenantId,c.branchId]
-            )
-          : await client.query(
-              'SELECT * FROM public.hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
-              [documentId,c.tenantId]
-            );
-        const current = request.rows[0];
-        if(!current)throw new NotFoundError('HR workflow record not found.');
-        if(current.status===finalStatus)return current;
-      }
+      const locked = documentType==='HR_LEAVE_REQUEST'
+        ? (c.branchId
+            ? await client.query(
+                'SELECT r.* FROM hr_leave_requests r JOIN hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3 FOR UPDATE OF r,e',
+                [documentId,c.tenantId,c.branchId]
+              )
+            : await client.query(
+                'SELECT * FROM public.hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+                [documentId,c.tenantId]
+              ))
+        : await client.query(
+            'SELECT * FROM public.'+table+' WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+            [documentId,c.tenantId]
+          );
+      const current=locked.rows[0];
+      if(!current)throw new NotFoundError('HR workflow record not found.');
+      if(current.status===finalStatus)return current;
+      if(['APPROVED','REJECTED'].includes(current.status))
+        throw new ValidationError('HR record already has a different final workflow decision.');
       const sql=documentType==='HR_LEAVE_REQUEST'
-        ? 'UPDATE public.'+table+' SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 RETURNING *'
-        : 'UPDATE public.'+table+' SET status=$1 WHERE id=$2 AND tenant_id=$3 RETURNING *';
+        ? 'UPDATE public.'+table+' SET status=$1,approved_by=$2,approved_at=NOW() WHERE id=$3 AND tenant_id=$4 AND status=$5 RETURNING *'
+        : 'UPDATE public.'+table+' SET status=$1 WHERE id=$2 AND tenant_id=$3 AND status=$4 RETURNING *';
       const params=documentType==='HR_LEAVE_REQUEST'
-        ? [finalStatus,c.userId,documentId,c.tenantId]
-        : [finalStatus,documentId,c.tenantId];
+        ? [finalStatus,c.userId,documentId,c.tenantId,current.status]
+        : [finalStatus,documentId,c.tenantId,current.status];
       const q=await client.query(sql,params);
-      if(!q.rowCount)throw new NotFoundError('HR workflow record not found.');
+      if(!q.rowCount)throw new ValidationError('HR record changed while applying its workflow decision.');
       if(documentType==='HR_LEAVE_REQUEST'&&finalStatus==='APPROVED') {
         await this.consumeLeaveWithClient(client,c,documentId);
       }

@@ -8,7 +8,7 @@ import {
   type TransactionDiscountResolver,
   type TransactionPriceResolver,
 } from './commercial-transaction-service.js';
-import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import {
   QUOTATION_PERMISSIONS,
   SALES_MODULE_CODE,
@@ -56,6 +56,8 @@ export class QuotationService {
     return this.tx.runInTransaction(async () => {
       const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
       if (!current) throw new NotFoundError('Quotation not found.');
+      if (current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
       if (current.status !== 'DRAFT')
         throw new ValidationError('Only draft quotations can be submitted.');
       return this.workflowRef!.current!.onDocumentSubmitted(
@@ -71,15 +73,20 @@ export class QuotationService {
     c: QuotationContext,
     id: string,
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+    expectedVersion?: number,
   ) {
     const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
     if (!current) throw new NotFoundError('Quotation not found.');
     if (status === 'APPROVED') {
       if (current.status === 'SENT') return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       return this.transition(c, id, 'SENT', current.versionNumber);
     }
     if (status === 'REJECTED') {
       if (current.status === 'REJECTED') return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       return this.transition(c, id, 'REJECTED', current.versionNumber);
     }
     return current;

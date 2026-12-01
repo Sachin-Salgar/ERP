@@ -4,7 +4,7 @@ import type { AuthorizationService } from './authorization-service.js';
 import type { ModuleAccessService } from './module-access-service.js';
 import type { InvoiceRecord, InvoiceRepository } from '../../domain/contracts/repositories.js';
 import { INVOICE_PERMISSIONS, type InvoicePermission, type InvoiceStatus } from '../../domain/contracts/invoice.js';
-import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import type {
   CustomerInvoicePaymentTermsPort,
   TaxCalculationPort,
@@ -54,6 +54,8 @@ export class InvoiceService {
         id,
       );
       if (!current) throw new NotFoundError('Invoice not found.');
+      if (current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
       if (current.status !== 'DRAFT')
         throw new ValidationError('Only draft invoices can be submitted.');
       return this.workflowRef!.current!.onDocumentSubmitted(
@@ -69,14 +71,19 @@ export class InvoiceService {
     context: InvoiceContext,
     id: string,
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
+    expectedVersion?: number,
   ) {
     const current = await this.get(context, id);
     if (status === 'APPROVED') {
       if (current.status === 'ISSUED') return current;
+      if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+        throw new ConflictError('Document changed after workflow submission; approval was not applied.');
       return this.transition(context, id, 'ISSUED', current.versionNumber);
     }
     const target: InvoiceStatus = status === 'REJECTED' ? 'CANCELLED' : 'DRAFT';
     if (current.status === target) return current;
+    if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
+      throw new ConflictError('Document changed after workflow submission; approval was not applied.');
     if (target === 'DRAFT') return this.get(context, id);
     return this.transition(context, id, target, current.versionNumber);
   }

@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-01 (branch and dependency/CI metadata only; roadmap implementation status not re-audited)
+**Last reconciled:** 2026-12-01 (main-branch repository audit; workflow and documentation remediation in progress)
 **Branch:** `main`
 
 ## Status definitions
@@ -51,9 +51,10 @@ boundaries.
 
 The entries in this subsection are historical evidence from the explicitly
 named branches and commits. They are useful implementation history, but they
-must not be interpreted as validation of the current
-`chore/adr42-self-hosted-deployment` branch unless the same commit or workflow
-run explicitly identifies that branch.
+must not be interpreted as validation of current `main` unless the referenced
+commit is an ancestor of the audited `main` revision and the cited workflow run
+validates that exact commit. The former `chore/adr42-self-hosted-deployment`
+branch has been deleted; references to it below are historical provenance only.
 
 - Audit branch `ai/audit-fixes-2026-09` adds the documented `erp_app` bootstrap
   before migrations, standardizes integration CI on Node 22 and `npm ci`,
@@ -85,9 +86,10 @@ run explicitly identifies that branch.
   ADR-0043 is indexed and ADR-0044 remains the next available identifier.
 - `npx vitest run tests/integration/authentication-flow.test.ts tests/integration/rbac-role-permissions.test.ts --reporter=basic` → exit code 0 on the current `main` branch.
 - ADR-0041 defines the branch working-context and authorization model. The
-  implementation is in place on the feature branch, with unit, typecheck, lint,
-  build, and diff validation passing; database-backed branch authorization proof
-  remains pending.
+  historical feature-branch implementation passed unit, typecheck, lint, build,
+  and diff validation; database-backed branch authorization proof remained
+  pending at that historical checkpoint. Do not interpret that entry as
+  validation of current `main` without exact-commit evidence.
 - The bounded Audit Query / Read API uses the existing
   `/api/v1/security/audit-logs` route and `security.audit_log.read` permission,
   adds repository-backed tenant-scoped filtering for actor, action, resource,
@@ -308,7 +310,7 @@ and AI Workflow Validation
 [46580275742](https://github.com/Sachin-Salgar/ERP/actions/runs/46580275742)
 on commit `8a49bf71a93a1aa5ec5df267b5a5080c5a28b84f`.
 
-**2026-12-02 HR approval-path hardening:** removed unused service-level
+**2026-12-01 HR approval-path hardening:** removed unused service-level
 methods that could directly approve payroll runs or attendance regularizations.
 The HTTP approval actions submit to the canonical Workflow/BPM engine, and
 registered HR callbacks apply decisions. The focused HR unit tests (5), full
@@ -322,7 +324,7 @@ and AI Workflow Validation
 passed on implementation commit `9b41059339fe235fa2adf6c33580d8e86f6f25ca`.
 Backend CI included dependency audits, PostgreSQL integration, and Browser E2E.
 
-**2026-12-02 HR leave approval idempotency:** a replayed leave decision could
+**2026-12-01 HR leave approval idempotency:** a replayed leave decision could
 previously increment the balance and append a second usage transaction. The HR
 callback now locks the leave request and returns without repeating side effects
 when the same final status is already persisted. A PostgreSQL regression test
@@ -484,7 +486,7 @@ range 0–365). Finance-owned credit-exposure enforcement remains blocked until
 Finance publishes an authoritative receivables/settlement contract; Sales does
 not calculate exposure from Sales invoices.
 
-**2026-12-02 Sales workflow callback replay handling:** the five approved Sales
+**2026-12-01 Sales workflow callback replay handling:** the five approved Sales
 document profiles (Quotation, Order, Invoice, Return, and Credit Note) now
 return an already-final matching record instead of repeating its business
 lifecycle transition on callback replay. Focused unit tests cover both
@@ -713,3 +715,47 @@ Production hosting and operations remain a future decision.
 - **Historical independent finding:** at this checkpoint, the full dependency
   security audit still failed. It was subsequently remediated and verified as
   recorded in the current repository-audit verification above.
+
+
+## Main-branch audit remediation — 2026-12-01
+
+The independent audit of `main` is being remediated in draft PR
+[#61](https://github.com/Sachin-Salgar/ERP/pull/61). The changes are isolated
+on `fix/main-audit-remediation` and have not been merged.
+
+Implemented in the PR:
+- Workflow submissions fail closed for unsupported document types even when
+  no active policy exists or approval is disabled.
+- Workflow decision callbacks receive the document version captured at
+  submission. Sales submissions and callbacks reject stale versions across
+  quotations, orders, invoices, returns, and credit notes.
+- HR callback writes now lock the target record, short-circuit matching final
+  decisions, and reject conflicting final decisions. The existing PostgreSQL
+  regression proof covers leave replay; focused replay tests for the other HR
+  profiles remain outstanding.
+- The database provisioning contract and deployment/security guidance now
+  agree that privileged platform-administrator seeding uses
+  `DB_PROVISIONING_DATABASE_URL`, while `DATABASE_URL` remains the runtime
+  `erp_app` connection.
+- Dependency refresh proposes a reviewable automation PR instead of pushing
+  dependency changes directly to `main`; it limits routine updates to
+  declared semver ranges and explicitly dispatches validation against the
+  candidate branch revision.
+- Frontend CI builds the Flutter Web release artifact; the frontend README,
+  CI workflow inventory, Python runtime pin, and historical roadmap dates have
+  been reconciled.
+
+Validation and remaining governance:
+- Backend CI, Frontend CI, and AI Workflow Validation are running on PR #61;
+  no pass is claimed until the latest PR head has completed all required jobs.
+- The Vercel status check is independently rate-limited by the account's daily
+  deployment quota. This is not evidence of a Flutter build failure; the
+  release build is now checked in GitHub Actions.
+- The `main` branch still has no protection rule/ruleset. Configure this in
+  GitHub repository Settings after selecting the required status checks:
+  require pull requests, require Backend CI, Frontend CI, and AI Workflow
+  Validation to pass, block force pushes and branch deletion, and do not
+  require an approval count that a single-maintainer repository cannot satisfy.
+- Live Vercel environment configuration, remote backend reachability, and
+  production operational health remain outside repository CI evidence.
+
