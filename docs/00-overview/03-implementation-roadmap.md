@@ -256,8 +256,13 @@ passed on commit `f1d3ecc37ef6d5d94f4d74205b4a1b10693e5eec`.
 
 **2026-12-01 commercial-rule enforcement:** the 50% maximum non-stacking
 Sales discount policy and ROUND_HALF_UP two-decimal Tax result policy are
-enforced by backend commercial and Tax calculations. Exact-commit GitHub Actions
-verification is pending.
+enforced by backend commercial and Tax calculations. Backend CI
+[46577188100](https://github.com/Sachin-Salgar/ERP/actions/runs/46577188100),
+Frontend CI
+[46577188528](https://github.com/Sachin-Salgar/ERP/actions/runs/46577188528),
+and AI Workflow Validation
+[46577188133](https://github.com/Sachin-Salgar/ERP/actions/runs/46577188133)
+passed on commit `5f1204235fe2724854b4743226559bd02961d65f`.
 
 ## 3. Tenancy, identity and authentication
 
