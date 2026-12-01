@@ -76,6 +76,15 @@ The HR access lifecycle is exposed through tenant administration and HR-aware ac
 
 ERP users who are not HR employees remain valid platform users. Tenant administration is the canonical non-HR entry point for such users; HR must not become a universal user-provisioning system.
 
+## HR Foundation Hardening Progress Record (Branch: `feat/hr-foundation-hardening`)
+
+| Task | Status | Evidence & Notes |
+|---|---|---|
+| Task 1: HR Authorization & Branch-Scope Audit | **IN PROGRESS (CI validation pending)** | Created [hr-scope.ts](file:///c:/Users/Lenovo/Desktop/ERP/src/application/services/hr-scope.ts) and migration `0027_hr_branch_scope_hardening.sql`. Reconciled all 91 HR tables + `analytics` in the Resource-to-Scope Matrix. Enforced fail-closed `branchId` context, parent FK branch/tenant validation, `accessHistory` read-only guard, `grant-access` pre-validation, `onboardingFromOffer` branch assignment, and branch-scoped workflow callbacks. Unit tests pass (`tests/unit/hr-service-security.test.ts`: 10 tests); PostgreSQL integration proof (`tests/integration/hr-authorization-proof.test.ts`) awaits CI PostgreSQL 18 run (`TEST_DATABASE_URL` unconfigured locally). |
+| Task 2: Workflow Replay Regression Suite | **IN PROGRESS (CI validation pending)** | Added `tests/integration/hr-workflow-replay.test.ts` covering `HR_RECRUITMENT_REQUISITION`, `HR_ATTENDANCE_CORRECTION`, `HR_EMPLOYEE_REQUEST`, `HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`. Fixed `PostgresWorkflowRepository.decide` replay (`result_json`), `hr_payroll_loans` default `'PENDING'` status (preventing unapproved loan deduction), `HR_ATTENDANCE_CORRECTION` attendance upsert on `hr_attendance_corrections`, and `approved_by`/`approved_at`/`resolved_at` metadata. Guarantees: row locking `FOR UPDATE`, idempotent replay on matching final status, rejection of conflicting final decisions, no duplicate side effects on attendance/payroll. Remaining limitation: HR submission and Workflow instance creation are not yet wrapped in a single cross-service `UnitOfWork` transaction. Awaits CI PostgreSQL 18 execution. |
+| Task 3: HR Domain Business Validation Rules | **NOT STARTED** | Pending after Tasks 1–2. |
+| Phase 2: Actual HR User Workflows (Stages A–F) | **NOT STARTED** | Pending after Phase 1 hardening. |
+
 ## Current HR Code-to-Implementation Map
 
 | HR capability | Existing code surface (verification depth varies) | Primary implementation |

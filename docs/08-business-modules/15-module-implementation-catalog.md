@@ -47,13 +47,13 @@ Workflow Validation.
 
 HR workflow submissions now fail closed without branch context, return an
 existing running workflow for a retry, and use a later operation key after
-correction. The PostgreSQL repository resolves concurrent key reuse without
-creating duplicate instances and rejects keys bound to different submission
-payloads. Focused branch, retry/correction, and concurrent-instance regression
-tests accompany the change. The Flutter HR workspace now observes
-`HrService` notifications, with a widget test for the asynchronous initial list
-load. HR remains PARTIAL; this reliability slice does not establish full
-workflow atomicity or completion of the HR module target.
+correction. On `feat/hr-foundation-hardening`, HR authorization and branch
+scope have been reconciled across all 91 HR tables (`hr-scope.ts`, migration
+`0027_hr_branch_scope_hardening.sql`, and `tests/integration/hr-authorization-proof.test.ts`),
+and focused replay regression coverage (`tests/integration/hr-workflow-replay.test.ts`)
+has been added for `HR_RECRUITMENT_REQUISITION`, `HR_ATTENDANCE_CORRECTION`,
+`HR_EMPLOYEE_REQUEST`, `HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`.
+HR remains PARTIAL; PostgreSQL integration validation awaits CI execution.
 
 Sales workflow callbacks for Quotation, Order, Invoice, Return, and Credit Note
 now return an already-final matching business state instead of applying the
