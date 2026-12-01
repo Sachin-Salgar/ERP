@@ -83,9 +83,9 @@ export class ModuleAccessService {
           VALUES (
             $1, $2, $3,
             CASE WHEN $3 THEN NOW() ELSE NULL END,
-            CASE WHEN $3 THEN $4 ELSE NULL END,
+            CASE WHEN $3 THEN $4::uuid ELSE NULL END,
             CASE WHEN $3 THEN NULL ELSE NOW() END,
-            CASE WHEN $3 THEN $4 ELSE NULL END
+            CASE WHEN $3 THEN NULL ELSE $4::uuid END
           )
           ON CONFLICT (tenant_id, module_id) DO UPDATE
             SET enabled = EXCLUDED.enabled,
