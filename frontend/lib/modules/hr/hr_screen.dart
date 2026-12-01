@@ -9,9 +9,10 @@ class _HrScreenState extends State<HrScreen>{
  final tabs=<Map<String,String>>[
   {'title':'Employees','resource':'employees'},{'title':'Organization','resource':'departments'},{'title':'Attendance','resource':'attendance'},{'title':'Leave','resource':'leaveRequests'},{'title':'Payroll','resource':'payrollRuns'},{'title':'Recruitment','resource':'requisitions'},{'title':'Job Openings','resource':'jobOpenings'},{'title':'Offers','resource':'jobOffers'},{'title':'Performance','resource':'performanceCycles'},{'title':'Goals','resource':'performanceGoals'},{'title':'Training','resource':'trainingPrograms'},{'title':'Training Batches','resource':'trainingBatches'},{'title':'Training Enrollments','resource':'trainingEnrollments'},{'title':'Compliance','resource':'compliance'},{'title':'Grievances','resource':'grievances'},{'title':'Compliance Tasks','resource':'complianceTasks'},{'title':'ESS','resource':'employeeRequests'},{'title':'Payroll Settlements','resource':'payrollSettlements'},{'title':'Reports','resource':'analytics/workforce'},
  ];
- @override void initState(){super.initState();_loadTab();}
+ @override void initState(){super.initState();service.addListener(_onServiceChanged);_loadTab();}
+ void _onServiceChanged(){if(mounted)setState((){});}
  void _loadTab(){final r=tabs[tab]['resource']!;if(r!='analytics/workforce')service.load(r);}
- @override void dispose(){for(final c in fields.values)c.dispose();super.dispose();}
+ @override void dispose(){service.removeListener(_onServiceChanged);for(final c in fields.values)c.dispose();super.dispose();}
  TextEditingController _c(String k)=>fields.putIfAbsent(k,()=>TextEditingController());
  String _label(String k)=>k.replaceAll('_',' ');
  Future<void> _create(String resource) async{final data=<String,dynamic>{};for(final e in fields.entries)if(e.value.text.trim().isNotEmpty)data[e.key]=e.value.text.trim();if(resource=='employees'){data['employment_status']='ACTIVE';data['joining_date']=data['joining_date']??DateTime.now().toIso8601String().substring(0,10);}try{await service.create(resource,data);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('HR record created')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}

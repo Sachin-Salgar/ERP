@@ -48,7 +48,7 @@ export class HrService {
     private tenantKey:string,
     private authorization:Pick<AuthorizationService,'hasPermission'|'hasBranchAccess'>,
     private modules:Pick<ModuleAccessService,'isModuleEnabled'>,
-    private workflow?:Pick<WorkflowService,'onDocumentSubmitted'>
+    private workflow?:Pick<WorkflowService,'onDocumentSubmitted'|'listInstances'>
   ) {}
   private async auth(c:HrContext,r:string,a:string) {
     if(!isUuid(c.tenantId)||!isUuid(c.userId))throw new ValidationError('Valid tenant and user context is required.');
@@ -198,7 +198,36 @@ export class HrService {
       )).rows[0];
     });
   }
- async submitForApproval(c:HrContext,kind:string,id:string,expectedVersion=1){const {table,resource}=this.table(kind);await this.auth(c,resource,'update');const workflowType=WORKFLOW_TYPE[kind];if(!workflowType)throw new ValidationError('This HR resource has no workflow configured.');if(!this.workflow)throw new ValidationError('Workflow service is not configured.');if(!isUuid(id))throw new ValidationError('Invalid HR id.');const record=await this.get(c,kind,id);const result=await this.workflow.onDocumentSubmitted(c as any,workflowType,id,expectedVersion,uuidV7());if(result.status!=='APPROVED')await withTenantContext(this.pool,this.tenantKey,c.tenantId,client=>client.query('UPDATE public.'+table+' SET status=$1 WHERE id=$2 AND tenant_id=$3',['SUBMITTED',id,c.tenantId]));return{record,result};}
+ async submitForApproval(c:HrContext,kind:string,id:string,expectedVersion=1) {
+   const {table,resource}=this.table(kind);
+   await this.auth(c,resource,'update');
+   const workflowType=WORKFLOW_TYPE[kind];
+   if(!workflowType)throw new ValidationError('This HR resource has no workflow configured.');
+   if(!this.workflow)throw new ValidationError('Workflow service is not configured.');
+   if(!c.branchId)throw new ValidationError('Branch context is required for HR workflow submission.');
+   if(!isUuid(id))throw new ValidationError('Invalid HR id.');
+   const record=await this.get(c,kind,id);
+   const instances=await this.workflow.listInstances(c as any,workflowType,id);
+   const activeInstance=instances.find((instance):instance is {status:'RUNNING'}=>
+     typeof instance==='object'&&instance!==null&&'status' in instance&&instance.status==='RUNNING'
+   );
+   if(record.status==='APPROVED'||record.status==='REJECTED')return{record,result:{status:record.status}};
+   if(activeInstance) {
+     const updated=await withTenantContext(this.pool,this.tenantKey,c.tenantId,client=>client.query(
+       "UPDATE public."+table+" SET status='SUBMITTED' WHERE id=$1 AND tenant_id=$2 AND status NOT IN ('APPROVED','REJECTED') RETURNING *",
+       [id,c.tenantId],
+     ));
+     const current=updated.rows[0]??await this.get(c,kind,id);
+     if(current.status==='APPROVED'||current.status==='REJECTED')return{record:current,result:{status:current.status}};
+     if(current.status!=='SUBMITTED')throw new ValidationError('HR record could not be reconciled with its active workflow instance.');
+     return{record:current,result:{status:activeInstance.status}};
+   }
+   if(record.status==='SUBMITTED')throw new ValidationError('Submitted HR record has no active workflow instance.');
+   const operationKey='hr:'+workflowType+':'+id+':submission:'+(instances.length+1);
+   const result=await this.workflow.onDocumentSubmitted(c as any,workflowType,id,expectedVersion,operationKey);
+   if(result.status!=='APPROVED')await withTenantContext(this.pool,this.tenantKey,c.tenantId,client=>client.query('UPDATE public.'+table+' SET status=$1 WHERE id=$2 AND tenant_id=$3',['SUBMITTED',id,c.tenantId]));
+   return{record,result};
+ }
 
   async applyWorkflowDecision(c:HrContext,documentType:string,documentId:string,status:'APPROVED'|'REJECTED'|'CORRECTION') {
     if(!isUuid(documentId))throw new ValidationError('Invalid HR document id.');

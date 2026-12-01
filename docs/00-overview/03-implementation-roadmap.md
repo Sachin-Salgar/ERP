@@ -175,6 +175,14 @@ Customer contract. Sales must not estimate exposure from its own invoices or
 query Finance tables. Continue other unblocked HR/Sales implementation while
 that Finance boundary remains governed and unresolved.**
 
+HR's bounded workflow submission path has also been hardened: branch context is
+required, retries reuse a running instance, corrected resubmissions use a new
+operation key, and concurrent repository inserts resolve against the unique
+tenant/operation-key constraint. The HR Flutter list now rebuilds from service
+notifications. Focused unit, integration, and widget regression coverage is
+included; this does not change the overall PARTIAL status or claim atomicity
+across HR and Workflow transaction boundaries.
+
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The
 September frontend gap below is retained as historical evidence and marked as

@@ -85,4 +85,27 @@ describe('HR generic mutation safeguards', () => {
       }),
     ).rejects.toThrow('System-managed HR fields');
   });
+
+  it('requires branch context before submitting an HR record to workflow', async () => {
+    const workflow = {
+      listInstances: vi.fn(async () => []),
+      onDocumentSubmitted: vi.fn(async () => ({ status: 'RUNNING' })),
+    };
+    const service = new HrService(
+      {} as Pool,
+      'app.current_tenant_id',
+      {
+        hasPermission: vi.fn(async () => true),
+        hasBranchAccess: vi.fn(async () => true),
+      },
+      { isModuleEnabled: vi.fn(async () => true) },
+      workflow,
+    );
+
+    await expect(
+      service.submitForApproval(context, 'leaveRequests', uuidV7()),
+    ).rejects.toThrow('Branch context is required');
+    expect(workflow.listInstances).not.toHaveBeenCalled();
+    expect(workflow.onDocumentSubmitted).not.toHaveBeenCalled();
+  });
 });

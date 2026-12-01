@@ -77,6 +77,25 @@ describe('HR leave workflow decision idempotency', () => {
       userId: uuidV7(),
       branchId: tenant.branchId,
     };
+    const instances: Array<{ status: string }> = [];
+    let failAfterWorkflowCreation = true;
+    const workflow = {
+      listInstances: vi.fn(async () => instances),
+      onDocumentSubmitted: vi.fn(async (
+        _context: unknown,
+        _documentType: string,
+        _documentId: string,
+        _expectedVersion: number,
+        _operationKey: string,
+      ) => {
+        instances.unshift({ status: 'RUNNING' });
+        if (failAfterWorkflowCreation) {
+          failAfterWorkflowCreation = false;
+          throw new Error('Simulated lost workflow response after instance creation.');
+        }
+        return { status: 'RUNNING' };
+      }),
+    };
     const service = new HrService(
       pool,
       'app.current_tenant_id',
@@ -85,6 +104,7 @@ describe('HR leave workflow decision idempotency', () => {
         hasBranchAccess: vi.fn(async () => true),
       },
       { isModuleEnabled: vi.fn(async () => true) },
+      workflow,
     );
 
     const employee = await service.create(context, 'employees', {
@@ -111,6 +131,22 @@ describe('HR leave workflow decision idempotency', () => {
       days: 3,
       reason: 'Annual leave',
     });
+
+    await expect(
+      service.submitForApproval(context, 'leaveRequests', leaveRequest.id),
+    ).rejects.toThrow('Simulated lost workflow response');
+    await service.submitForApproval(context, 'leaveRequests', leaveRequest.id);
+    await service.submitForApproval(context, 'leaveRequests', leaveRequest.id);
+    expect(workflow.onDocumentSubmitted).toHaveBeenCalledTimes(1);
+    await expect(service.get(context, 'leaveRequests', leaveRequest.id)).resolves.toMatchObject({
+      status: 'SUBMITTED',
+    });
+
+    instances[0] = { status: 'CORRECTION_REQUESTED' };
+    await service.applyWorkflowDecision(context, 'HR_LEAVE_REQUEST', leaveRequest.id, 'CORRECTION');
+    await service.submitForApproval(context, 'leaveRequests', leaveRequest.id);
+    expect(workflow.onDocumentSubmitted).toHaveBeenCalledTimes(2);
+    expect(workflow.onDocumentSubmitted.mock.calls[0]?.[4]).not.toBe(workflow.onDocumentSubmitted.mock.calls[1]?.[4]);
 
     const firstDecision = await service.applyWorkflowDecision(context, 'HR_LEAVE_REQUEST', leaveRequest.id, 'APPROVED');
     const replayedDecision = await service.applyWorkflowDecision(

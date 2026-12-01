@@ -26,6 +26,15 @@ Payroll and attendance-regularization approval routes submit through the
 canonical engine and apply outcomes through the registered HR callback.
 Unused service-level methods that could directly approve those records have
 been removed.
+HR workflow submissions now require an explicit branch context, reuse an
+existing running instance on retries, and allocate a distinct operation key
+when a corrected document is resubmitted. The PostgreSQL workflow repository
+creates instances with conflict-safe operation-key handling and rejects reuse
+of a key for a different branch, document, version, or definition. A regression
+test covers concurrent duplicate creation and HR retry/correction behavior.
+The Flutter HR screen now listens to `HrService` changes so asynchronously
+loaded records render without a manual refresh; a widget test covers initial
+load rendering.
 Repeated or concurrent leave-approval callbacks now lock the leave request and
 return an already-final matching decision without consuming its balance or
 writing another usage transaction. The PostgreSQL regression test and full

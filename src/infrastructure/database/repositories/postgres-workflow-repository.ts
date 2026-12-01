@@ -104,13 +104,35 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
     operationKey: string,
   ) {
     return this.run(context, async (db) => {
-      const existing = (await db.query(`SELECT id,status,version FROM workflow_instances WHERE tenant_id=$1 AND operation_key=$2`, [context.tenantId, operationKey])).rows[0];
-      if (existing) return { ...existing, documentType, documentId, documentVersion };
       const instance = (await db.query(
         `INSERT INTO workflow_instances(tenant_id,branch_id,document_type,document_id,definition_version_id,operation_key,status,document_version,version,created_by)
-         VALUES($1,$2,$3,$4,$5,$6,'RUNNING',$7,$8,$9) RETURNING id,status,version,document_type AS "documentType",document_id AS "documentId",document_version AS "documentVersion"`,
+         VALUES($1,$2,$3,$4,$5,$6,'RUNNING',$7,$8,$9)
+         ON CONFLICT (tenant_id,operation_key) DO NOTHING
+         RETURNING id,status,version,document_type AS "documentType",document_id AS "documentId",
+                   document_version AS "documentVersion",branch_id AS "branchId",
+                   definition_version_id AS "definitionVersionId"`,
         [context.tenantId, context.branchId, documentType, documentId, definition.versionId, operationKey, documentVersion, 1, context.userId],
       )).rows[0];
+      if (!instance) {
+        const existing = (await db.query(
+          `SELECT id,status,version,document_type AS "documentType",document_id AS "documentId",
+                  document_version AS "documentVersion",branch_id AS "branchId",
+                  definition_version_id AS "definitionVersionId"
+             FROM workflow_instances WHERE tenant_id=$1 AND operation_key=$2 FOR UPDATE`,
+          [context.tenantId, operationKey],
+        )).rows[0];
+        if (!existing) throw new ConflictError('Workflow submission idempotency key could not be resolved.');
+        if (
+          existing.branchId !== context.branchId ||
+          existing.documentType !== documentType ||
+          existing.documentId !== documentId ||
+          Number(existing.documentVersion) !== documentVersion ||
+          existing.definitionVersionId !== definition.versionId
+        ) {
+          throw new ConflictError('Workflow submission idempotency key is already associated with a different submission payload.');
+        }
+        return existing;
+      }
       const levels = definition.levels ?? [];
       for (const level of levels) {
         const levelRow = (await db.query(

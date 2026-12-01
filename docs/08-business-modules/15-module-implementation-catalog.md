@@ -46,6 +46,16 @@ on commit `d48c8593f7b1c6d06498ea2b273d95594790bc7b`; the full integration
 suite passed (28 files, 39 tests), as did Browser E2E, Frontend CI, and AI
 Workflow Validation.
 
+HR workflow submissions now fail closed without branch context, return an
+existing running workflow for a retry, and use a later operation key after
+correction. The PostgreSQL repository resolves concurrent key reuse without
+creating duplicate instances and rejects keys bound to different submission
+payloads. Focused branch, retry/correction, and concurrent-instance regression
+tests accompany the change. The Flutter HR workspace now observes
+`HrService` notifications, with a widget test for the asynchronous initial list
+load. HR remains PARTIAL; this reliability slice does not establish full
+workflow atomicity or completion of the HR module target.
+
 Sales workflow callbacks for Quotation, Order, Invoice, Return, and Credit Note
 now return an already-final matching business state instead of applying the
 same lifecycle transition again. Focused unit tests cover approved and rejected
