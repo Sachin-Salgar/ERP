@@ -16,6 +16,10 @@ branch's roadmap row and
 completion; rely on those module documents and their cited evidence for that
 scope.
 
+The unmerged `feat/hr-completion` branch adds the first PostgreSQL-backed HR
+business-flow browser test. Its exact-commit Backend CI result is pending; it
+does not change the current `main` baseline or HR's overall **PARTIAL** state.
+
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)
 passed the HR PostgreSQL integration proof for employee creation,

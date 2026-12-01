@@ -470,11 +470,25 @@ approval idempotency, and the listed payroll/attendance/leave behaviors.
 Browser CI currently validates authenticated Flutter shell and navigation
 behavior; it does not yet provide dedicated live HR business-flow acceptance.
 
+The unmerged `feat/hr-completion` branch adds a PostgreSQL-backed Browser E2E
+slice for employee creation/detail, branch assignment visibility, attendance
+punches, out-of-order check-out rejection, and limited-user UI/API denial. Its
+CI validation is pending and it does not establish cross-tenant or
+cross-branch isolation; those guarantees continue to rely on the PostgreSQL
+authorization proof suite. Dedicated browser acceptance for leave,
+recruitment, payroll, and ESS remains outstanding.
+
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay
 protection but does not claim distributed atomicity. A future cross-service
 transaction or durable recovery contract requires an approved architectural
 decision before implementation.
+
+The submission path retries by reusing a running workflow instance and
+reconciling HR status, but does not provide a shared durable recovery boundary
+for every partial-failure state. Any stronger atomicity/outbox mechanism
+remains subject to the consistency contract and governance decision recorded
+in the implementation status; no distributed transaction guarantee is implied.
 
 Payroll results are staged in HR-owned `hr_finance_postings`. HR does not write
 Finance ledger tables and must not invent posting or settlement semantics until

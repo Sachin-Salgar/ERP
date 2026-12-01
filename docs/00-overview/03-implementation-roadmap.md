@@ -3,8 +3,8 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-01 (main-branch repository audit; workflow and documentation remediation in progress)
-**Branch:** `main`
+**Last reconciled:** 2026-12-01 (HR completion branch audit; first live HR browser slice in CI validation)
+**Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
 
@@ -211,6 +211,45 @@ passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
 Docker build, Flutter tests/release build, and AI workflow validation. HR remains
 PARTIAL overall pending cross-service HR/Workflow atomicity, live HR browser
 E2E scenarios, and downstream Finance GL posting integration.
+
+## HR Completion branch — milestone HR-E2E-01 (CI pending)
+
+The current feature branch adds real PostgreSQL-backed Flutter browser
+acceptance for employee creation/detail and branch assignment visibility,
+attendance check-in/check-out, rejection of a check-out earlier than check-in,
+and limited-user denial in both protected navigation and direct API access.
+The test uses fixed employee/date values against the disposable database in the
+Backend CI Browser E2E job. Existing PostgreSQL authorization proofs remain the
+cross-tenant and cross-branch evidence; the browser scenario does not claim
+those proofs.
+
+Local checks passed: backend lint/typecheck/unit tests (248), Flutter analyze,
+Flutter tests (95), and Flutter Web release build. Local PostgreSQL/Browser E2E
+was unavailable because the supported integration database environment is not
+configured. Exact-commit Backend CI is pending; this milestone remains
+**IMPLEMENTED — VALIDATION PENDING** until PostgreSQL integration and Browser
+E2E pass.
+
+Audit findings:
+
+- **HR-WF-01 (P1, governed):** HR business state and canonical workflow
+  submission use separate transaction contexts. Retry reconciliation exists,
+  but complete durable recovery is not proven. The stronger consistency model
+  needs an approved resolution of the recorded architecture boundary before
+  implementation.
+- **HR-FIN-01 (P1, blocked):** HR stages payroll postings in its own table;
+  Finance's available posting contract is limited to Sales Invoice/Credit Note.
+  Payroll integration waits for an authoritative Finance contract.
+- **HR-E2E-01 (P1, in progress):** first live employee/attendance browser slice
+  is implemented; CI evidence is pending, and leave/recruitment/payroll/ESS
+  browser flows remain.
+- **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
+  broader lifecycle/review workflows have varying code surfaces but lack
+  complete business acceptance. Continue with authoritative, independently
+  testable workflows; do not infer completion from screens or CRUD.
+- **HR-SEC-01:** existing PostgreSQL authorization tests cover the audited
+  tenant/branch controls; the new browser slice adds permission-denial
+  regression coverage.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The

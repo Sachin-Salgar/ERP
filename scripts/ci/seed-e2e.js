@@ -26,6 +26,7 @@ const CORE_MODULES = [
   ['user-management', 'User Management', 'Administration', true, 4],
   ['tenant-configuration', 'Tenant Configuration', 'Administration', true, 5],
   ['crm', 'CRM', 'Business', false, 6],
+  ['hr', 'Human Resources', 'Business', true, 7],
 ];
 
 async function main() {
@@ -155,11 +156,14 @@ async function main() {
       'role_permission.read', 'role_permission.grant', 'role_permission.revoke', 'permission.read',
       'security.session.read', 'security.session.revoke', 'security.session.revoke_all',
       'customer.read', 'customer.create', 'customer.update', 'customer.delete',
+      'hr.employee.read', 'hr.employee.create', 'hr.employee.update',
+      'hr.attendance.read', 'hr.attendance.create', 'hr.attendance.update',
     ];
     const limitedPermissions = ['branch.read', 'user.read'];
     for (const permissionKey of [...new Set([...adminPermissions, ...limitedPermissions])]) {
       const [resource, action] = permissionKey.split('.');
       const moduleCode =
+        permissionKey.startsWith('hr.') ? 'hr' :
         resource === 'tenant' ? 'tenant-configuration' :
         resource === 'user' ? 'user-management' :
         resource === 'branch' ? 'branch' :
