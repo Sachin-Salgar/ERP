@@ -69,8 +69,8 @@ export class ModuleAccessService {
       const moduleResult = await client.query(
         `SELECT m.id, m.code, m.name, m.module_group AS "moduleGroup", m.description,
                 m.icon, m.route, m.is_core AS "isCore", m.sort_order AS "sortOrder"
-           FROM modules m WHERE m.code = $2 LIMIT 1`,
-        [tenantId, moduleCode.trim()],
+           FROM modules m WHERE m.code = $1 LIMIT 1`,
+        [moduleCode.trim()],
       );
       const module = moduleResult.rows[0];
       if (!module) return null;
