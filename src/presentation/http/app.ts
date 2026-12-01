@@ -508,8 +508,8 @@ export async function createApplication(
     workflowService,
   );
   for (const documentType of ['HR_LEAVE_REQUEST','HR_RECRUITMENT_REQUISITION','HR_PAYROLL_RUN','HR_ATTENDANCE_CORRECTION','HR_EMPLOYEE_REQUEST','HR_PAYROLL_REIMBURSEMENT','HR_PAYROLL_LOAN']) {
-    workflowService.registerDocumentHandler(documentType, (context, documentId, status, expectedVersion) =>
-      hrService.applyWorkflowDecision(context, documentType, documentId, status, expectedVersion),
+    workflowService.registerDocumentHandler(documentType, (context, documentId, status) =>
+      hrService.applyWorkflowDecision(context, documentType, documentId, status),
     );
   }
   salesReturnWorkflowRef.current = workflowService;
