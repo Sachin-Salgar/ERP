@@ -477,8 +477,9 @@ out-of-order check-out rejection, and limited-user UI/API denial. Backend CI
 [run 46688586346](https://github.com/Sachin-Salgar/ERP/actions/runs/46688586346)
 passed on commit `284b98acf78b273b9b16cde23dee5693db052c15`. The test does not
 establish cross-tenant or cross-branch isolation; those guarantees continue to
-rely on the PostgreSQL authorization proof suite. Recruitment, payroll, and
-ESS browser acceptance remains outstanding.
+rely on the PostgreSQL authorization proof suite. The bounded recruitment
+workflow below is now covered; broader recruitment, payroll, and ESS browser
+acceptance remains outstanding.
 
 The `feat/hr-completion` branch also adds a live leave request/balance browser
 slice: it configures an annual leave type, initializes a branch employee's
@@ -489,6 +490,18 @@ passed on commit `773557518dbb4e5ef1038fc1ff3183ec6d56b410`. The slice does not
 test the approval UI; PostgreSQL workflow integration tests remain the
 evidence for approval callback idempotency until an authoritative browser
 workflow fixture is available.
+
+The `feat/hr-completion` branch also adds live recruitment browser acceptance:
+the UI submits a requisition, creates a job opening, adds a candidate, and
+creates an application. It verifies that job openings and applications against
+a draft requisition are rejected, and that duplicate active applications do
+not persist. Backend CI
+[run 46705001959](https://github.com/Sachin-Salgar/ERP/actions/runs/46705001959)
+passed on commit `c99cf2e94b7f43cad8a9d4d5f7d29efe9b4d0b25`. In that CI fixture,
+requisition submission completed as `APPROVED`; the test does not exercise an
+approval-required human task or establish behavior for other branch workflow
+configurations. It adds no migration and does not change the HR/Workflow
+transaction boundary described below.
 
 HR submission and canonical Workflow/BPM instance creation use separate service
 transaction contexts. The implementation therefore provides retry and replay

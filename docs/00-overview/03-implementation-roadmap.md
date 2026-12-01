@@ -170,16 +170,15 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-03 — PostgreSQL-backed recruitment acceptance (IN PROGRESS):** verify
-the existing Flutter requisition, candidate, and application workflow against
-the live CI API and PostgreSQL. Cover requisition creation/submission, candidate
-creation, application persistence, and duplicate active-application rejection.
-Do not add approval behavior or infer workflow policy; the test uses the
-existing no-approval configuration only if CI confirms that behavior. After
-this slice, continue other unblocked HR/Sales implementation. The next Sales
-credit-exposure unit remains blocked until Finance publishes an authoritative
-receivable-balance and settlement contract. Sales must not estimate exposure
-from its own invoices or query Finance tables.
+**HR-E2E-04 — PostgreSQL-backed employee lifecycle acceptance (IN PROGRESS):**
+verify the existing Flutter employee detail actions for transfer, exit, and
+rejoin using the live CI API and PostgreSQL. Cover a valid sequence and reject
+an exit date before the employee's joining date. Do not infer lifecycle rules
+beyond the documented HR validation. After this slice, continue other unblocked
+HR/Sales implementation. The next Sales credit-exposure unit remains blocked
+until Finance publishes an authoritative receivable-balance and settlement
+contract. Sales must not estimate exposure from its own invoices or query
+Finance tables.
 
 HR's bounded workflow submission path has also been hardened: branch context is
 required, retries reuse a running instance, corrected resubmissions use a new
@@ -214,9 +213,10 @@ and AI Workflow Validation
 passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
 Docker build, Flutter tests/release build, and AI workflow validation. HR
 remains PARTIAL overall pending cross-service HR/Workflow consistency
-resolution, broader live browser acceptance for recruitment/payroll/ESS, and
-an authoritative downstream Finance payroll-posting contract. The leave
-request/balance browser slice below is verified in Backend CI.
+resolution, broader live browser acceptance for remaining recruitment,
+payroll/ESS, and an authoritative downstream Finance payroll-posting contract.
+The leave request/balance and bounded requisition/application browser slices
+below are verified in Backend CI.
 
 ## HR Completion branch — milestone HR-E2E-01 (verified)
 
@@ -252,17 +252,20 @@ Audit findings:
   Finance's available posting contract is limited to Sales Invoice/Credit Note.
   Payroll integration waits for an authoritative Finance contract.
 - **HR-E2E-01 (P1, first slice verified):** employee/attendance browser slice
-  passes exact-commit CI; broader recruitment/payroll/ESS browser flows remain.
+  passes exact-commit CI; broader recruitment, payroll, and ESS flows remain.
 - **HR-E2E-02 (P1, verified):** live leave UI coverage creates an
   employee, annual leave type, initialized balance, and one-day request; it
   checks balance/request visibility and overlapping-date rejection. Fixed
   employee/date fixtures pass exact-commit Backend CI. Approval browser
   coverage remains out of scope until an authoritative deterministic workflow
   fixture is available.
-- **HR-E2E-03 (P1, in progress):** live recruitment UI acceptance will cover
-  requisition creation/submission, candidate creation, application persistence,
-  and rejection of a duplicate active application. It must not simulate an
-  approval-required workflow without an authoritative deterministic fixture.
+- **HR-E2E-03 (P1, verified):** requisition, job-opening, candidate, and
+  application UI acceptance passes exact-commit CI. Draft-requisition gating
+  and duplicate active-application rejection are verified; approval-required
+  human-task coverage remains pending an authoritative deterministic fixture.
+- **HR-E2E-04 (P1, in progress):** browser acceptance will verify employee
+  transfer, exit, and rejoin, including rejection of an exit date before the
+  joining date.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently
@@ -270,6 +273,33 @@ Audit findings:
 - **HR-SEC-01:** existing PostgreSQL authorization tests cover the audited
   tenant/branch controls; the new browser slice adds permission-denial
   regression coverage.
+
+### Milestone HR-E2E-03 — Recruitment requisition and application (verified)
+
+- **Scope:** the live Flutter workflow creates and submits a requisition,
+  creates a job opening, adds a candidate, and creates an application against
+  the approved requisition. It rejects a job opening and an application against
+  a draft requisition, and rejects a duplicate active application.
+- **Workflow boundary:** the CI fixture's requisition submission completed as
+  `APPROVED`. This slice verifies the configured browser path; it does not
+  exercise an approval-required human-task workflow or establish behavior for
+  other branch workflow configurations.
+- **Determinism and cleanup:** fixed requisition, opening, candidate, and
+  candidate-email fixtures use the disposable PostgreSQL browser database.
+  Application IDs are read from API-backed UI state; failed submissions are
+  followed by API reloads that verify no invalid row persisted.
+- **Local evidence:** `dart format --set-exit-if-changed` and targeted Flutter
+  analysis passed; backend quality/lint, typecheck, 248 unit tests, backend
+  build, seed syntax validation, AI workflow validation, and `git diff --check`
+  passed. The live browser test cannot run locally because the supported
+  integration database environment is not configured.
+- **CI evidence:** Backend CI
+  [run 46705001959](https://github.com/Sachin-Salgar/ERP/actions/runs/46705001959)
+  passed on `c99cf2e94b7f43cad8a9d4d5f7d29efe9b4d0b25`, including PostgreSQL
+  integration and the HR recruitment Browser E2E step.
+- **Migration impact:** none.
+- **Remaining:** recruitment screening, interviews, offers, onboarding, and
+  approval-required workflow acceptance are not covered by this slice.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The

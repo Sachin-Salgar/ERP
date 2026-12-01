@@ -18,7 +18,7 @@ or end-to-end acceptance of every architecture-listed HR capability.
 |---|---|---|
 | Employee master and lifecycle | Implemented and verified for bounded scope | Lifecycle guards, access eligibility, transfer/rejoin, exit, history, tenant/branch proofs |
 | Organization and reporting | Partially implemented | Organization records and parent-scope validation exist; broader matrix reporting and planning remain unverified |
-| Recruitment and onboarding | Implemented but insufficiently tested | Requisition/application/offer/onboarding paths and replay tests exist; live browser workflow coverage is pending |
+| Recruitment and onboarding | Partially verified | Live browser acceptance covers requisition submission, job opening, candidate, and application creation plus draft/duplicate rejection; screening, interviews, offers, onboarding, and approval-required workflow acceptance remain unverified |
 | Attendance and time | Implemented and verified for bounded scope | Punch, correction, regularization, finalization, import and missing-punch guards are covered; device integrations are not assumed |
 | Leave | Implemented and verified for bounded scope | Policy, balance, overlap, approval replay and encashment paths are covered; broader calendar/notification acceptance is pending |
 | ESS and employee requests | Partially implemented | Backend ESS/request paths and authorization exist; broader employee-facing workflow acceptance is pending |
@@ -144,8 +144,9 @@ end-to-end workflow completion.
 |---|---|---|---|
 | HR-WF-01 — HR/Workflow consistency | P1 — blocked at architecture decision | [`HrService.submitForApproval`](../../src/application/services/hr-service.ts) updates HR records through separate `withTenantContext` calls around [`WorkflowService.onDocumentSubmitted`](../../src/application/services/workflow-service.ts). Retries reconcile an existing running instance, but there is no shared durable recovery transaction for every partial-failure state. | A failure may leave workflow and HR state temporarily divergent. ADR-0043 requires a common transaction boundary where atomicity is required, while this HR specification records that a future cross-boundary transaction/outbox requires an approved decision. Resolve the consistency contract/governance boundary first; then add failure injection, recovery/reconciliation, and replay tests. No distributed atomicity is claimed. |
 | HR-FIN-01 — Payroll-to-Finance contract | P1 — blocked by authoritative contract | [`HrService.postPayrollToFinance`](../../src/application/services/hr-service.ts) stages a `PENDING` row in HR-owned `hr_finance_postings`. The current [`FinancePostingPort`](../../src/domain/contracts/finance.ts) and [`PostgresFinanceRepository`](../../src/infrastructure/database/repositories/postgres-finance-repository.ts) expose the bounded Sales Invoice/Credit Note posting contract, not payroll posting. | Do not write Finance tables or invent payroll journal/account rules. Finance must publish a payroll posting/rejection/retry/reconciliation contract before implementation. Acceptance requires approved amount/batch/period references, idempotency, balanced accounting validation, authorization, and auditable reconciliation. |
-| HR-E2E-01 — Live HR business acceptance | P1 — first slice verified; additional flows remain | New `frontend/integration_test/hr_business_workflows_e2e_test.dart` exercises live employee creation/detail, branch assignment, attendance punches, an invalid check-out, and a limited user's UI/API denial against the PostgreSQL-backed CI API. The test exposed and led to correction of HR's nested API error extraction so business-rule messages are shown instead of a serialized error object. | Backend CI [run 46688586346](https://github.com/Sachin-Salgar/ERP/actions/runs/46688586346) passed on `284b98acf78b273b9b16cde23dee5693db052c15`, including PostgreSQL integration and Browser E2E. Existing PostgreSQL [`hr-authorization-proof.test.ts`](../../tests/integration/hr-authorization-proof.test.ts) remains the evidence for cross-tenant and cross-branch rejection; this browser test does not claim to prove those scenarios by itself. HR-E2E-02 now adds leave request/balance coverage pending CI; broader recruitment, payroll, and ESS flows remain follow-up acceptance slices. |
-| HR-BIZ-01 — Remaining business workflows | P2 — partial / acceptance incomplete | Performance, training, compliance, ESS, recruitment/onboarding, separation/rejoining, and payroll review have varying persistence, API, and Flutter surfaces as shown in the domain matrix above; full domain acceptance is not established by CRUD/UI entry points. | Implement the next workflow only where authoritative business rules and a complete backend-supported flow exist. Avoid inventing appraisal, statutory, leave-policy, or payroll rules. Add real API/database workflow tests and explicit negative cases for each slice. |
+| HR-E2E-01 — Live HR business acceptance | P1 — first slice verified; additional flows remain | New `frontend/integration_test/hr_business_workflows_e2e_test.dart` exercises live employee creation/detail, branch assignment, attendance punches, an invalid check-out, and a limited user's UI/API denial against the PostgreSQL-backed CI API. The test exposed and led to correction of HR's nested API error extraction so business-rule messages are shown instead of a serialized error object. | Backend CI [run 46688586346](https://github.com/Sachin-Salgar/ERP/actions/runs/46688586346) passed on `284b98acf78b273b9b16cde23dee5693db052c15`, including PostgreSQL integration and Browser E2E. Existing PostgreSQL [`hr-authorization-proof.test.ts`](../../tests/integration/hr-authorization-proof.test.ts) remains the evidence for cross-tenant and cross-branch rejection; this browser test does not claim to prove those scenarios by itself. HR-E2E-02 and HR-E2E-03 now add live leave and bounded recruitment acceptance; approval-required workflows, payroll, ESS, and broader talent/compliance flows remain follow-up slices. |
+| HR-E2E-04 — Employee lifecycle acceptance | P1 — in progress | The employee detail UI exposes transfer, exit, and rejoin actions through `HrService`; backend transition and date guards are implemented. | Add live PostgreSQL Browser E2E for a valid transfer/exit/rejoin sequence and an invalid exit date; preserve existing authorization and lifecycle rules. |
+| HR-BIZ-01 — Remaining business workflows | P2 — partial / acceptance incomplete | Performance, training, compliance, ESS, broader recruitment/onboarding, separation/rejoining, and payroll review have varying persistence, API, and Flutter surfaces as shown in the domain matrix above; full domain acceptance is not established by CRUD/UI entry points. | Implement the next workflow only where authoritative business rules and a complete backend-supported flow exist. Avoid inventing appraisal, statutory, leave-policy, or payroll rules. Add real API/database workflow tests and explicit negative cases for each slice. |
 | HR-SEC-01 — Authorization and data integrity | Verified bounded controls; continue regression validation | `hr-scope.ts`, `hr-validation.ts`, migrations `0027`/`0028`, `hr-authorization-proof.test.ts`, and `hr-workflow-replay.test.ts` cover resource scopes, parent ownership, tenant/branch isolation, lifecycle guards, and replay behavior. | No new security bypass is established by this audit. Preserve backend authorization and current tenant/branch rules. Browser RBAC denial is included in HR-E2E-01; database proofs remain mandatory for branch and tenant isolation. |
 
 ### Milestone HR-E2E-01 acceptance record
@@ -169,7 +170,8 @@ end-to-end workflow completion.
   matrix, and this HR workflow test.
 - **Out of scope:** cross-tenant/branch proof is covered by the existing
   PostgreSQL authorization suite, not this browser scenario. Leave approval,
-  recruitment, payroll, ESS, and broader talent/compliance browser workflows
+  recruitment screening/interviews/offers/onboarding, approval-required
+  workflows, payroll, ESS, and broader talent/compliance browser workflows
   remain pending.
 
 ### Milestone HR-E2E-02 — Leave request and balance (verified)
@@ -194,4 +196,30 @@ end-to-end workflow completion.
   [run 46698757047](https://github.com/Sachin-Salgar/ERP/actions/runs/46698757047)
   passed on `773557518dbb4e5ef1038fc1ff3183ec6d56b410`, including PostgreSQL
   integration and the HR leave Browser E2E step.
+- **Migration impact:** none.
+
+### Milestone HR-E2E-03 — Recruitment requisition and application (verified)
+
+- **Scope:** the live Flutter UI creates/submits a requisition, creates a job
+  opening, creates a candidate, and submits an application against the approved
+  requisition.
+- **Negative cases:** a job opening and application against a draft requisition
+  are rejected with backend business-rule messages; a duplicate active
+  application is rejected and an API reload confirms only the original row
+  persists.
+- **Workflow boundary:** the CI fixture submitted the requisition to `APPROVED`.
+  This does not exercise an approval-required human task or establish behavior
+  for other branch workflow configurations.
+- **Determinism and cleanup:** fixed test identifiers run in the disposable
+  PostgreSQL Browser E2E database. Candidate/requisition IDs are obtained from
+  actual API-backed UI records.
+- **Local evidence:** targeted Flutter analysis and format check, backend
+  quality/lint, typecheck, 248 unit tests, backend build, seed syntax check, AI
+  workflow validation, and diff check passed. Local live browser execution is
+  unavailable because the supported integration database environment is not
+  configured.
+- **CI evidence:** Backend CI
+  [run 46705001959](https://github.com/Sachin-Salgar/ERP/actions/runs/46705001959)
+  passed on `c99cf2e94b7f43cad8a9d4d5f7d29efe9b4d0b25`; PostgreSQL integration
+  and the recruitment Browser E2E step passed.
 - **Migration impact:** none.
