@@ -714,3 +714,47 @@ Production hosting and operations remain a future decision.
 - **Historical independent finding:** at this checkpoint, the full dependency
   security audit still failed. It was subsequently remediated and verified as
   recorded in the current repository-audit verification above.
+
+
+## Main-branch audit remediation — 2026-12-01
+
+The independent audit of `main` is being remediated in draft PR
+[#61](https://github.com/Sachin-Salgar/ERP/pull/61). The changes are isolated
+on `fix/main-audit-remediation` and have not been merged.
+
+Implemented in the PR:
+- Workflow submissions fail closed for unsupported document types even when
+  no active policy exists or approval is disabled.
+- Workflow decision callbacks receive the document version captured at
+  submission. Sales submissions and callbacks reject stale versions across
+  quotations, orders, invoices, returns, and credit notes.
+- HR callback writes now lock the target record, short-circuit matching final
+  decisions, and reject conflicting final decisions. The existing PostgreSQL
+  regression proof covers leave replay; focused replay tests for the other HR
+  profiles remain outstanding.
+- The database provisioning contract and deployment/security guidance now
+  agree that privileged platform-administrator seeding uses
+  `DB_PROVISIONING_DATABASE_URL`, while `DATABASE_URL` remains the runtime
+  `erp_app` connection.
+- Dependency refresh proposes a reviewable automation PR instead of pushing
+  dependency changes directly to `main`; it limits routine updates to
+  declared semver ranges and explicitly dispatches validation against the
+  candidate branch revision.
+- Frontend CI builds the Flutter Web release artifact; the frontend README,
+  CI workflow inventory, Python runtime pin, and historical roadmap dates have
+  been reconciled.
+
+Validation and remaining governance:
+- Backend CI, Frontend CI, and AI Workflow Validation are running on PR #61;
+  no pass is claimed until the latest PR head has completed all required jobs.
+- The Vercel status check is independently rate-limited by the account's daily
+  deployment quota. This is not evidence of a Flutter build failure; the
+  release build is now checked in GitHub Actions.
+- The `main` branch still has no protection rule/ruleset. Configure this in
+  GitHub repository Settings after selecting the required status checks:
+  require pull requests, require Backend CI, Frontend CI, and AI Workflow
+  Validation to pass, block force pushes and branch deletion, and do not
+  require an approval count that a single-maintainer repository cannot satisfy.
+- Live Vercel environment configuration, remote backend reachability, and
+  production operational health remain outside repository CI evidence.
+
