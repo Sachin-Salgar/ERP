@@ -185,15 +185,19 @@ notifications. On `feat/hr-foundation-hardening`, Task 1 (HR resource-to-scope
 matrix, `hr-scope.ts`, migration `0027_hr_branch_scope_hardening.sql`,
 fail-closed branch context for branch/employee-scoped HR resources, parent FK
 branch/tenant validation, `grant-access` pre-validation, and
-`tests/integration/hr-authorization-proof.test.ts`) and Task 2 (focused replay
+`tests/integration/hr-authorization-proof.test.ts`), Task 2 (focused replay
 regression tests in `tests/integration/hr-workflow-replay.test.ts` for
 `HR_RECRUITMENT_REQUISITION`, `HR_ATTENDANCE_CORRECTION`, `HR_EMPLOYEE_REQUEST`,
 `HR_PAYROLL_REIMBURSEMENT`, and `HR_PAYROLL_LOAN`, plus `PostgresWorkflowRepository`
-`result_json` replay fix and `hr_payroll_loans` `PENDING` default) have been
-implemented. Local `typecheck`, `build`, `db:verify-recovery` (28 migrations),
-targeted ESLint, and unit tests (242/242) pass; PostgreSQL integration tests
+`result_json` replay fix and `hr_payroll_loans` `PENDING` default), and Task 3
+(`hr-validation.ts`, employee lifecycle transitions/transfer/rejoin, recruitment
+approval/vacancy guards, attendance punch/finalization guards, leave
+overlap/policy/encashment guards, payroll close loan-amortization, and
+`tests/unit/hr-domain-validation.test.ts` + `tests/integration/hr-domain-lifecycle.test.ts`)
+have been implemented. Local `typecheck`, `build`, `db:verify-recovery` (28
+migrations), targeted ESLint, and unit tests pass; PostgreSQL integration tests
 await CI execution (`TEST_DATABASE_URL` is not configured locally). HR remains
-PARTIAL until foundation validation and domain workflows complete.
+PARTIAL until CI PostgreSQL validation and Phase 2 Flutter/backend workflows complete.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The
