@@ -26,6 +26,7 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
     {'key': 'jobOpenings', 'label': 'Job Openings'},
     {'key': 'candidates', 'label': 'Candidates'},
     {'key': 'applications', 'label': 'Applications'},
+    {'key': 'candidateScreenings', 'label': 'Screenings'},
     {'key': 'interviews', 'label': 'Interviews'},
     {'key': 'jobOffers', 'label': 'Job Offers'},
   ];
@@ -169,6 +170,39 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
       await _run(
         () => widget.service.create('applications', values),
         'Application created',
+      );
+      return;
+    }
+
+    if (_section == 'candidateScreenings') {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final values = await showHrFormDialog(
+        context,
+        title: 'Record Candidate Screening',
+        fields: [
+          const HrFieldSpec(
+            key: 'candidate_id',
+            label: 'Candidate ID',
+            required: true,
+          ),
+          const HrFieldSpec(key: 'application_id', label: 'Application ID'),
+          HrFieldSpec(
+            key: 'screening_date',
+            label: 'Screening Date (YYYY-MM-DD)',
+            required: true,
+            initialValue: today,
+          ),
+          const HrFieldSpec(
+            key: 'notes',
+            label: 'Screening Notes',
+            multiline: true,
+          ),
+        ],
+      );
+      if (values == null) return;
+      await _run(
+        () => widget.service.create('candidateScreenings', values),
+        'Candidate screening recorded',
       );
       return;
     }
@@ -394,6 +428,18 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
                 ),
             ],
           ),
+        ),
+      );
+    }
+
+    if (_section == 'candidateScreenings') {
+      return Card(
+        child: ListTile(
+          title: Text('Screening • ${row['screening_date'] ?? ''}'),
+          subtitle: Text(
+            'Candidate: ${row['candidate_id'] ?? ''} • Application: ${row['application_id'] ?? '-'} • ${row['notes'] ?? ''}',
+          ),
+          trailing: HrStatusBadge(status: status),
         ),
       );
     }

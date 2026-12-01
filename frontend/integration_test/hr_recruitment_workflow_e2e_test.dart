@@ -23,6 +23,7 @@ const _candidateEmail = 'hr-recruitment-e2e@example.com';
 const _offerNo = 'HR-E2E-RECRUITMENT-OFFER-2026-001';
 const _offerDate = '2026-08-01';
 const _offerJoiningDate = '2026-09-01';
+const _screeningNotes = 'Browser acceptance screening notes';
 const _interviewType = 'TECHNICAL';
 const _evaluationNotes = 'Browser acceptance evaluation notes';
 
@@ -300,6 +301,60 @@ void main() {
             .length,
         1,
       );
+
+      await _switchSection(tester, 'Screenings');
+      await _waitFor(
+        tester,
+        find.text('No candidateScreenings records found.'),
+      );
+      final screeningDate = DateTime.now().toIso8601String().substring(0, 10);
+      await tester.tap(find.text('New Record'));
+      await _waitFor(tester, find.text('Record Candidate Screening'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(
+        fields.at(0),
+        '00000000-0000-4000-8000-000000000001',
+      );
+      await tester.enterText(fields.at(1), applicationId);
+      await tester.enterText(fields.at(2), screeningDate);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Save'),
+        ),
+      );
+      await _waitFor(tester, find.text('Candidate not found.'));
+      await hrService.load('candidateScreenings');
+      expect(hrService.data['candidateScreenings'], isEmpty);
+
+      await tester.tap(find.text('New Record'));
+      await _waitFor(tester, find.text('Record Candidate Screening'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), candidateId);
+      await tester.enterText(fields.at(1), applicationId);
+      await tester.enterText(fields.at(2), screeningDate);
+      await tester.enterText(fields.at(3), _screeningNotes);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Save'),
+        ),
+      );
+      await _waitFor(tester, find.text('Candidate screening recorded'));
+      await hrService.load('candidateScreenings');
+      expect(hrService.data['candidateScreenings'], hasLength(1));
+      final screening = hrService.data['candidateScreenings']!.single;
+      expect(screening['candidate_id'], equals(candidateId));
+      expect(screening['application_id'], equals(applicationId));
+      expect(screening['screening_date'].toString(), equals(screeningDate));
+      expect(screening['status'], equals('PENDING'));
+      expect(screening['notes'], equals(_screeningNotes));
 
       await _switchSection(tester, 'Interviews');
       await _waitFor(tester, find.text('No interviews records found.'));

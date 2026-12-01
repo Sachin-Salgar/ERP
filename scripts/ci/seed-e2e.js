@@ -168,6 +168,7 @@ async function main() {
       'hr.job_opening.read', 'hr.job_opening.create',
       'hr.candidate.read', 'hr.candidate.create',
       'hr.application.read', 'hr.application.create',
+      'hr.candidate_screening.read', 'hr.candidate_screening.create',
       'hr.interview.read', 'hr.interview.create',
       'hr.interview_evaluation.read', 'hr.interview_evaluation.create',
       'hr.job_offer.read', 'hr.job_offer.create', 'hr.job_offer.update',
