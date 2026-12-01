@@ -23,6 +23,8 @@ const _candidateEmail = 'hr-recruitment-e2e@example.com';
 const _offerNo = 'HR-E2E-RECRUITMENT-OFFER-2026-001';
 const _offerDate = '2026-08-01';
 const _offerJoiningDate = '2026-09-01';
+const _interviewType = 'TECHNICAL';
+const _evaluationNotes = 'Browser acceptance evaluation notes';
 
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
@@ -297,6 +299,89 @@ void main() {
             )
             .length,
         1,
+      );
+
+      await _switchSection(tester, 'Interviews');
+      await _waitFor(tester, find.text('No interviews records found.'));
+      final scheduledAt = DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 3))
+          .toIso8601String();
+      await tester.tap(find.text('New Record'));
+      await _waitFor(tester, find.text('Schedule Interview'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), applicationId);
+      await tester.enterText(fields.at(1), scheduledAt);
+      await tester.enterText(fields.at(2), _interviewType);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Save'),
+        ),
+      );
+      await _waitFor(tester, find.text('Interview scheduled'));
+      await _waitFor(tester, find.textContaining(_interviewType));
+
+      final interview = hrService.data['interviews']!.singleWhere(
+        (row) => row['application_id'] == applicationId,
+      );
+      final interviewId = interview['id'].toString();
+      expect(interview['interview_type'], equals(_interviewType));
+      expect(
+        DateTime.parse(interview['scheduled_at'].toString()).toUtc(),
+        equals(DateTime.parse(scheduledAt).toUtc()),
+      );
+
+      await hrService.load('interviewEvaluations');
+      expect(hrService.data['interviewEvaluations'], isEmpty);
+      await tester.tap(find.text('Evaluate'));
+      await _waitFor(tester, find.text('Record Interview Evaluation'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), 'not-a-number');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Save'),
+        ),
+      );
+      await _waitFor(tester, find.text('Score must be a finite number.'));
+      await hrService.load('interviewEvaluations');
+      expect(hrService.data['interviewEvaluations'], isEmpty);
+
+      await tester.tap(find.text('Evaluate'));
+      await _waitFor(tester, find.text('Record Interview Evaluation'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), '7.50');
+      await tester.enterText(fields.at(2), _evaluationNotes);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Save'),
+        ),
+      );
+      await _waitFor(tester, find.text('Interview evaluation recorded'));
+      await hrService.load('interviewEvaluations');
+      expect(hrService.data['interviewEvaluations'], hasLength(1));
+      final evaluation = hrService.data['interviewEvaluations']!.single;
+      expect(evaluation['interview_id'], equals(interviewId));
+      expect(double.parse(evaluation['score'].toString()), equals(7.5));
+      expect(evaluation['recommendation'], equals('HIRE'));
+      expect(evaluation['notes'], equals(_evaluationNotes));
+
+      await hrService.load('interviewEvaluations');
+      expect(hrService.data['interviewEvaluations'], hasLength(1));
+      expect(
+        hrService.data['interviewEvaluations']!.single['interview_id'],
+        equals(interviewId),
       );
 
       await _switchSection(tester, 'Job Offers');

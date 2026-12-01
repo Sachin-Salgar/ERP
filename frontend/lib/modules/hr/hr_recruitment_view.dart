@@ -270,10 +270,21 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
       ],
     );
     if (values == null) return;
+    final score = double.tryParse(values['score']!);
+    if (score == null || !score.isFinite) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          'Score must be a finite number.',
+          isError: true,
+        );
+      }
+      return;
+    }
     await _run(
       () => widget.service.create('interviewEvaluations', {
         'interview_id': interviewId,
-        'score': double.tryParse(values['score']!) ?? 0,
+        'score': score,
         'recommendation': values['recommendation']!.toUpperCase(),
         if (values['notes'] != null) 'notes': values['notes'],
       }),
