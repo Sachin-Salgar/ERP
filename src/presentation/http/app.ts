@@ -508,29 +508,29 @@ export async function createApplication(
     workflowService,
   );
   for (const documentType of ['HR_LEAVE_REQUEST','HR_RECRUITMENT_REQUISITION','HR_PAYROLL_RUN','HR_ATTENDANCE_CORRECTION','HR_EMPLOYEE_REQUEST','HR_PAYROLL_REIMBURSEMENT','HR_PAYROLL_LOAN']) {
-    workflowService.registerDocumentHandler(documentType, (context, documentId, status) =>
-      hrService.applyWorkflowDecision(context, documentType, documentId, status),
+    workflowService.registerDocumentHandler(documentType, (context, documentId, status, expectedVersion) =>
+      hrService.applyWorkflowDecision(context, documentType, documentId, status, expectedVersion),
     );
   }
   salesReturnWorkflowRef.current = workflowService;
   quotationWorkflowRef.current = workflowService;
   orderWorkflowRef.current = workflowService;
-  workflowService.registerDocumentHandler('SALES_RETURN', (context, documentId, status) =>
-    salesReturnService.applyWorkflowDecision(context as any, documentId, status),
+  workflowService.registerDocumentHandler('SALES_RETURN', (context, documentId, status, expectedVersion) =>
+    salesReturnService.applyWorkflowDecision(context as any, documentId, status, expectedVersion),
   );
-  workflowService.registerDocumentHandler('SALES_QUOTATION', (context, documentId, status) =>
-    quotationService.applyWorkflowDecision(context as any, documentId, status),
+  workflowService.registerDocumentHandler('SALES_QUOTATION', (context, documentId, status, expectedVersion) =>
+    quotationService.applyWorkflowDecision(context as any, documentId, status, expectedVersion),
   );
-  workflowService.registerDocumentHandler('SALES_ORDER', (context, documentId, status) =>
-    orderService.applyWorkflowDecision(context as any, documentId, status),
+  workflowService.registerDocumentHandler('SALES_ORDER', (context, documentId, status, expectedVersion) =>
+    orderService.applyWorkflowDecision(context as any, documentId, status, expectedVersion),
   );
   invoiceWorkflowRef.current = workflowService;
-  workflowService.registerDocumentHandler('SALES_INVOICE', (context, documentId, status) =>
-    invoiceService.applyWorkflowDecision(context as any, documentId, status),
+  workflowService.registerDocumentHandler('SALES_INVOICE', (context, documentId, status, expectedVersion) =>
+    invoiceService.applyWorkflowDecision(context as any, documentId, status, expectedVersion),
   );
   creditNoteWorkflowRef.current = workflowService;
-  workflowService.registerDocumentHandler('SALES_CREDIT_NOTE', (context, documentId, status) =>
-    creditNoteService.applyWorkflowDecision(context as any, documentId, status),
+  workflowService.registerDocumentHandler('SALES_CREDIT_NOTE', (context, documentId, status, expectedVersion) =>
+    creditNoteService.applyWorkflowDecision(context as any, documentId, status, expectedVersion),
   );
   const manufacturingExecutionService = new ManufacturingExecutionService(
     new PostgresManufacturingExecutionRepository(pool, config.TENANT_CONTEXT_KEY),
