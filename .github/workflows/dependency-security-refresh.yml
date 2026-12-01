@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
   pull-requests: write
 
 concurrency:
@@ -170,15 +171,27 @@ jobs:
           fi
           git commit -m "chore(deps): refresh and secure backend dependencies"
           branch="automation/dependency-security-refresh"
+          candidate_sha="$(git rev-parse HEAD)"
           git push --force origin "HEAD:refs/heads/$branch"
+
+          # GITHUB_TOKEN pushes/PR creation do not emit normal push or pull_request
+          # workflow events. Dispatch the required checks against this exact branch
+          # revision; the refresh job is serialized on main to avoid branch races.
+          remote_sha="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
+          test "$remote_sha" = "$candidate_sha"
+          gh workflow run backend-ci.yml --ref "$branch"
+          gh workflow run frontend-ci.yml --ref "$branch"
+          gh workflow run ai-workflow-validation.yml --ref "$branch"
+
           number="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')"
           if [[ -z "$number" ]]; then
             gh pr create \
               --base main \
               --head "$branch" \
               --title "chore(deps): refresh and secure dependencies" \
-              --body "Automated dependency refresh. The changes are limited to existing semver ranges, include npm/pnpm lockfile synchronization, and have passed the verification steps in the dependency refresh workflow. Merge only after the normal PR CI checks pass."
+              --body "Automated dependency refresh. The changes are limited to existing semver ranges and include npm/pnpm lockfile synchronization. Backend CI, Frontend CI, and AI Workflow Validation are dispatched against candidate commit $candidate_sha; merge only after all three checks pass on that exact commit."
           else
             gh pr view "$number" --json url --jq '"Updated dependency PR: " + .url'
           fi
+          echo "candidate_sha=$candidate_sha" >> "$GITHUB_OUTPUT"
           echo "changed=true" >> "$GITHUB_OUTPUT"
