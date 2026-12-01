@@ -66,9 +66,7 @@ jobs:
           npm install zod@^4.6.7 --save --ignore-scripts
           npm uninstall zod-to-json-schema --ignore-scripts
 
-      - name: Upgrade vulnerable test and migration toolchain
-        run: npm install --save-dev vitest@latest vite@latest drizzle-kit@latest --ignore-scripts
-
+      # npm update above respects declared semver ranges; major upgrades require a reviewed manifest change.
       - name: Clean install from regenerated npm lockfile
         run: npm ci
 
@@ -170,8 +168,8 @@ jobs:
           fi
           git commit -m "chore(deps): refresh and secure backend dependencies"
           git push origin "HEAD:refs/heads/$UPDATE_BRANCH"
-          gh pr create \\
-            --base main \\
-            --head "$UPDATE_BRANCH" \\
-            --title "chore(deps): refresh and secure backend dependencies" \\
+          gh pr create \
+            --base main \
+            --head "$UPDATE_BRANCH" \
+            --title "chore(deps): refresh and secure backend dependencies" \
             --body "Automated dependency refresh. This pull request contains the dependency and lockfile changes validated by the dependency security workflow. Merge only after the normal pull-request CI gates pass."
