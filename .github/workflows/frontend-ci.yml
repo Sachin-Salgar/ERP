@@ -22,3 +22,5 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      # Compile the production web bundle with a non-secret placeholder API origin.
+      - run: flutter build web --release --dart-define=API_BASE_URL=https://api.example.invalid --base-href=/
