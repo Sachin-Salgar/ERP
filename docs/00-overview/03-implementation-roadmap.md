@@ -309,7 +309,7 @@ and AI Workflow Validation
 [46580275742](https://github.com/Sachin-Salgar/ERP/actions/runs/46580275742)
 on commit `8a49bf71a93a1aa5ec5df267b5a5080c5a28b84f`.
 
-**2026-12-02 HR approval-path hardening:** removed unused service-level
+**2026-12-01 HR approval-path hardening:** removed unused service-level
 methods that could directly approve payroll runs or attendance regularizations.
 The HTTP approval actions submit to the canonical Workflow/BPM engine, and
 registered HR callbacks apply decisions. The focused HR unit tests (5), full
@@ -323,7 +323,7 @@ and AI Workflow Validation
 passed on implementation commit `9b41059339fe235fa2adf6c33580d8e86f6f25ca`.
 Backend CI included dependency audits, PostgreSQL integration, and Browser E2E.
 
-**2026-12-02 HR leave approval idempotency:** a replayed leave decision could
+**2026-12-01 HR leave approval idempotency:** a replayed leave decision could
 previously increment the balance and append a second usage transaction. The HR
 callback now locks the leave request and returns without repeating side effects
 when the same final status is already persisted. A PostgreSQL regression test
@@ -485,7 +485,7 @@ range 0–365). Finance-owned credit-exposure enforcement remains blocked until
 Finance publishes an authoritative receivables/settlement contract; Sales does
 not calculate exposure from Sales invoices.
 
-**2026-12-02 Sales workflow callback replay handling:** the five approved Sales
+**2026-12-01 Sales workflow callback replay handling:** the five approved Sales
 document profiles (Quotation, Order, Invoice, Return, and Credit Note) now
 return an already-final matching record instead of repeating its business
 lifecycle transition on callback replay. Focused unit tests cover both
