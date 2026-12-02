@@ -172,6 +172,12 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       effective_from: '2026-01-01',
       gross_monthly: 50000,
     });
+    await hrService.create(ctx, 'employeeSalary', {
+      employee_id: onboarded.employee.id,
+      salary_structure_id: structure.id,
+      effective_from: '2026-01-01',
+      gross_monthly: 50000,
+    });
     const loan = await hrService.create(ctx, 'payrollLoans', {
       employee_id: emp.id,
       loan_type: 'ADVANCE',
