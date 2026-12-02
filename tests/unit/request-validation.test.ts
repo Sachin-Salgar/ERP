@@ -74,5 +74,32 @@ describe('route request validation', () => {
       await app.close();
     }
   });
+
+  it('accepts a numeric payslip document version and rejects non-numeric versions', async () => {
+    const routeUrl = '/hr/payslips/:id/versions/:documentVersion/release';
+    const valid = await validationApp('POST', routeUrl);
+    try {
+      const response = await valid.app.inject({
+        method: 'POST',
+        url: '/hr/payslips/550e8400-e29b-41d4-a716-446655440000/versions/2/release',
+      });
+      expect(response.statusCode).toBe(200);
+      expect(valid.wasHandlerCalled()).toBe(true);
+    } finally {
+      await valid.app.close();
+    }
+
+    const invalid = await validationApp('POST', routeUrl);
+    try {
+      const response = await invalid.app.inject({
+        method: 'POST',
+        url: '/hr/payslips/550e8400-e29b-41d4-a716-446655440000/versions/current/release',
+      });
+      expect(response.statusCode).toBe(400);
+      expect(invalid.wasHandlerCalled()).toBe(false);
+    } finally {
+      await invalid.app.close();
+    }
+  });
 });
 

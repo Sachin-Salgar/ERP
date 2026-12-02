@@ -19,7 +19,18 @@ function toFastifyJsonSchema(schema: z.ZodType) {
 }
 
 const idParams = (names: string[]) =>
-  z.object(Object.fromEntries(names.map((name) => [name, name === 'code' || name === 'resource' ? z.string().min(1) : z.string().uuid()])));
+  z.object(
+    Object.fromEntries(
+      names.map((name) => [
+        name,
+        name === 'code' || name === 'resource'
+          ? z.string().min(1)
+          : name === 'documentVersion'
+            ? z.string().regex(/^\d+$/)
+            : z.string().uuid(),
+      ]),
+    ),
+  );
 
 export function schemaForRoute(method: string, url: string) {
   const normalizedUrl = url.replace(/^\/(?:api\/v\d+\/)?/, '/');
