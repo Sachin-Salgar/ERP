@@ -1037,10 +1037,10 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 - **Acceptance:** premature close rejected; replay has no duplicate effect; closed period resists unauthorized edits.
 
 ### HR-PAY-07 — Payslips and payroll statements
-- **Operations:** generate payslips, payroll register and bank-transfer statement; employee views own finalized payslip.
-- **Flow:** finalized result → secure document/report generation → authorized delivery.
-- **Rules:** no draft exposure; employee sees own payslip only; payment file is not proof of bank payment.
-- **Acceptance:** payslip matches payroll; cross-employee access denied; final version traceable.
+- **Operations:** generate payslips, payroll register and bank-transfer statement; explicitly release or withdraw individual or branch-scoped batches; employees view only their own currently released payslips.
+- **Flow:** approved Workflow/BPM payroll run → close/finalize → explicit authorized release → ESS disclosure; withdrawal is explicit and retains release history.
+- **Rules:** `DRAFT` and `FINALIZED` are hidden from ESS; `RELEASED` is visible only to its linked employee; `WITHDRAWN` is hidden and retained. Release requires a closed, approved payroll run and the dedicated `hr.payroll.payslip.release` permission; payroll, generic HR and manager permissions do not imply release. No automatic release or mandatory second approval. Tenant-configured separation of duties, when enabled, prevents the releaser from being the preparer or finalizer. Release-specific optional approval is not yet available: ADR-0043 does not currently authorize an `HR_PAYSLIP_RELEASE` document type, so the direct release action must not be represented as honoring a release-specific Workflow/BPM configuration. Corrections/reissues must preserve prior released versions and remain traceable; do not mutate a released payslip through generic CRUD.
+- **Acceptance:** unreleased/withdrawn and cross-employee records are not visible; authorized release and withdrawal are idempotent and audited with actor, tenant, time, period, employee, release version and authorization context; batch actions enforce the same branch and payroll gates.
 
 ### HR-PAY-08 — Loans, advances, reimbursements and adjustments
 - **Operations:** request/record loan or advance; define repayment schedule; submit reimbursement with evidence; approve; track balance.
@@ -1115,7 +1115,7 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ### HR-ESS-01 — Own profile and employee home
 - **Operations:** view own profile, branch, department, manager, employment summary and permitted document links.
 - **Flow:** authenticated user resolves through canonical identity-to-employee link → backend filters to linked employee → returns permitted fields.
-- **Rules:** unlinked user cannot use ESS; user cannot supply another employee ID to broaden access. Implementation status flags employee-vs-HR permission boundary as unresolved.
+- **Rules:** use separate ESS routes and `ess.*` permissions from generic HR routes and `hr.*` permissions. Resolve ownership only from the authenticated ERP identity-to-employee link; never accept a client-supplied employee ID as ownership proof. ESS availability is configurable by tenant policy, employee category and permissions. Unlinked users fail safely. Employees may see only allowlisted own fields returned by the backend; bank and government identifiers remain masked, compensation is limited to released own statements, and documents require explicit employee visibility. Medical, disciplinary, grievance, investigation and confidential-note data are hidden unless a specific policy and permission allow access.
 - **Acceptance:** API proves own-only access; unlinked and cross-employee attempts denied.
 
 ### HR-ESS-02 — Personal information change requests
@@ -1131,10 +1131,10 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 - **Acceptance:** test own/other/unlinked user, manager and unauthorized branch cases.
 
 ### HR-ESS-04 — Payslip and compensation self-service
-- **Operations:** list periods; view/download own finalized payslips and permitted salary/tax documents.
-- **Flow:** resolve employee link → locate finalized record → securely return document.
-- **Rules:** no draft payroll; no cross-employee access; mask sensitive values as policy requires.
-- **Acceptance:** own finalized payslip succeeds; other employee and unfinalized run denied.
+- **Operations:** list and view the authenticated employee's currently released payslips; future document download requires the governed employee-document visibility contract.
+- **Flow:** resolve employee link → select only released payslips from closed payroll runs → return the allowlisted statement and audit the read.
+- **Rules:** `DRAFT`, `FINALIZED` and `WITHDRAWN` remain hidden; no cross-employee or cross-tenant access; no salary-master disclosure. Release is a distinct, audited action and withdrawal hides the slip without deleting history.
+- **Acceptance:** own released payslip succeeds; unreleased, withdrawn, other-employee, unlinked, disabled-HR and unauthorized requests fail safely; release/withdrawal and ESS visibility are verified against PostgreSQL.
 
 ### HR-ESS-05 — Employee service requests
 - **Operations:** request employment/salary certificate, ID card, address correction, document copy or HR clarification; attach evidence; track response.
@@ -1370,7 +1370,7 @@ A table, service method, API route, navigation item or screen alone does not mak
 6. Browser E2E for representative PostgreSQL-backed end-to-end flows, negative cases and reload/persistence.
 7. Documentation reconciliation after implementation evidence exists.
 
-The companion implementation-status document remains authoritative for current evidence and blockers. Its bounded verified slices must remain distinct from this broader target. The current audit records HR as PARTIAL and identifies unresolved boundaries including approval-required recruitment, ESS employee-vs-HR authorization, missing-salary payroll policy, statutory breadth, payroll-to-Finance contract, HR/Workflow recovery, appraisal policy, training pass/certificate policy and compliance task recurrence. This specification does not silently resolve those decisions.
+This architecture document is authoritative for current requirements, status and evidence; the companion implementation-status document is only a pointer. Keep bounded verified slices distinct from the broader target. HR remains PARTIAL. Unresolved implementation or policy boundaries include approval-required recruitment, completion and acceptance of the approved ESS authorization contract, missing-salary payroll policy, statutory breadth, payroll-to-Finance contract, appraisal policy, training pass/certificate policy and compliance task recurrence. HR-INT-WF-01 is recorded as verified in Section 24. This specification does not silently resolve other open decisions.
 
 ## 20.19 Existing implementation preservation checklist
 
@@ -1521,6 +1521,18 @@ This is distributed ownership with controlled authority, not unrestricted distri
 
 These approved decisions close the business-policy questions listed above. They do not by themselves define every process-specific HR policy (for example, exact leave eligibility, payroll review thresholds, appraisal reviewers, recruitment panel composition or statutory applicability). Such process-specific values must be defined in the relevant HR policy/configuration before the corresponding workflow is implemented or enabled.
 
+### 21.12 Employee and ESS authorization — approved decision
+
+- Generic HR employee routes and permissions remain separate from ESS routes and `ess.*` permissions. Generic HR access requires explicit HR action permission and applicable tenant, branch, department, team, reporting, field/category and action scope. An employee record alone grants no generic HR access.
+- ESS ownership is resolved server-side from the authenticated ERP identity-to-employee relationship in the current tenant and branch. Client-supplied employee IDs in paths, queries or request bodies never establish ownership. Missing identity linkage fails safely.
+- Employees may read and manage only their own permitted data. Managers use separately authorized manager routes and configured reporting scope; manager status alone grants no salary, bank, government-identifier or confidential-record visibility.
+- The employee-visible profile is an explicit backend allowlist. It may include employee number, basic identity, date of birth, permitted contacts/address/emergency contacts, organization and employment summary, reporting information, work location, assigned shift, permitted attendance, own leave information, explicitly released own payslips and explicitly shared own documents, subject to tenant policy, employee category and field/category permissions. Fields not explicitly returned by the backend are not made visible.
+- Ordinary profile responses never return full bank account numbers or government identifiers. Bank details are masked; government identifiers are masked and full values require a distinct explicitly authorized and audited operation. Compensation access is restricted to released own payslips/statements, not salary-master or internal payroll configuration.
+- Medical records, disciplinary records, grievances, investigations, confidential HR notes and other sensitive categories are excluded from ordinary ESS responses unless a specific policy and permission explicitly authorizes them.
+- List, detail, search, update, delete, export, and document operations enforce backend authorization, tenant/branch/reporting scope, field/category filtering and audit requirements. Flutter route hiding is supplementary only. Sensitive reads, changes, downloads and protected disclosures use the existing audit platform.
+- ESS permissions do not imply employee-master update authority. Requests do not themselves alter employee master or payroll data; the authorized change/verification/approval path remains in force.
+- Payslip publication is a distinct tenant-authorized operation. A tenant must explicitly configure its separation-of-duties setting before any release operation; an absent policy fails closed rather than assuming a default. Only `hr.payroll.payslip.release` can publish and only `hr.payroll.payslip.withdraw` can withdraw; neither employee self-service, generic HR access nor manager access implies either permission. Release requires a Workflow-approved and closed payroll run. The dedicated release history stores immutable statement snapshots and actor, tenant, period, employee, release version, policy version and authorization context. A release-specific optional Workflow/BPM approval requires the governed `HR_PAYSLIP_RELEASE` document type, which ADR-0043 does not currently authorize; do not claim tenant-configured second release approval is supported. Corrections/reissues must use a controlled payroll correction path, retain prior release versions and create a traceable new version; no such correction/reissue operation is yet implemented.
+
 
 ## 23. Consolidated HR Functional Policy Decisions
 
@@ -1588,7 +1600,7 @@ All Q24–Q31 selections are **D — configurable** by employee category, grade,
 - **Q28:** configure validation severity. Blocking errors prevent finalization; warnings require authorized acknowledgement, reason and audit.
 - **Q29:** configure correction through next-period adjustment, supplementary/off-cycle run or controlled reversal/replacement. Finalized payroll history remains immutable.
 - **Q30:** configure the Finance posting trigger within the approved HR-to-Finance contract, after required approval/finalization gates. HR must not write Finance-owned persistence directly.
-- **Q31:** configure payslip draft/approved/final visibility and publication event; label status clearly and do not expose final payslips prematurely.
+- **Q31:** configure payslip visibility and publication event. The approved release lifecycle is `DRAFT` → `FINALIZED` → explicit `RELEASED`, with explicit `WITHDRAWN` retaining history. Tenant policy controls separation of duties; the system does not auto-release. A release-specific second approval is not mandatory; optional Workflow/BPM configuration is pending authorization of an `HR_PAYSLIP_RELEASE` type in ADR-0043.
 
 ### 23.7 Indian statutory compliance
 
@@ -1699,7 +1711,7 @@ The current overall HR status is **PARTIALLY IMPLEMENTED**. Do not change the ov
 | Attendance and shifts | PARTIALLY IMPLEMENTED | Punches, attendance corrections/regularization, missing-punch handling, imports, evaluation/finalization and bounded scope tests exist. | Complete shift/calendar policy administration, device integration adapters where selected, cross-midnight rules, overtime policy/approval and full employee/manager/HR acceptance. |
 | Leave and holidays | PARTIALLY IMPLEMENTED | Leave policies, balances, requests, overlap validation, accrual/policy runs, encashment, calendar and bounded workflow replay/Browser E2E exist. | Full policy configuration, holiday interactions, cancellation/return-to-work rules, notification/calendar coverage and full approval acceptance under active configured workflows. |
 | Compensation and payroll | PARTIALLY IMPLEMENTED | Salary structures/assignments, payroll calculation, validation, payslips, approval/close/reversal paths and bounded Browser E2E exist. | Resolve employees without effective salary, statutory breadth and configuration, complete payroll controls, Finance posting contract, disbursement integration and complete payroll acceptance. |
-| ESS and employee requests | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Employee-linked ESS data retrieval exists. | Separate employee self-access from HR branch-scoped access; define permission model and prove direct API/browser denial for another employee and unauthorized fields. |
+| ESS and employee requests | PARTIALLY IMPLEMENTED | Separate `/ess/me` and `/hr/*` routes, independent permission namespaces, authenticated identity-to-employee ownership lookup, allowlisted/masked profile data, own-request operations, direct-report manager reads, sensitive-read audit events, and separate Flutter navigation exist. Migration `0033_hr_ess_authorization` adds access permissions. Migration `0034_hr_payslip_release` adds an explicit tenant-configured release/withdraw lifecycle, individual and branch-batch endpoints, immutable release snapshots, policy audit, payroll actor tracking, and ESS filtering to released payslips; Flutter exposes policy configuration and individual release/withdraw actions. The new PostgreSQL proof has not run locally or in post-change CI. | Complete configured department/team/reporting scope, correction/reissue versioning, employee-visible document access and download, and remaining tenant/branch/authorization coverage. Run PostgreSQL/API tests and exact-commit CI before completion; no ESS search/export/download routes currently exist. |
 | Performance and appraisal | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Performance cycles/goals and persistence/UI entry points exist. | Define reviewer assignment, self/manager/peer assessments, rating scale, review states, calibration, outcome/development-plan lifecycle and acceptance. |
 | Learning, training and certification | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Programs, enrollments and completion paths exist. | Remove hard-coded pass threshold; define program-specific assessment/scoring/certification rules, batch creation, certificate issuance/renewal and acceptance. |
 | Employee relations and engagement | PARTIALLY IMPLEMENTED / UNVERIFIED | Some employee-relations, grievance, warning and investigation resource surfaces exist. | Verify complete confidential lifecycle, restricted field/document access, investigation state transitions, evidence retention and role/scope acceptance. |
@@ -1716,7 +1728,7 @@ These findings must be tracked against the corresponding feature IDs in Section 
 |---|---|---|---|
 | HR-INT-FIN-01 | P1 — BLOCKED — PLATFORM CONTRACT | HR stages payroll posting requests in HR-owned `hr_finance_postings`; the Finance posting adapter/contract for payroll is not established by the reviewed implementation. | Finance must define accepted payroll journal payload, account mapping ownership, idempotency key, posting/rejection response, retry, reversal and reconciliation. HR must use that contract and must not write Finance-owned tables. Test success, rejection, retry, duplicate delivery and reversal. |
 | HR-INT-WF-01 | P1 — RESOLVED FOR THE BOUNDED HR SUBMISSION PATH; CI VERIFIED | HR submission and canonical Workflow creation, decision callbacks, and their HR lifecycle effects use the existing shared PostgreSQL UnitOfWork. | Implementation and PostgreSQL proof are recorded below. This is not distributed atomicity across independent databases/services. |
-| HR-ESS-01 | P1 — BLOCKED — BUSINESS DECISION | Employee ESS and generic HR employee-request reads share permission surfaces; generic list scoping and Flutter route gates do not yet establish the intended employee-vs-HR boundary. | Define distinct employee self-scope and HR operational scope, permissions and field restrictions. Prove an employee can access only their own allowed data through direct APIs, and cannot read another employee or sensitive fields. |
+| HR-ESS-01 | P1 — PARTIALLY IMPLEMENTED | Separate HR/ESS routes, identity-linked own access, field allowlisting/masking, own requests, manager-specific routes, audit hooks and Flutter navigation are implemented in the worktree. The explicit payslip release/withdraw API and tenant policy, append-only snapshots, preparer/finalizer separation checks, and ESS visibility gate are also implemented but not PostgreSQL/CI verified. Migration `0034_hr_payslip_release` is additive and forward-only. | Resolve the governed optional release-approval integration (ADR-0043 does not list `HR_PAYSLIP_RELEASE`); implement a governed correction/reissue path that retains prior releases and creates a traceable new version; complete configured department/team/reporting scopes and employee-visible document access/download; test cross-tenant/branch, revoked permission, batch, duplicate, withdrawal, reissue and ESS visibility with PostgreSQL; run exact-commit CI before changing status. |
 | HR-REC-APP-01 | P1 — BLOCKED — BUSINESS DECISION / PLATFORM CONTRACT | Approval-required recruitment has no complete authoritative approval profile and approver task discovery/decision UX. A fixture without an active required-approval definition reaches APPROVED. | Define tenant-configurable recruitment approval profiles and task interaction using Workflow/BPM. Test requester, approver, unauthorized actor, branch scope, delegation, rejection/resubmission and replay. |
 | HR-PAY-SAL-01 | P1 — BLOCKED — BUSINESS DECISION | Payroll calculation can include active employees without an effective salary assignment and substitute zero. Intended treatment is not established. | Define whether payroll calculation blocks the run, excludes the employee with an actionable validation, or permits an explicitly configured zero-pay case. Test each selected rule. Never silently create an unexplained zero payslip. |
 | HR-PERF-01 | P1 — BLOCKED — BUSINESS DECISION | Full appraisal assessment lifecycle is not implemented/verified; reviewer assignment, rating scale and transitions are not defined. | Define versioned appraisal policy and reviewer lifecycle; implement self/manager/peer flows, authorized review, historical outcomes and development plans; test scope and conflicts. |
@@ -1762,6 +1774,20 @@ distributed atomicity, cross-database recovery, or a new outbox/worker. HR
 remains PARTIAL overall; the unrelated Finance, ESS, recruitment, and HR
 business-policy blockers below remain open.
 
+**Proposed ADR-0044 — non-authoritative:** A proposal to add optional
+`HR_PAYSLIP_RELEASE` Workflow/BPM support has been prepared for unanimous
+Architecture Review Board review and submitted in
+[#65](https://github.com/Sachin-Salgar/ERP/issues/65). It preserves the
+approved default of no additional release approval, mandatory payroll
+approval/closure, and a separately permissioned release action. Until
+unanimous approval is documented,
+ADR-0043 remains unchanged: the document type is unsupported, no Workflow
+profile or migration may register it, and tenant-configured release-specific
+approval is unavailable. The proposal does not resolve or implement payroll
+correction/reissue modes. See
+[ADR-0044](../10-adr/0044-hr-payslip-release-workflow.md); this proposal is not
+an authoritative HR policy or implementation authorization.
+
 ### 24.6 Requirement-level execution order
 
 The AI agent shall work in this order unless a dependency requires an earlier task:
@@ -1770,9 +1796,10 @@ The AI agent shall work in this order unless a dependency requires an earlier ta
 2. **Cross-module contracts and consistency** — HR-INT-WF-01 is completed for
    the bounded submission path; Finance payroll posting and event ownership
    remain.
-3. **Security and ESS** — HR-ESS-01 is the next slice but remains blocked on
-   the employee-vs-HR authorization and field-visibility decision; then
-   continue with sensitive fields and branch/reporting scope.
+3. **Security and ESS** — HR-ESS-01 is in progress under the approved
+   employee-vs-HR and field-visibility decision recorded in Section 21.12.
+   Complete its remaining backend scope, document/payslip, negative-test and
+   CI evidence before moving to the next ordered slice.
 4. **Employee master and organization** — complete configurable ownership, categories, effective dates and hierarchy.
 5. **Recruitment and onboarding** — approval-required recruitment and complete lifecycle.
 6. **Attendance, shifts and leave** — configurable operational policies and end-to-end flows.

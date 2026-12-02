@@ -276,15 +276,25 @@ distributed transaction across independent databases/services and not a new
 outbox or background recovery worker. The guarantee depends on these operations
 continuing to use the same pool and ambient tenant-scoped UnitOfWork.
 
-**Next implementation gate — HR-ESS-01 (BLOCKED — BUSINESS DECISION):** The
-authoritative HR contract establishes identity-linked, own-employee retrieval,
-but does not resolve the employee-vs-HR permission boundary or all
-employee-visible versus HR-only fields and employee-request list scope. Do not
-implement or infer those authorization rules. Request the missing decision
-before proceeding with ESS; after it is resolved, continue the ordered HR
-backlog. HR-E2E-09 recruitment approval policy/task UX, Finance posting,
-compliance recurrence, and other listed HR policy gaps also remain open; HR
-remains PARTIAL.
+**HR-ESS-01 — IN PROGRESS (BUSINESS DECISIONS APPROVED):** The user-approved
+employee-vs-HR route/permission separation and employee-visible field rules are
+recorded in Section 21.12 of the authoritative HR architecture. The worktree
+now contains separate ESS endpoints, identity-linked own-record resolution,
+field filtering/masking, manager direct-report endpoints, audit hooks, a
+permission migration, a separate Flutter route, a PostgreSQL/API proof, and a
+new explicit payslip release/withdrawal slice with tenant policy, immutable
+release history and ESS visibility filtering. The release proof and existing
+ESS proof are not locally executable because `TEST_DATABASE_URL` is not
+configured; no post-change CI run exists. Do not mark the feature complete:
+correction/reissue versioning, configured reporting scopes, employee-visible
+document access/download, and complete negative/API coverage remain to be
+implemented or verified. Optional release-specific Workflow/BPM approval is
+the subject of Proposed ADR-0044, submitted in
+[#65](https://github.com/Sachin-Salgar/ERP/issues/65), pending unanimous
+Architecture Review Board approval. Until approval is documented, ADR-0043
+remains unchanged and `HR_PAYSLIP_RELEASE` must not be registered or activated.
+HR-E2E-09 recruitment approval policy/task UX, Finance posting, compliance
+recurrence, and other HR policy gaps also remain open; HR remains PARTIAL.
 
 **Entitlement policy selected:** only catalog modules marked `is_core=true`
 are enabled by default for newly bootstrapped tenants. Non-core modules require
@@ -304,10 +314,10 @@ defines duplicate-sweep or task-resolution semantics or claims statutory/legal
 compliance.
 
 **Next implementation gate:** HR-INT-WF-01 is completed and CI-verified.
-HR-ESS-01 is the next ordered slice, but its employee-vs-HR permission and
-field-visibility decision is unresolved; request that decision before
-implementation. Continue with the remaining ordered HR backlog only when its
-required decisions are established for
+HR-ESS-01 is the current ordered slice under the approved authorization and
+field-visibility decisions; finish and verify its remaining acceptance
+criteria before advancing. Continue with the remaining ordered HR backlog only
+when its required decisions are established for
 approval-required recruitment (HR-E2E-09), appraisal lifecycle (HR-PERF-01),
 training assessment and certification (HR-TRAIN-01), compliance recurrence
 (HR-COMP-01), and Finance payroll posting (HR-FIN-01). Until then, keep HR
@@ -317,9 +327,11 @@ HR-BIZ-01 audit evidence: performance has cycle/goal entry points but no
 verified assessment lifecycle; training has program/enrollment/completion
 surfaces but batch creation is not exposed and assessment/certificate rules
 are not authoritative; compliance generates expiry tasks but task resolution
-is unverified and repeated sweeps can create duplicate tasks; ESS remains
-blocked by HR-ESS-01, and active-policy recruitment remains blocked by
-HR-E2E-09. The compliance duplicate/reopen semantics, appraisal transitions,
+is unverified and repeated sweeps can create duplicate tasks; ESS is partially
+implemented under the approved HR-ESS-01 decisions, with payslip release code
+added but awaiting PostgreSQL/CI verification and correction/reissue, scope,
+and document-access gaps remaining; active-policy recruitment remains
+blocked by HR-E2E-09. The compliance duplicate/reopen semantics, appraisal transitions,
 training pass/certificate rules, and ESS/recruitment authorization contracts
 need authoritative decisions before implementation. Do not invent these rules.
 
@@ -367,10 +379,9 @@ rating scale or approval decision. HR-E2E-06 payroll calculation/review is
 verified on commit `0601eae` in Backend CI
 [run 46725254805](https://github.com/Sachin-Salgar/ERP/actions/runs/46725254805).
 It does not resolve HR-PAY-01, add statutory behavior, close payroll, or stage
-Finance posting. HR remains PARTIAL. Employee ESS acceptance is blocked by
-HR-ESS-01 until the role/route authorization contract is resolved; do not
-grant employee users a permission that also exposes branch-scoped HR request
-lists without an authoritative rule.
+Finance posting. HR remains PARTIAL. Employee ESS acceptance is tracked under
+HR-ESS-01 and must use the approved separate route/permission contract; do not
+grant employee users access to branch-scoped HR request lists.
 The next Sales credit-exposure unit remains blocked until Finance publishes an
 authoritative receivable-balance and settlement contract. Sales must not
 estimate exposure from its own invoices or query Finance tables.
@@ -406,11 +417,13 @@ Frontend CI [46672494516](https://github.com/Sachin-Salgar/ERP/actions/runs/4667
 and AI Workflow Validation
 [46672494387](https://github.com/Sachin-Salgar/ERP/actions/runs/46672494387)
 passed, including PostgreSQL 18 integration, Browser E2E, typecheck, lint,
-Docker build, Flutter tests/release build, and AI workflow validation. HR
-remains PARTIAL overall pending cross-service HR/Workflow consistency
-resolution, approval-required recruitment acceptance, broader
-payroll policy/statutory coverage, ESS authorization resolution, and an
-authoritative downstream Finance payroll-posting contract.
+Docker build, Flutter tests/release build, and AI workflow validation. At that
+CI checkpoint HR remained PARTIAL pending cross-service HR/Workflow
+consistency, approval-required recruitment acceptance, broader payroll
+policy/statutory coverage, ESS authorization resolution, and an authoritative
+downstream Finance payroll-posting contract. HR-INT-WF-01 has since been
+verified, and the ESS authorization decision has since been approved; current
+HR-ESS-01 implementation and remaining acceptance criteria are recorded above.
 The leave request/balance, bounded requisition/application/onboarding, employee
 lifecycle, payroll calculation/review, interview scheduling/evaluation, and
 candidate-screening browser slices below are verified in Backend CI.
@@ -490,13 +503,20 @@ Audit findings:
   authoritative Workflow profile and deterministic CI fixture for
   approval-required recruitment. Add browser coverage only for documented
   states/transitions; otherwise record the missing contract/fixture as a
-  blocker. HR-ESS-01 is the next ordered slice, subject to its own unresolved
-  employee-vs-HR authorization decision.
-- **HR-ESS-01 (P1, blocked):** resolve how employee-self-service permissions
-  differ from branch-level HR access before granting `hr.employee_request.read`
-  to employee users. The dedicated ESS endpoint is caller-linked, but the
-  generic employee-request list is branch-scoped and the current leave route
-  requires `hr.leave_request.read`; do not infer a safe role/route contract.
+  blocker. HR-ESS-01 is the current ordered slice under its approved
+  employee-vs-HR authorization and field-visibility decisions.
+- **HR-ESS-01 (P1, partially implemented):** distinct `ess.*` permissions and
+  `/ess/me` routes now resolve the authenticated employee and scope own
+  profile/request operations; generic `/hr/*` routes retain HR permissions.
+  The Flutter route is separate. A separate tenant-configured release/withdraw
+  lifecycle now filters ESS payslips and records immutable snapshots. Complete
+  correction/reissue versioning, configured organizational scope,
+  shared-document behavior, remaining security coverage, PostgreSQL tests and
+  exact-commit CI before marking complete. Release-specific optional approval
+  remains gated by Proposed ADR-0044
+  ([#65](https://github.com/Sachin-Salgar/ERP/issues/65)); ADR-0043 does not
+  currently list `HR_PAYSLIP_RELEASE`, and no implementation or active profile
+  is authorized before unanimous Board approval.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently

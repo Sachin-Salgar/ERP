@@ -33,8 +33,9 @@ evaluation linkage and rejects malformed score input without persistence. The
 payroll evidence verifies a configured-salary run, not statutory behavior,
 payroll close, Finance posting, or the unresolved no-effective-salary policy.
 This branch evidence does not change the current `main` baseline or HR's
-overall **PARTIAL** state. Approval-required recruitment and ESS authorization
-remain open; see the HR implementation-status audit.
+overall **PARTIAL** state. Approval-required recruitment remains open; the ESS
+authorization decision is now approved, with implementation and verification
+tracked in the current `feat/hr-completion` worktree below.
 
 On `feat/hr-completion`, HR-INT-WF-01 now uses the existing shared PostgreSQL
 `UnitOfWork` for HR submission, Workflow state, audit and escalation scheduling,
@@ -46,8 +47,30 @@ passed on the exact implementation commit
 54 tests, all eight configured Browser E2E steps, quality/typecheck/unit/build/
 container checks and dependency audits. No migration was required. This is a
 single shared-database transaction/replay contract, not distributed
-atomicity or an outbox worker. HR remains PARTIAL overall; ESS authorization,
-Finance posting and the other documented policy gaps remain open.
+atomicity or an outbox worker. HR remains PARTIAL overall; HR-ESS-01
+implementation/acceptance, Finance posting and the other documented policy
+gaps remain open.
+
+**HR-ESS-01 decision and implementation update:** The employee-vs-HR route and
+permission boundary, identity-derived own-employee scope, profile allowlist,
+masked bank/government identifiers, manager-specific reporting access, and
+sensitive-read audit requirements are approved in Section 21.12 of
+`08-hr-module-architecture.md`. The worktree adds separate ESS endpoints and
+Flutter navigation, permission migration `0033_hr_ess_authorization`, and
+`tests/integration/hr-ess-authorization.test.ts`. A further in-progress slice
+adds explicit individual/batch payslip release and withdrawal, a tenant policy
+for separation of duties, immutable release snapshots, payroll actor tracking,
+ESS visibility filtering and Flutter controls under migration
+`0034_hr_payslip_release`. These changes are not yet verified: local PostgreSQL
+integration is blocked because `TEST_DATABASE_URL` is not configured and no
+GitHub Actions run exists for the worktree changes. Correction/reissue
+versioning and employee-visible document access/download remain unimplemented.
+Optional release-specific Workflow/BPM approval is not supported until Proposed
+ADR-0044 is unanimously approved by the Architecture Review Board and
+implemented (review requested in
+[#65](https://github.com/Sachin-Salgar/ERP/issues/65)). ADR-0043 remains
+unchanged and does not authorize an `HR_PAYSLIP_RELEASE` document type. Do not
+treat this feature as complete or CI-proven.
 
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)
