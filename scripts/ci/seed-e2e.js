@@ -19,7 +19,7 @@ const ADMIN_EMAIL = 'e2e@example.com';
 const LIMITED_EMAIL = 'e2e-limited@example.com';
 const PASSWORD = 'Password123!';
 
-const CORE_MODULES = [
+const E2E_MODULES = [
   ['core', 'Core Platform', 'Administration', true, 1],
   ['security', 'Security', 'Administration', true, 2],
   ['branch', 'Branches', 'Administration', true, 3],
@@ -40,7 +40,7 @@ async function main() {
     await client.query('BEGIN');
     await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [TENANT_ID]);
 
-    for (const [code, name, moduleGroup, isCore, sortOrder] of CORE_MODULES) {
+    for (const [code, name, moduleGroup, isCore, sortOrder] of E2E_MODULES) {
       await client.query(
         `INSERT INTO modules (id, code, name, module_group, is_core, sort_order)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -62,7 +62,7 @@ async function main() {
       `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
        SELECT $1, m.id, true, NOW() FROM modules m WHERE m.code = ANY($2)
        ON CONFLICT (tenant_id, module_id) DO UPDATE SET enabled = true, disabled_at = NULL`,
-      [TENANT_ID, CORE_MODULES.map(([code]) => code)],
+      [TENANT_ID, E2E_MODULES.map(([code]) => code)],
     );
 
     await client.query(

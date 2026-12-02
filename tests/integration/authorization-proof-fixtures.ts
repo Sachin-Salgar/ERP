@@ -50,6 +50,28 @@ export function seed(name: string, permissions: string[]) {
   };
 }
 
+export async function enableTenantModulesForFixture(pool: Pool, tenantId: string, moduleCodes: string[]): Promise<void> {
+  const catalogResult = await pool.query<{ code: string }>(
+    'SELECT code FROM modules WHERE code = ANY($1::text[])',
+    [moduleCodes],
+  );
+  const catalogCodes = new Set(catalogResult.rows.map(({ code }) => code));
+  const missingCodes = moduleCodes.filter((code) => !catalogCodes.has(code));
+  if (missingCodes.length > 0) {
+    throw new Error(`Unknown module codes in integration fixture: ${missingCodes.join(', ')}`);
+  }
+
+  await pool.query(
+    `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
+     SELECT $1, id, true, NOW()
+       FROM modules
+      WHERE code = ANY($2::text[])
+     ON CONFLICT (tenant_id, module_id) DO UPDATE
+       SET enabled = true, enabled_at = NOW(), disabled_at = NULL, disabled_by = NULL`,
+    [tenantId, moduleCodes],
+  );
+}
+
 export async function fixture() {
   const pool = createIntegrationFixturePool();
   const adminPool = createIntegrationAdminPool();
@@ -64,6 +86,10 @@ export async function fixture() {
   const tenantA = await bootstrap.bootstrapTenant(tenantASeed);
   const tenantB = await bootstrap.bootstrapTenant(tenantBSeed);
   const missing = await bootstrap.bootstrapTenant(missingSeed);
+  const proofModules = ['crm', 'workflow', 'inventory', 'sales', 'purchase', 'manufacturing'];
+  await enableTenantModulesForFixture(pool, tenantA.tenantId, proofModules);
+  await enableTenantModulesForFixture(pool, tenantB.tenantId, proofModules);
+  await enableTenantModulesForFixture(pool, missing.tenantId, proofModules);
   const config = parseAppConfig({
     ...process.env, NODE_ENV: 'test', APP_NAME: 'new-erp-final', HOST: '127.0.0.1', PORT: '3001',
     API_PREFIX: '/api/v1', LOG_LEVEL: 'info', DATABASE_URL: databaseUrl!, DATABASE_POOL_MIN: '1', DATABASE_POOL_MAX: '10',

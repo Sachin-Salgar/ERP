@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-02 (Workflow entitlement/grouping audit and HR Browser E2E repeatability work; CI pending)
+**Last reconciled:** 2026-12-02 (core-only tenant module defaults, Workflow permission grouping, and HR Browser E2E repeatability; CI pending)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -48,18 +48,24 @@ Workflow read-permission alignment, and HR-E2E-10 payroll close acceptance are
 verified; HR-E2E-09 is blocked by the missing recruitment approval-policy/
 task-UX contract. The 2026-12-02 branch audit found that Workflow permissions
 were grouped under Core despite a distinct non-core Workflow module; migration
-0029 and a regression test correct the grouping. The new-tenant entitlement
-default remains unresolved: bootstrap enables every catalog module, but no
-plan-to-module policy exists. HR Browser E2E test data uses run-specific keys
-and assertions scoped to each test's own records. Backend CI
+0029 and regression assertions correct the grouping. The selected new-tenant
+default is to enable only catalog modules marked `is_core=true`; optional
+modules require explicit tenant entitlement, with no plan-to-module mapping
+inferred. Application bootstrap, the database trigger, and the custom-tenant
+seed path now follow this policy. Migration 0030 changes future bootstrap
+behavior only; existing tenant grants remain untouched. HR remains defaulted
+on because its catalog row is core, while Workflow remains opt-in. HR Browser
+E2E test data uses run-specific keys and assertions scoped to each test's own
+records. Local typecheck, lint, unit tests, build, migration-recovery
+verification, seed syntax, and diff checks passed; PostgreSQL integration and
+Browser E2E require the configured CI database. The prior Backend CI
 [run 46795174028](https://github.com/Sachin-Salgar/ERP/actions/runs/46795174028)
-on `f946e283f8b201847d88bb9a2a176fec7a09223d` failed at the production-image
-Trivy scan: four HIGH OpenSSL findings in Alpine 3.24.4; PostgreSQL integration
-and Browser E2E jobs were skipped. AI Workflow Validation
+failed at the production-image Trivy scan: four HIGH OpenSSL findings in Alpine
+3.24.4, so PostgreSQL integration and Browser E2E were skipped. The new
+implementation's CI verification is pending. AI Workflow Validation
 [run 46795186891](https://github.com/Sachin-Salgar/ERP/actions/runs/46795186891)
-passed. The unrelated base-image findings are not changed in this HR/Workflow
-scope; permission grouping and browser repeatability remain unverified by CI.
-HR and Sales remain partial modules.
+passed on the earlier reviewed commit. The unrelated base-image findings are
+not changed in this HR/Workflow scope. HR and Sales remain partial modules.
 
 ### Historical validation evidence captured on referenced refs
 
@@ -184,26 +190,34 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Current branch update — 2026-12-02 (CI verification blocked):** Workflow permission
-grouping is aligned with the separate `workflow` catalog module through the
-seed correction, additive migration `0029_workflow_permission_module_group`,
-and permission-inventory/module-gate regression assertions. HR Browser E2E
-business identifiers are run-specific, UI actions target test-owned records,
-and negative/persistence assertions are scoped to records created by the
-current test; PostgreSQL persistence checks and CI ordering remain intact.
-Migration verification and local checks passed. Backend CI
+**Current branch update — 2026-12-02 (local validation passed; CI pending):**
+Workflow permission grouping is aligned with the separate `workflow` catalog
+module through the seed correction, additive migration
+`0029_workflow_permission_module_group`, and permission-inventory/module-gate
+regression assertions. HR Browser E2E business identifiers are run-specific,
+UI actions target test-owned records, and negative/persistence assertions are
+scoped to records created by the current test; PostgreSQL persistence checks
+and CI ordering remain intact. The selected default enables only modules whose
+catalog row has `is_core=true`; optional modules require explicit entitlement,
+and subscription plans remain unmapped. Application bootstrap, trigger
+behavior, and manual tenant seeding now align. Additive migration
+`0030_core_only_tenant_module_defaults` affects future tenants only and does
+not rewrite existing entitlements. HR is currently core; Workflow is optional.
+Local typecheck, lint, 248 unit tests, build, migration-recovery verification,
+E2E seed syntax, and diff checks passed. `TEST_DATABASE_URL` is not configured
+locally, so PostgreSQL integration tests and live Browser E2E were not run.
+The prior Backend CI
 [run 46795174028](https://github.com/Sachin-Salgar/ERP/actions/runs/46795174028)
 failed in the pre-test production-image scan on four HIGH OpenSSL findings;
-its PostgreSQL integration and Browser E2E jobs did not run. Keep the
-permission-grouping and browser-repeatability changes unverified until those
-checks execute successfully.
+its PostgreSQL integration and Browser E2E jobs did not run. CI for this
+implementation is pending; do not treat database regressions as verified until
+the relevant jobs execute successfully.
 
-**Entitlement decision required:** tenant bootstrap currently enables every
-catalog module, while the database trigger's defaults and optional-module
-architecture do not establish whether that broad grant is intentional. The
-subscription model has no plan-to-module mapping. Do not change new-tenant
-entitlement behavior until the product owner selects the intended default
-policy; HR-SEC-06 records the evidence and required regression acceptance.
+**Entitlement policy selected:** only catalog modules marked `is_core=true`
+are enabled by default for newly bootstrapped tenants. Non-core modules require
+explicit tenant-level enablement. No plan mapping is inferred from subscription
+data or catalog presence. This policy does not alter existing tenant grants.
+HR-SEC-06 records the decision and regression acceptance.
 
 HR-E2E-11 — Compliance expiry sweep is verified in Backend CI
 [run 46775132004](https://github.com/Sachin-Salgar/ERP/actions/runs/46775132004)
@@ -571,9 +585,12 @@ Audit findings:
   passed on `ec4e0ef8af4bb4cb0b38a9fcafbb7a36fc6cfe05`. PostgreSQL integration,
   all configured Browser E2E workflows, quality/typecheck/unit/build/Docker,
   and dependency audit jobs passed.
-- **Module access:** added the default `workflow` module seed so new tenant
-  bootstrap includes the module required by the authenticated decision route.
-  Existing tenant entitlements are not backfilled; rollout remains unverified.
+- **Module access (historical):** this earlier implementation added a default
+  `workflow` module seed so new tenant bootstrap included the module required
+  by the authenticated decision route. The seed behavior is superseded by the
+  2026-12-02 core-only default policy; migration
+  `0030_core_only_tenant_module_defaults` keeps Workflow opt-in for future
+  tenants and does not rewrite existing grants.
 - **Migration impact:** none.
 - **Remaining:** this security invariant does not establish approval-required
   recruitment acceptance or complete HR workflow UX. HR-E2E-09 remains next.

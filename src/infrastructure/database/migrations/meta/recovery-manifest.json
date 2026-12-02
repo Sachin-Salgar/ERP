@@ -150,6 +150,11 @@
       "strategy": "compensating-migration",
       "destructiveDownAllowed": false,
       "note": "Moves the five tenant Workflow permissions from Core grouping to the separately catalogued workflow module. Recovery requires a reviewed compensating data migration."
+    },
+    "0030_core_only_tenant_module_defaults": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Aligns the tenant-insert trigger with core-only entitlement defaults. Existing tenant entitlements remain unchanged; recovery must preserve the narrowed default rather than re-enable optional modules."
     }
   }
 }

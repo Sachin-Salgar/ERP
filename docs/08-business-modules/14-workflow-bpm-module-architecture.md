@@ -288,7 +288,19 @@ HR and Sales retain their domain lifecycles; Workflow coordinates approval decis
 
 Workflow permission enforcement and permission grouping are separate concerns. Route authorization derives the tenant module gate from the `workflow.*` permission key, while the stored permission `module_code` groups permissions in management views. Because `workflow` is a separately catalogued, non-core module, its tenant permissions are grouped under `workflow`; migration `0029_workflow_permission_module_group` corrects existing rows. This metadata correction does not change the module gate.
 
-Tenant bootstrap currently enables every catalog module in `tenant_modules`, even though the database bootstrap trigger enables core modules plus CRM and Sales and the Workflow catalog entry is non-core. Subscription plans contain pricing/resource limits but no module mapping. ADR-0010 establishes module entitlement as tenant-scoped but does not define the default module set or a plan-to-module mapping. The intended new-tenant default therefore remains a product decision; this implementation does not change it.
+Newly bootstrapped tenants receive only catalog modules marked `is_core=true`.
+Non-core modules require explicit tenant-level enablement; catalog presence and
+subscription-plan data do not imply an entitlement, and no plan-to-module
+mapping is defined. The application bootstrap, tenant-insert database trigger,
+and custom-tenant seed path follow this selected policy. Workflow is a separate
+non-core catalog module and is therefore not enabled by default. HR is
+currently marked core by migration `0016`, so it remains enabled by default.
+Migration `0030_core_only_tenant_module_defaults` changes future tenant
+bootstrap behavior only; existing tenant grants are not rewritten. ADR-0010
+continues to govern tenant-scoped module entitlement but does not specify the
+default module set. The regression test for new-tenant defaults is present;
+PostgreSQL validation remains pending because `TEST_DATABASE_URL` is not
+configured locally and the current CI run has not yet completed.
 
 Module-local lifecycle/state transitions are not themselves considered separate workflow engines. A module may retain domain invariants and state transition logic, but configurable approval routing, human approval tasks, decision history, and approval policy must use the canonical Workflow/BPM capability.
 

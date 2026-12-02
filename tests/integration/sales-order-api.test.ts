@@ -7,6 +7,7 @@ import { TenantBootstrapService } from '../../src/application/services/tenant-bo
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
+import { enableTenantModulesForFixture } from './authorization-proof-fixtures.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -106,6 +107,7 @@ describe('Sales order API integration', () => {
     const suffix = `${Date.now()}-${uuidV7()}`;
     const seed = buildSeed('Sales Order', suffix, salesPermissions);
     const tenant = await tenantBootstrapService.bootstrapTenant(seed);
+    await enableTenantModulesForFixture(pool, tenant.tenantId, ['sales']);
     const config = parseAppConfig({
       ...process.env,
       NODE_ENV: 'test',

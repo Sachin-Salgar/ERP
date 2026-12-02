@@ -9,6 +9,7 @@ import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-p
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
 import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication, createIntegrationApplicationPool } from './database.js';
+import { enableTenantModulesForFixture } from './authorization-proof-fixtures.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -130,6 +131,14 @@ describe('Customer authorization proof', () => {
     const tenantBResult = await tenantBootstrapService.bootstrapTenant(tenantBSeed);
     const missingPermissionResult = await tenantBootstrapService.bootstrapTenant(missingPermissionSeed);
     const moduleDisabledResult = await tenantBootstrapService.bootstrapTenant(moduleDisabledSeed);
+    for (const tenantId of [
+      tenantAResult.tenantId,
+      tenantBResult.tenantId,
+      missingPermissionResult.tenantId,
+      moduleDisabledResult.tenantId,
+    ]) {
+      await enableTenantModulesForFixture(pool, tenantId, ['crm']);
+    }
 
     const config = parseAppConfig({
       ...process.env,

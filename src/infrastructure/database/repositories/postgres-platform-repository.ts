@@ -1806,6 +1806,7 @@ export class PostgresPlatformRepository
           `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
            SELECT $1, id, true, NOW()
              FROM modules
+            WHERE is_core = true
             ON CONFLICT (tenant_id, module_id) DO UPDATE
               SET enabled = true,
                   enabled_at = NOW(),
