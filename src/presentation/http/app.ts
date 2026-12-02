@@ -218,6 +218,8 @@ export async function createApplication(
       'permissionKeys',
       'permissionCount',
       'roleId',
+      'userId',
+      'branchId',
     ],
   });
   const repository = new IdentityAwarePostgresPlatformRepository(pool, config.TENANT_CONTEXT_KEY, platformAuthorizationPool);
