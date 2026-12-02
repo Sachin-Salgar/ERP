@@ -577,6 +577,11 @@ HR-E2E-10 now verifies the no-active-policy payroll submission path,
 premature close. Backend CI [run 46771630202](https://github.com/Sachin-Salgar/ERP/actions/runs/46771630202)
 passed on commit `6e92c10c299bfb0d0374ccd648716d68c1f71a40`; this does not
 establish human approval under an active Workflow policy.
+HR-E2E-11 adds live acceptance for generating an expiry task from an employee
+document and denying an unauthorized sweep request; it is pending Backend CI.
+`HrService.complianceSweep` inserts tasks on every invocation, so repeated
+sweeps can duplicate tasks. The completed-task recurrence rule is unspecified
+and must be decided before adding deduplication behavior.
 These browser slices do not establish statutory calculation, Finance posting,
 or policy for active employees without an effective salary assignment.
 Approval-required recruitment, ESS authorization, and talent/compliance

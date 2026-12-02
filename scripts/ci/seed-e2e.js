@@ -157,6 +157,8 @@ async function main() {
       'security.session.read', 'security.session.revoke', 'security.session.revoke_all',
       'customer.read', 'customer.create', 'customer.update', 'customer.delete',
       'hr.employee.read', 'hr.employee.create', 'hr.employee.update',
+      'hr.employee_document.read', 'hr.employee_document.create',
+      'hr.compliance_task.read', 'hr.compliance.update',
       'hr.department.read', 'hr.department.create',
       'hr.employment_history.read',
       'hr.attendance.read', 'hr.attendance.create', 'hr.attendance.update',

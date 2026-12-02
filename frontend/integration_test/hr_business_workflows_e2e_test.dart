@@ -219,4 +219,74 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 4)),
   );
+
+  testWidgets(
+    'HR compliance expiry sweep persists tasks and rejects unauthorized requests',
+    (tester) async {
+      web.window.localStorage.clear();
+      web.window.sessionStorage.clear();
+      await GetIt.instance.reset();
+      await App.init();
+      await tester.pumpWidget(const App());
+
+      await _login(tester, _adminEmail, _adminPassword);
+      final hrService = GetIt.instance<HrService>();
+      final employee = await hrService.create('employees', {
+        'employee_no': 'HR-E2E-COMPLIANCE-001',
+        'first_name': 'Compliance',
+        'last_name': 'Acceptance',
+        'joining_date': '2020-01-01',
+      });
+      final expiryDate = DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 7))
+          .toIso8601String()
+          .substring(0, 10);
+      final document = await hrService.create('employeeDocuments', {
+        'employee_id': employee['id'],
+        'document_type': 'PASSPORT',
+        'document_reference': 'HR-E2E-COMPLIANCE-DOC-001',
+        'expiry_date': expiryDate,
+      });
+
+      await _navigate(
+        tester,
+        '/hr/talent-compliance',
+        find.text('Compliance Tasks'),
+      );
+      await tester.tap(find.text('Compliance Tasks'));
+      await _waitFor(tester, find.text('Run 30-Day Expiry Sweep'));
+      await tester.tap(find.text('Run 30-Day Expiry Sweep'));
+      await _waitFor(tester, find.textContaining('Compliance sweep queued'));
+      await _waitFor(tester, find.text('DOCUMENT_EXPIRY'));
+
+      final persistedTask = hrService.data['complianceTasks']!.singleWhere(
+        (row) =>
+            row['employee_id'] == employee['id'] &&
+            row['task_type'] == 'DOCUMENT_EXPIRY' &&
+            row['details'].toString().contains(document['id'].toString()),
+      );
+      expect(persistedTask['due_date'].toString().substring(0, 10), expiryDate);
+
+      final delegate = await _routerDelegate(tester);
+      delegate.navigate('/settings');
+      await _settle(tester);
+      await tester.tap(find.byTooltip('Profile'));
+      await _settle(tester);
+      await tester.tap(find.text('Logout').last);
+      await _waitFor(
+        tester,
+        find.byKey(const ValueKey('login_identifier_field')),
+      );
+      await _login(tester, _limitedEmail, _limitedPassword);
+
+      final deniedResponse = await GetIt.instance<ApiClient>().post(
+        '/api/v1/hr/compliance/sweep',
+        body: {'days': 30},
+      );
+      expect(deniedResponse.statusCode, equals(403));
+      expect(deniedResponse.body, contains('HR permission denied'));
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 }

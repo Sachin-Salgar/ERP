@@ -172,12 +172,23 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-BIZ-01 — Audit for the next rules-backed HR workflow (NEXT):** inspect
-performance, training, compliance, ESS, and remaining recruitment/onboarding
-surfaces against current authoritative requirements. Implement only a complete
-backend-supported workflow with established business rules and permissions;
-record any missing authority as a blocker rather than creating superficial
-screens or inferred policy.
+**HR-E2E-11 — Compliance expiry sweep (NEXT):** add live PostgreSQL-backed
+Flutter acceptance that creates an expiring employee document, runs the
+30-day expiry sweep in the Talent & Compliance workspace, verifies the
+persisted compliance task and due date, and proves an unauthorized direct API
+request is denied. Existing database authorization proofs remain the evidence
+for tenant/branch isolation. This slice does not define duplicate-sweep or
+task-resolution semantics, and does not claim statutory/legal compliance.
+
+HR-BIZ-01 audit evidence: performance has cycle/goal entry points but no
+verified assessment lifecycle; training has program/enrollment/completion
+surfaces but batch creation is not exposed and assessment/certificate rules
+are not authoritative; compliance generates expiry tasks but task resolution
+is unverified and repeated sweeps can create duplicate tasks; ESS remains
+blocked by HR-ESS-01, and active-policy recruitment remains blocked by
+HR-E2E-09. The compliance duplicate/reopen semantics, appraisal transitions,
+training pass/certificate rules, and ESS/recruitment authorization contracts
+need authoritative decisions before implementation. Do not invent these rules.
 
 **HR-E2E-09 — Approval-required recruitment acceptance (BLOCKED):**
 ADR-0043 authorizes the recruitment document type and configurable required
