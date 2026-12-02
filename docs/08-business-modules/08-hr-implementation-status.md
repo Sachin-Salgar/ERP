@@ -22,10 +22,12 @@ It expands the target capability map into feature-level operations, actors,
 process flows, business rules, validation, integration boundaries and
 acceptance expectations across the HR domains.
 
-This is a documentation/specification change only. It does not implement the
-remaining features, resolve policy decisions, or change the evidence recorded
-below. **Overall HR status remains PARTIAL.** Existing verified slices and
-known blockers in this document remain authoritative for implementation status.
+This Section 20 expansion is a documentation/specification change only; it
+does not implement the remaining features. The subsequent Section 21 decision
+register records the business-policy decisions approved during discovery.
+Neither section changes the implementation evidence recorded below. **Overall
+HR status remains PARTIAL.** Existing verified slices and known blockers in
+this document remain authoritative for implementation status.
 The current product scope is one tenant/business/legal employer with multiple
 branches; multiple employing legal entities within one tenant are deferred.
 
