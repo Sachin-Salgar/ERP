@@ -250,37 +250,31 @@ correction/reissue behavior or select a correction mode.
 
 ## Implementation Status
 
-The current implementation work registers `HR_PAYSLIP_RELEASE` through the
-shared Workflow profile map, adds a validation-only callback and a pending
-approval release gate, preserves the separate explicit release action, and
-routes workflow configuration through authenticated tenant/branch RBAC. The
-additive migration registers `workflow.configuration.manage`; a separate
-document-profile migration is not required.
+`HR_PAYSLIP_RELEASE` is registered through the shared Workflow profile map.
+Its callback validates eligibility and the pinned document version without
+publishing; the separate, explicitly authorized release action remains
+mandatory. Authenticated tenant/branch routes use `workflow.configuration.manage`
+for Workflow configuration. Additive migration
+`0035_workflow_config_tenant_authorization` registers that permission; no
+document-profile migration is needed.
 
-Backend typecheck, lint, build, 254 unit tests, migration recovery metadata
-verification, and focused Flutter HR screen tests pass locally. PostgreSQL
-integration tests could not start because `TEST_DATABASE_URL` is not configured.
-Exact-commit GitHub Actions evidence is pending. Replacement payslip versioning
-remains unimplemented because HR policy Q29 has not selected a correction or
-reissue mode. See the roadmap checklist for acceptance-criterion evidence and
-remaining validation.
+Backend CI
+[run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
+passed on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`, including
+PostgreSQL 18 integration (34 files/55 tests), all eight configured Browser
+E2E steps, quality/typecheck/unit/build/container checks, dependency audits,
+container vulnerability scan, and migration recovery-manifest verification.
+Local PostgreSQL integration could not run because `TEST_DATABASE_URL` is not
+configured; no local database was created or substituted.
+
+This verifies the bounded implementation, not every acceptance criterion.
+Correction/reissue versioning remains blocked by unanswered HR policy Q29.
+Cross-branch release coverage and Workflow cancellation remain outstanding;
+the shared Workflow service currently has no cancellation operation to reuse.
+See the roadmap checklist for the exact acceptance evidence and remaining work.
 
 ## Related Documents
 
 - [ADR-0043: Configurable Branch-Specific Workflow and Approval Engine](./0043-workflow-bpm-engine.md)
 - [HR Module Architecture](../08-business-modules/08-hr-module-architecture.md)
 - [Implementation Roadmap](../00-overview/03-implementation-roadmap.md)
-
-## Implementation Status — 2026-12-02
-
-The Project Owner approved this ADR on 2026-12-02. Implementation is authorized
-but not complete. At the time this status was recorded, no Workflow profile,
-callback, production behavior, or migration for `HR_PAYSLIP_RELEASE` had been
-implemented.
-
-The existing release/withdrawal code and PostgreSQL integration test are
-uncommitted in the worktree; the test has not run because `TEST_DATABASE_URL`
-is unset. No current-commit GitHub Actions run verifies those changes.
-Readiness findings and acceptance-criteria status are tracked in the HR
-implementation roadmap. ADR-0043's workflow-configuration ownership is
-amended by this ADR and its 2026-12-02 Project Owner-approved amendment.

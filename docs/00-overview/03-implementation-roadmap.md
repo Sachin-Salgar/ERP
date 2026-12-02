@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-02 (core-only entitlements, Workflow permission grouping and source-module isolation, HR Browser E2E isolation, OpenSSL remediation, and HR-INT-WF-01 transaction/recovery; Backend CI verified)
+**Last reconciled:** 2026-12-02 (core-only entitlements, Workflow permission grouping and source-module isolation, HR Browser E2E isolation, OpenSSL remediation, HR-INT-WF-01 transaction/recovery, and ADR-0044 payslip release integration; Backend CI verified)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -279,23 +279,27 @@ continuing to use the same pool and ambient tenant-scoped UnitOfWork.
 
 **HR-ESS-01 — IN PROGRESS (BUSINESS DECISIONS APPROVED):** The user-approved
 employee-vs-HR route/permission separation and employee-visible field rules are
-recorded in Section 21.12 of the authoritative HR architecture. The worktree
-now contains separate ESS endpoints, identity-linked own-record resolution,
-field filtering/masking, manager direct-report endpoints, audit hooks, a
-permission migration, a separate Flutter route, a PostgreSQL/API proof, and a
-new explicit payslip release/withdrawal slice with tenant policy, immutable
-release history and ESS visibility filtering. The release proof and existing
-ESS proof are not locally executable because `TEST_DATABASE_URL` is not
-configured; no post-change CI run exists. Do not mark the feature complete:
-correction/reissue versioning, configured reporting scopes, employee-visible
-document access/download, and complete negative/API coverage remain to be
-implemented or verified. Optional release-specific Workflow/BPM approval is
-authorized by Approved ADR-0044. Sachin Salgar approved it as Project Owner on
-2026-12-02; no Architecture Review Board approval or unanimity is asserted.
-ADR-0043's workflow-configuration ownership was amended to Tenant
-Administrator-controlled tenant RBAC. The profile, authorization path, and
-release gate still require implementation and exact-commit PostgreSQL/CI proof.
-The discussion remains tracked in
+recorded in Section 21.12 of the authoritative HR architecture. Separate ESS
+endpoints, identity-linked own-record resolution, field filtering/masking,
+manager direct-report endpoints, audit hooks, permission migration `0033`, and
+Flutter navigation are implemented. The explicit payslip release/withdrawal
+slice adds tenant policy, immutable release history, ESS visibility filtering,
+and tenant/branch Workflow configuration through migration `0035`.
+Backend CI
+[run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
+passed on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`, including
+PostgreSQL 18 integration (34 files/55 tests) and all eight configured Browser
+E2E steps. Local PostgreSQL integration remains unavailable because
+`TEST_DATABASE_URL` is not configured; no local database was created or
+substituted. Do not mark HR-ESS-01 complete: correction/reissue versioning,
+configured reporting scopes, employee-visible document access/download, and
+cross-branch release coverage remain open. Optional release-specific
+Workflow/BPM approval is authorized by Approved ADR-0044. Sachin Salgar
+approved it as Project Owner on 2026-12-02; no Architecture Review Board
+approval or unanimity is asserted. ADR-0043's workflow-configuration ownership
+was amended to Tenant Administrator-controlled tenant RBAC. Workflow
+cancellation remains unavailable because the shared Workflow service exposes
+no cancellation operation; do not invent one. The discussion remains tracked in
 [#65](https://github.com/Sachin-Salgar/ERP/issues/65).
 HR-E2E-09 recruitment approval policy/task UX, Finance posting, compliance
 recurrence, and other HR policy gaps also remain open; HR remains PARTIAL.
@@ -309,21 +313,26 @@ project governance; no Board approval or unanimity is claimed.
 | ADR-0044 criterion | Status | Evidence and remaining work |
 |---|---|---|
 | 1. Governance approval before integration | **APPROVED** | ADR-0044 is Approved by the Project Owner. |
-| 2. No additional approval by default; optional branch workflow | **IMPLEMENTED — VALIDATION PENDING** | `HR_PAYSLIP_RELEASE` is registered through the shared Workflow profile map. Tenant/branch configuration uses authenticated routes and tenant RBAC permission `workflow.configuration.manage`; the release gate starts approval only when the active branch definition requires it. PostgreSQL and exact-commit CI validation are pending. |
-| 3. Payroll approval and closure prerequisites | **IMPLEMENTED — VALIDATION PENDING** | Payroll run Workflow sets APPROVED; close requires APPROVED and sets CLOSED; release checks approved/closed run. Current release tests have not run against PostgreSQL. |
-| 4. Separate release action and permission | **IMPLEMENTED — VALIDATION PENDING** | `hr.payroll.payslip.release` remains mandatory; Workflow callbacks validate eligibility without publishing. A separate release action rechecks authorization, entitlement, branch, payroll state, separation of duties, and the pinned document version before disclosure. |
-| 5. Separate withdrawal authorization/history | **IMPLEMENTED — VALIDATION PENDING** | Dedicated withdrawal permission and append-only history exist in the dirty worktree; PostgreSQL proof is pending. |
-| 6. Version-specific correction/reissue release | **NOT IMPLEMENTED / POLICY DEPENDENCY** | No correction/reissue version lifecycle exists. HR policy Q29 correction modes remain unselected; each replacement version cannot yet be tested. |
-| 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **IMPLEMENTED — VALIDATION PENDING** | The HR callback receives and validates Workflow `document_version`; instances are pinned to the current payslip document version. Existing UnitOfWork, tenant/branch scope, module entitlement, idempotency, explicit release authorization, audit, payroll-state, and separation-of-duties checks are reused. PostgreSQL evidence is pending. |
-| 8. Required security, replay, concurrency and PostgreSQL tests | **PARTIAL — VALIDATION BLOCKED** | Integration coverage now exercises optional approval, callback replay, explicit release after approval, an approver without release permission, concurrent release, ESS visibility, default release, cross-tenant attempts, withdrawal history, and separation of duties. The integration suite could not start locally because `TEST_DATABASE_URL` is unset; disabled-entitlement, permission-revocation, cross-branch, and replacement-version cases still need PostgreSQL evidence. |
-| 9. Additive migration, recovery and rollback | **IMPLEMENTED — VALIDATION PENDING** | Additive migration `0035_workflow_config_tenant_authorization` registers the tenant-scoped configuration permission; no document-profile migration is needed. `pnpm run db:verify-recovery` passes. PostgreSQL migration application and rollback/recovery evidence for this worktree are pending. |
+| 2. No additional approval by default; optional branch workflow | **IMPLEMENTED — VERIFIED** | PostgreSQL integration verifies the default path and tenant-configured `HR_PAYSLIP_RELEASE` through the shared profile map and authenticated tenant/branch Workflow configuration permission `workflow.configuration.manage`; exact-commit CI passed. |
+| 3. Payroll approval and closure prerequisites | **IMPLEMENTED — VERIFIED** | PostgreSQL integration and Browser E2E verify payroll approval/closure gates; release rejects an ineligible payroll run. |
+| 4. Separate release action and permission | **IMPLEMENTED — VERIFIED** | Workflow callbacks validate eligibility and pinned version without publishing. PostgreSQL integration verifies explicit release after approval, required `hr.payroll.payslip.release`, and denial when an approver lacks that permission. |
+| 5. Separate withdrawal authorization/history | **IMPLEMENTED — VERIFIED** | PostgreSQL integration verifies independent withdrawal authorization and append-only release/withdrawal history. |
+| 6. Version-specific correction/reissue release | **BLOCKED — BUSINESS DECISION** | No correction/reissue version lifecycle exists. HR policy Q29 correction modes remain unselected; each replacement version cannot yet be tested. |
+| 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **PARTIAL — VALIDATION PENDING** | PostgreSQL integration verifies tenant authorization/isolation, permission revocation, audit/history, idempotency/replay, concurrency, and exact Workflow document-version pinning. Cross-branch release coverage remains outstanding. |
+| 8. Required security, replay, concurrency and PostgreSQL tests | **PARTIAL — VALIDATION PENDING** | Backend CI passed PostgreSQL integration (34 files/55 tests), including default/configured approval, callback replay, separate release, approver without release permission, permission revocation, concurrent release, disabled-HR history retention, tenant isolation, withdrawal history, and ESS visibility. Cross-branch and replacement-version cases remain open. Cancellation cannot use an existing shared Workflow operation because the service exposes no cancellation method. |
+| 9. Additive migration, recovery and rollback | **IMPLEMENTED — VALIDATION PENDING** | Additive migration `0035_workflow_config_tenant_authorization` is applied in the PostgreSQL CI environment; the recovery-manifest check passes and no document-profile migration is needed. A separate rollback/recovery exercise remains unverified. |
 
 **Local validation evidence (2026-12-02):** Backend typecheck, lint, build,
-unit tests (254 tests), migration recovery metadata verification, and the
-focused Flutter HR screen tests pass. PostgreSQL integration tests were
-attempted but could not start because `TEST_DATABASE_URL` is not configured;
-no local database was created or substituted. Exact-commit GitHub Actions
-evidence remains pending.
+unit tests (254 tests), migration recovery metadata verification, Docker image
+build, and focused Flutter HR screen tests pass. PostgreSQL integration tests
+were not run locally because `TEST_DATABASE_URL` is not configured; no local
+database was created or substituted. Exact-commit GitHub Actions evidence:
+Backend CI
+[run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
+passed on `738d61b2a1885eba341861c9249ef13efd39035f`. It passed PostgreSQL 18
+integration (34 files/55 tests), all eight configured Browser E2E steps,
+quality/typecheck/unit/build/container checks, dependency audits, container
+vulnerability scan, and migration recovery-manifest verification.
 
 **Configuration authority:** The Project Owner approved and ADR-0043 was
 amended on 2026-12-02 so Tenant Administrators control grants and revocations
@@ -545,11 +554,14 @@ Audit findings:
   `/ess/me` routes now resolve the authenticated employee and scope own
   profile/request operations; generic `/hr/*` routes retain HR permissions.
   The Flutter route is separate. A separate tenant-configured release/withdraw
-  lifecycle now filters ESS payslips and records immutable snapshots. Approved
-  ADR-0044 authorizes optional release-specific Workflow approval; implementation
-  remains in progress. Complete correction/reissue versioning, configured
-  organizational scope, shared-document behavior, remaining security coverage,
-  PostgreSQL tests and exact-commit CI before marking HR-ESS-01 complete.
+  lifecycle filters ESS payslips and records immutable snapshots. The optional
+  release-specific Workflow integration under Approved ADR-0044 is implemented
+  and verified by PostgreSQL/Browser CI run
+  [46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
+  on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`. Complete
+  correction/reissue versioning, configured organizational scope,
+  shared-document behavior, cross-branch release coverage, and the remaining
+  ESS acceptance criteria before marking HR-ESS-01 complete.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently

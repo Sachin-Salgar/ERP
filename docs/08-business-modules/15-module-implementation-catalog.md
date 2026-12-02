@@ -55,31 +55,30 @@ gaps remain open.
 permission boundary, identity-derived own-employee scope, profile allowlist,
 masked bank/government identifiers, manager-specific reporting access, and
 sensitive-read audit requirements are approved in Section 21.12 of
-`08-hr-module-architecture.md`. The worktree adds separate ESS endpoints and
-Flutter navigation, permission migration `0033_hr_ess_authorization`, and
-`tests/integration/hr-ess-authorization.test.ts`. A further in-progress slice
-adds explicit individual/batch payslip release and withdrawal, a tenant policy
-for separation of duties, immutable release snapshots, payroll actor tracking,
-ESS visibility filtering and Flutter controls under migration
-`0034_hr_payslip_release`. These changes are not yet verified: local PostgreSQL
-integration is blocked because `TEST_DATABASE_URL` is not configured and no
-GitHub Actions run exists for the worktree changes. Correction/reissue
-versioning and employee-visible document access/download remain unimplemented.
-Optional release-specific Workflow/BPM approval is authorized by Approved
-ADR-0044. Sachin Salgar approved it as Project Owner on 2026-12-02; no
-Architecture Review Board approval or unanimity is claimed. Tenant
-Administrators control workflow-configuration permission assignments through
-tenant RBAC, as amended in ADR-0043. The current worktree registers the
-`HR_PAYSLIP_RELEASE` Workflow profile, adds a validation-only callback and
-pending-release gate, and adds migration
-`0035_workflow_config_tenant_authorization`; recovery metadata verification
-passes. Backend local checks and focused Flutter tests pass, but PostgreSQL
-integration is blocked by the missing `TEST_DATABASE_URL` and exact-commit CI
-evidence is pending. Implementation and validation remain in progress; do not
-treat the feature as complete until PostgreSQL and CI evidence is recorded.
-Review remains open in
+`08-hr-module-architecture.md`. Separate ESS endpoints and Flutter navigation,
+permission migration `0033_hr_ess_authorization`, and the PostgreSQL/API proof
+are implemented. Migration `0034_hr_payslip_release` adds explicit
+individual/batch release and withdrawal, tenant separation-of-duties policy,
+immutable release snapshots, payroll actor tracking, and ESS visibility
+filtering. Approved ADR-0044's optional `HR_PAYSLIP_RELEASE` Workflow profile,
+validation-only callback, pending-release gate, and tenant-authorized
+configuration are implemented; migration `0035_workflow_config_tenant_authorization`
+adds the configuration permission. Backend CI
+[run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
+passed PostgreSQL integration (34 files/55 tests) and all configured Browser
+E2E steps on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`.
+Local PostgreSQL integration remains unavailable because `TEST_DATABASE_URL`
+is not configured; no local database was created or substituted. Correction/
+reissue versioning, employee-visible document access/download, configured
+reporting scopes, and cross-branch release coverage remain open. Sachin Salgar
+approved ADR-0044 as Project Owner on 2026-12-02; no Architecture Review Board
+approval or unanimity is claimed. Tenant Administrators control
+workflow-configuration permission assignments through tenant RBAC, as amended
+in ADR-0043. Shared Workflow cancellation remains unavailable because no
+cancellation operation exists in its service contract. Review remains open in
 [#65](https://github.com/Sachin-Salgar/ERP/issues/65). Do not treat this
-feature as complete or CI-proven.
+feature as complete overall: HR-ESS-01 has remaining acceptance work and HR
+remains PARTIAL.
 
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)
