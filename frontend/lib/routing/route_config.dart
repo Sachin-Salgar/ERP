@@ -180,6 +180,14 @@ class AppRoutes {
     moduleCode: 'hr',
     icon: Icons.badge_outlined,
   );
+  static const employeeSelfService = AppRouteConfig(
+    path: '/ess',
+    title: 'Employee Self-Service',
+    group: 'ESS',
+    permissionKey: 'ess.profile.read',
+    moduleCode: 'hr',
+    icon: Icons.person_outline,
+  );
   static const hrAttendance = AppRouteConfig(
     path: '/hr/attendance',
     title: 'HR Attendance',
@@ -375,11 +383,13 @@ class AppRoutes {
     manufacturingWorkOrders,
     manufacturingExecution,
     hr,
+    employeeSelfService,
   ];
 
   static const routePermissions = <String, String?>{
     '/dashboard': null,
     '/hr': 'hr.employee.read',
+    '/ess': 'ess.profile.read',
     '/hr/employees/details': 'hr.employee.read',
     '/hr/attendance': 'hr.attendance.read',
     '/hr/leave': 'hr.leave_request.read',

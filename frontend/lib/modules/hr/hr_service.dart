@@ -585,6 +585,85 @@ class HrService extends ChangeNotifier {
     await load('payslips', payrollRunId: payrollRunId);
   }
 
+  Future<Map<String, dynamic>> getPayslipVersions(String payslipId) async {
+    final response = await apiClient.get(
+      '/api/v1/hr/payslips/$payslipId/versions',
+    );
+    final decoded = _decodeJson(response);
+    final versions = decoded['versions'];
+    final releaseHistory = decoded['releaseHistory'];
+    if (decoded['activeDocumentVersion'] is! num ||
+        versions is! List ||
+        versions.any((version) => version is! Map) ||
+        releaseHistory is! List ||
+        releaseHistory.any((event) => event is! Map)) {
+      throw const FormatException(
+        'The payslip version history response is invalid.',
+      );
+    }
+    return {
+      ...decoded,
+      'versions': versions
+          .map((version) => Map<String, dynamic>.from(version as Map))
+          .toList(),
+      'releaseHistory': releaseHistory
+          .map((event) => Map<String, dynamic>.from(event as Map))
+          .toList(),
+    };
+  }
+
+  Future<Map<String, dynamic>> createPayslipCorrection({
+    required String payslipId,
+    required int expectedDocumentVersion,
+    required String idempotencyKey,
+    required String reason,
+    required Map<String, String> changes,
+    String? payrollRunId,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/corrections',
+      body: {
+        'expectedDocumentVersion': expectedDocumentVersion,
+        'idempotencyKey': idempotencyKey,
+        'reason': reason,
+        'changes': changes,
+      },
+    );
+    final decoded = _decodeJson(response);
+    final correction = decoded['correction'];
+    if (correction is! Map ||
+        correction['documentVersion'] is! num ||
+        correction['status'] is! String) {
+      throw const FormatException(
+        'The payslip correction response is invalid.',
+      );
+    }
+    await load('payslips', payrollRunId: payrollRunId);
+    return Map<String, dynamic>.from(correction);
+  }
+
+  Future<String?> releasePayslipCorrection({
+    required String payslipId,
+    required int documentVersion,
+    String? payrollRunId,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/versions/$documentVersion/release',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    final payslip = decoded['payslip'];
+    if (payslip is! Map ||
+        payslip['documentVersion'] is! num ||
+        payslip['status'] is! String) {
+      throw const FormatException(
+        'The payslip version release response is invalid.',
+      );
+    }
+    await load('payslips', payrollRunId: payrollRunId);
+    return _payslipReleaseStatus(payslip);
+  }
+
   Future<String?> releasePayrollRunPayslips(
     String payrollRunId, {
     List<String>? payslipIds,

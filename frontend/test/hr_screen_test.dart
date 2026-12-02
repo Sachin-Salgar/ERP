@@ -10,6 +10,8 @@ import 'package:new_erp_final_frontend/core/auth/auth_service.dart';
 import 'package:new_erp_final_frontend/core/auth/authz_service.dart';
 import 'package:new_erp_final_frontend/core/network/api_client.dart';
 import 'package:new_erp_final_frontend/modules/hr/employee_detail_screen.dart';
+import 'package:new_erp_final_frontend/modules/hr/employee_self_service_screen.dart';
+import 'package:new_erp_final_frontend/modules/hr/hr_payroll_view.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
 import 'package:new_erp_final_frontend/routing/route_config.dart';
@@ -119,6 +121,253 @@ void main() {
     expect(find.textContaining('EMP-001'), findsOneWidget);
     expect(find.text('Add Employee'), findsOneWidget);
   });
+
+  testWidgets('ESS loads own profile and submits requests through ESS APIs', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    final createRequestCompleter = Completer<http.Response>();
+    await _registerHr(
+      permissions: const [
+        'ess.profile.read',
+        'ess.employee_request.create',
+        'ess.employee_request.submit',
+      ],
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.method == 'GET' && request.url.path == '/api/v1/ess/me') {
+          return http.Response(
+            jsonEncode({
+              'employee': {
+                'first_name': 'Alice',
+                'last_name': 'Walker',
+                'employee_no': 'EMP-001',
+                'employment_status': 'ACTIVE',
+                'branch_name': 'North',
+                'department_name': 'Operations',
+              },
+              'leaveBalances': [
+                {'name': 'Annual', 'year': 2026, 'opening': 10},
+              ],
+              'payslips': [
+                {
+                  'document_version': 1,
+                  'created_at': '2026-01-31',
+                  'display_metadata': {
+                    'description': 'Original released details',
+                  },
+                  'gross': 5000,
+                  'net': 4800,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'POST' &&
+            request.url.path == '/api/v1/ess/me/requests') {
+          return createRequestCompleter.future;
+        }
+        if (request.method == 'POST' &&
+            request.url.path == '/api/v1/ess/me/requests/request-1/submit') {
+          return http.Response(jsonEncode({'success': true}), 200);
+        }
+        return http.Response(jsonEncode({'success': true}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: EmployeeSelfServiceScreen())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Released payslips (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Employee Self-Service'), findsOneWidget);
+    expect(find.text('Alice Walker'), findsOneWidget);
+    expect(find.text('Employee number: EMP-001'), findsOneWidget);
+    expect(find.text('Payslip version 1 · 2026-01-31'), findsOneWidget);
+    expect(find.textContaining('Original released details'), findsOneWidget);
+    expect(find.text('Submit Self-Service Request'), findsOneWidget);
+
+    await tester.tap(find.text('Submit Self-Service Request'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(1), 'Update address');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+
+    expect(find.text('Submitting request...'), findsOneWidget);
+    final submittingButton = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Submitting request...'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(submittingButton.onPressed, isNull);
+
+    createRequestCompleter.complete(
+      http.Response(
+        jsonEncode({
+          'request': {'id': 'request-1'},
+        }),
+        200,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final createRequest = requests.firstWhere(
+      (request) => request.url.path == '/api/v1/ess/me/requests',
+    );
+    expect(jsonDecode(createRequest.body), {
+      'requestType': 'PROFILE_UPDATE',
+      'payload': {'notes': 'Update address'},
+    });
+    expect(
+      requests.any(
+        (request) =>
+            request.url.path == '/api/v1/ess/me/requests/request-1/submit',
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets(
+    'payslip correction UI creates a display version and gates release',
+    (tester) async {
+      const payslipId = 'payslip-1';
+      var correctionCreated = false;
+      Map<String, dynamic>? correctionRequest;
+      String? releasePath;
+      await _registerHr(
+        permissions: const [
+          'hr.payslip.read',
+          'hr.payslip.update',
+          'hr.payroll.payslip.release',
+        ],
+        client: MockClient((request) async {
+          if (request.method == 'GET' &&
+              request.url.path == '/api/v1/hr/payslips') {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'id': payslipId,
+                    'employee_id': 'employee-1',
+                    'status': 'RELEASED',
+                    'gross': 5000,
+                    'deductions': 200,
+                    'net': 4800,
+                  },
+                ],
+                'total': 1,
+              }),
+              200,
+            );
+          }
+          if (request.method == 'GET' &&
+              request.url.path == '/api/v1/hr/payslips/$payslipId/versions') {
+            return http.Response(
+              jsonEncode({
+                'activeDocumentVersion': 1,
+                'versions': [
+                  {'documentVersion': 1, 'status': 'RELEASED'},
+                  if (correctionCreated)
+                    {
+                      'documentVersion': 2,
+                      'previousDocumentVersion': 1,
+                      'reason': 'Correct display description',
+                      'displayMetadata': {'description': 'Updated description'},
+                      'status': 'PENDING_RELEASE',
+                    },
+                ],
+                'releaseHistory': [],
+              }),
+              200,
+            );
+          }
+          if (request.method == 'POST' &&
+              request.url.path ==
+                  '/api/v1/hr/payslips/$payslipId/corrections') {
+            correctionRequest =
+                jsonDecode(request.body) as Map<String, dynamic>;
+            correctionCreated = true;
+            return http.Response(
+              jsonEncode({
+                'correction': {
+                  'documentVersion': 2,
+                  'status': 'PENDING_RELEASE',
+                },
+              }),
+              200,
+            );
+          }
+          if (request.method == 'POST' &&
+              request.url.path ==
+                  '/api/v1/hr/payslips/$payslipId/versions/2/release') {
+            releasePath = request.url.path;
+            return http.Response(
+              jsonEncode({
+                'payslip': {
+                  'documentVersion': 2,
+                  'status': 'PENDING_RELEASE',
+                  'releaseStatus': 'PENDING_APPROVAL',
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HrPayrollView(
+              service: GetIt.instance<HrService>(),
+              auth: GetIt.instance<AuthService>(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Payslips'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Versions & Corrections'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create display correction'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'Correct display description',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).at(4),
+        'Updated description',
+      );
+      await tester.tap(find.text('Create correction'));
+      await tester.pumpAndSettle();
+
+      expect(correctionRequest, isNotNull);
+      expect(correctionRequest!['expectedDocumentVersion'], 1);
+      expect(correctionRequest!['reason'], 'Correct display description');
+      expect(correctionRequest!['changes'], {
+        'description': 'Updated description',
+      });
+      expect(correctionRequest!.containsKey('gross'), isFalse);
+      expect(correctionRequest!['idempotencyKey'], isA<String>());
+      expect(find.text('PENDING_RELEASE'), findsOneWidget);
+
+      await tester.tap(find.text('Release v2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Release payslip version 2?'), findsOneWidget);
+      await tester.tap(find.text('Release'));
+      await tester.pumpAndSettle();
+
+      expect(releasePath, '/api/v1/hr/payslips/$payslipId/versions/2/release');
+      expect(find.text('PENDING_RELEASE'), findsOneWidget);
+    },
+  );
 
   testWidgets('renders loading, empty, and error states', (tester) async {
     tester.view.physicalSize = const Size(1280, 1200);

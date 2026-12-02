@@ -75,6 +75,13 @@ void main() {
         'manufacturing.task_sheet.read',
       );
       expect(manufacturingExecution.moduleCode, 'manufacturing');
+
+      final employeeSelfService = AppRoutes.forRoute('/ess');
+      expect(employeeSelfService.title, 'Employee Self-Service');
+      expect(employeeSelfService.permissionKey, 'ess.profile.read');
+      expect(employeeSelfService.moduleCode, 'hr');
+      expect(AppRoutes.canonicalTopLevel('/ess'), '/ess');
+      expect(AppRoutes.topLevel, contains(AppRoutes.employeeSelfService));
     });
 
     test('keeps all settings child routes under the settings layout', () {

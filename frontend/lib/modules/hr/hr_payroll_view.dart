@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
@@ -445,6 +447,253 @@ class _HrPayrollViewState extends State<HrPayrollView> {
     }
   }
 
+  String _newCorrectionIdempotencyKey() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  Future<void> _managePayslipVersions(Map<String, dynamic> payslip) async {
+    final payslipId = payslip['id']?.toString() ?? '';
+    if (payslipId.isEmpty || !widget.auth.hasPermission('hr.payslip.read')) {
+      return;
+    }
+
+    try {
+      var history = await widget.service.getPayslipVersions(payslipId);
+      while (mounted) {
+        final versions = (history['versions'] as List)
+            .cast<Map<String, dynamic>>();
+        final releaseHistory = (history['releaseHistory'] as List)
+            .cast<Map<String, dynamic>>();
+        final canCreateCorrection =
+            payslip['status'] == 'RELEASED' &&
+            widget.auth.hasPermission('hr.payslip.update');
+        final canRelease = widget.auth.hasPermission(
+          'hr.payroll.payslip.release',
+        );
+        final action = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Payslip versions'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Current employee-visible version: '
+                      '${history['activeDocumentVersion']}',
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Corrections are limited to display metadata; payroll amounts remain unchanged.',
+                    ),
+                    const Divider(),
+                    for (final version in versions)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Version ${version['documentVersion']}',
+                              ),
+                            ),
+                            HrStatusBadge(
+                              status:
+                                  version['status']?.toString() ?? 'UNKNOWN',
+                            ),
+                          ],
+                        ),
+                        subtitle: Text(_payslipVersionDescription(version)),
+                        trailing:
+                            version['status'] == 'PENDING_RELEASE' && canRelease
+                            ? TextButton(
+                                onPressed: () => Navigator.pop(
+                                  dialogContext,
+                                  'release:${version['documentVersion']}',
+                                ),
+                                child: Text(
+                                  'Release v${version['documentVersion']}',
+                                ),
+                              )
+                            : null,
+                      ),
+                    if (releaseHistory.isNotEmpty) ...[
+                      const Divider(),
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(
+                          'Release history (${releaseHistory.length})',
+                        ),
+                        children: [
+                          for (final event in releaseHistory)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                '${event['event_type']} · version '
+                                '${event['document_version']}',
+                              ),
+                              subtitle: Text(
+                                event['created_at']?.toString() ?? '',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              if (canCreateCorrection)
+                TextButton(
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, 'create-correction'),
+                  child: const Text('Create display correction'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+        if (action == null) return;
+
+        if (action == 'create-correction') {
+          final values = await showHrFormDialog(
+            context,
+            title: 'Correct payslip display details',
+            submitLabel: 'Create correction',
+            fields: const [
+              HrFieldSpec(key: 'reason', label: 'Reason', required: true),
+              HrFieldSpec(
+                key: 'employeeDisplayName',
+                label: 'Employee display name',
+              ),
+              HrFieldSpec(key: 'employeeCode', label: 'Employee code'),
+              HrFieldSpec(
+                key: 'employeeIdentificationReference',
+                label: 'Employee identification reference',
+              ),
+              HrFieldSpec(key: 'description', label: 'Description'),
+              HrFieldSpec(key: 'remarks', label: 'Remarks', multiline: true),
+              HrFieldSpec(
+                key: 'presentationFormat',
+                label: 'Presentation format',
+              ),
+            ],
+          );
+          if (values == null) continue;
+          final changes = <String, String>{
+            for (final key in const [
+              'employeeDisplayName',
+              'employeeCode',
+              'employeeIdentificationReference',
+              'description',
+              'remarks',
+              'presentationFormat',
+            ])
+              if (values[key] != null) key: values[key]!,
+          };
+          if (changes.isEmpty) {
+            showHrSnackBar(
+              context,
+              'Enter at least one display detail to correct.',
+              isError: true,
+            );
+            continue;
+          }
+          final activeVersion = (history['activeDocumentVersion'] as num)
+              .toInt();
+          final correction = await widget.service.createPayslipCorrection(
+            payslipId: payslipId,
+            expectedDocumentVersion: activeVersion,
+            idempotencyKey: _newCorrectionIdempotencyKey(),
+            reason: values['reason']!,
+            changes: changes,
+            payrollRunId: _selectedRunId,
+          );
+          if (mounted) {
+            showHrSnackBar(
+              context,
+              'Correction v${correction['documentVersion']} created and awaiting release.',
+            );
+          }
+        } else if (action.startsWith('release:')) {
+          final documentVersion = int.tryParse(action.substring(8));
+          if (documentVersion == null) continue;
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text('Release payslip version $documentVersion?'),
+              content: const Text(
+                'A configured Workflow may require approval first. Approval does not publish the version; use Release again after approval to make it employee-visible.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Release'),
+                ),
+              ],
+            ),
+          );
+          if (confirmed == true) {
+            await _runRelease(
+              () => widget.service.releasePayslipCorrection(
+                payslipId: payslipId,
+                documentVersion: documentVersion,
+                payrollRunId: _selectedRunId,
+              ),
+              'Payslip version released',
+            );
+          }
+        }
+
+        history = await widget.service.getPayslipVersions(payslipId);
+      }
+    } catch (error) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          error.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  String _payslipVersionDescription(Map<String, dynamic> version) {
+    final details = <String>[];
+    final reason = version['reason']?.toString();
+    if (reason != null && reason.isNotEmpty) details.add(reason);
+    final createdAt = version['createdAt']?.toString();
+    if (createdAt != null && createdAt.isNotEmpty) {
+      details.add('Created $createdAt');
+    }
+    final releasedAt = version['releasedAt']?.toString();
+    if (releasedAt != null && releasedAt.isNotEmpty) {
+      details.add('Released $releasedAt');
+    }
+    final metadata = version['displayMetadata'];
+    if (metadata is Map) {
+      for (final entry in metadata.entries) {
+        details.add('${entry.key}: ${entry.value}');
+      }
+    }
+    return details.isEmpty ? 'Original payslip' : details.join('\n');
+  }
+
   Future<void> _confirmBatchRelease(String payrollRunId) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -664,6 +913,11 @@ class _HrPayrollViewState extends State<HrPayrollView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               HrStatusBadge(status: status),
+              if (widget.auth.hasPermission('hr.payslip.read'))
+                OutlinedButton(
+                  onPressed: () => _managePayslipVersions(row),
+                  child: const Text('Versions & Corrections'),
+                ),
               if (status == 'FINALIZED' &&
                   widget.auth.hasPermission('hr.payroll.payslip.release'))
                 OutlinedButton(

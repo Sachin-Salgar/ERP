@@ -289,11 +289,21 @@ Backend CI
 [run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
 passed on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`, including
 PostgreSQL 18 integration (34 files/55 tests) and all eight configured Browser
-E2E steps. Local PostgreSQL integration remains unavailable because
-`TEST_DATABASE_URL` is not configured; no local database was created or
-substituted. Do not mark HR-ESS-01 complete: immutable display-only payslip
-replacement versioning is implemented in the current change set but awaits
-PostgreSQL CI verification; configured reporting scopes and employee-visible
+E2E steps. The latest committed backend HEAD `a0579aac4f512466c2072529012ec26f3429342c`
+passed PostgreSQL integration in Backend CI
+[run 46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581)
+(34 files/55 tests), including a fresh-database migration-role fidelity test;
+migrations `0037_hr_payslip_correction_versions` and
+`0038_hr_payslip_correction_app_grants` are covered. The same run completed
+successfully across quality/typecheck/unit/build/container and dependency-audit
+jobs plus all eight configured Browser E2E steps, including the HR payroll,
+business, leave, recruitment and employee-lifecycle flows.
+Local PostgreSQL integration remains unavailable because `TEST_DATABASE_URL`
+is not configured; no local database was created or substituted. In the local
+worktree, payroll correction/version UI and ESS display/request protections
+pass 24 focused Flutter tests and `flutter analyze`, but are not part of
+`a0579aac4f512466c2072529012ec26f3429342c` and need exact-commit CI. Do not
+mark HR-ESS-01 complete: configured reporting scopes and employee-visible
 document access/download remain open. Cross-branch grants/revocations and
 tenant-RLS proof passed Backend CI
 [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)
@@ -327,10 +337,10 @@ project governance; no Board approval or unanimity is claimed.
 | 3. Payroll approval and closure prerequisites | **IMPLEMENTED — VERIFIED** | PostgreSQL integration and Browser E2E verify payroll approval/closure gates; release rejects an ineligible payroll run. |
 | 4. Separate release action and permission | **IMPLEMENTED — VERIFIED** | Workflow callbacks validate eligibility and pinned version without publishing. PostgreSQL integration verifies explicit release after approval, required `hr.payroll.payslip.release`, and denial when an approver lacks that permission. |
 | 5. Separate withdrawal authorization/history | **IMPLEMENTED — VERIFIED** | PostgreSQL integration verifies independent withdrawal authorization and append-only release/withdrawal history. |
-| 6. Version-specific correction/reissue release | **IMPLEMENTED — CI PENDING; FINANCIAL ADJUSTMENT BLOCKED** | Additive migration `0037_hr_payslip_correction_versions` and backend endpoints add immutable, reasoned, idempotent display-only replacement versions; a corrected version requires its own version-pinned Workflow gate and explicit release, and ESS retains the prior released version until then. PostgreSQL CI has not yet verified the new migration/tests. Amount/calculation changes remain rejected until an authorized payroll-adjustment create/approval path exists. |
+| 6. Version-specific correction/reissue release | **BACKEND IMPLEMENTED — POSTGRESQL CI VERIFIED; FLUTTER UI LOCAL; FINANCIAL ADJUSTMENT BLOCKED** | Migrations `0037_hr_payslip_correction_versions` and `0038_hr_payslip_correction_app_grants` and immutable, reasoned, idempotent display-only replacement versions passed PostgreSQL integration CI run [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581), 34 files/55 tests, on exact commit `a0579aac4f512466c2072529012ec26f3429342c`; the test suite includes the fresh-database migration-role fidelity test. A corrected version requires its own version-pinned Workflow gate and explicit release, and ESS retains the prior released version until then. Flutter version-history/correction/release UI is locally implemented and covered by focused tests but awaits CI on a commit containing it. Amount/calculation changes remain blocked until an authorized payroll-adjustment create/approval path exists. |
 | 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **IMPLEMENTED — VERIFIED** | Existing PostgreSQL integration verifies tenant authorization/isolation, permission revocation, audit/history, idempotency/replay, concurrency, and exact Workflow document-version pinning. Cross-branch grant/revocation, tenant-RLS proof, and migration `0036_user_branch_access_multi_branch` passed Backend CI [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306) on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`. RLS remains tenant-only; branch isolation is application-enforced under ADR-0041. |
-| 8. Required security, replay, concurrency and PostgreSQL tests | **PARTIAL — PRIOR BASELINE VERIFIED; CORRECTION CI PENDING** | Prior Backend CI verified default/configured approval, callback replay, separate release, permission revocation, concurrent release, disabled-HR history retention, tenant isolation, withdrawal history, ESS visibility, and cross-branch grants. New correction tests cover closed-run protection, authorization, idempotent retries, competing requests, amount-field rejection, immutable version records, tenant RLS, configured approval before explicit release, permission revocation, and ESS version visibility; these tests have not yet run against PostgreSQL CI. |
-| 9. Additive migration, recovery and rollback | **PARTIAL — MIGRATIONS 0035–0036 VERIFIED; 0037 CI AND ROLLBACK PENDING** | Migrations `0035_workflow_config_tenant_authorization` and `0036_user_branch_access_multi_branch` passed PostgreSQL CI run [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306) on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`; recovery-manifest validation passed. Migration `0037_hr_payslip_correction_versions` and its recovery-manifest entry are locally verified, but PostgreSQL CI and a separate application rollback/recovery exercise remain pending. No document-profile migration is needed. |
+| 8. Required security, replay, concurrency and PostgreSQL tests | **PARTIAL — BACKEND CORRECTION CI VERIFIED; FLUTTER CI PENDING** | Prior Backend CI verified default/configured approval, callback replay, separate release, permission revocation, concurrent release, disabled-HR history retention, tenant isolation, withdrawal history, ESS visibility and cross-branch grants. The correction tests for closed-run protection, authorization, idempotent retries, competing requests, amount-field rejection, immutable version records, tenant RLS, configured approval before explicit release, permission revocation and ESS visibility passed in PostgreSQL CI run [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581) on exact commit `a0579aac4f512466c2072529012ec26f3429342c`. The local Flutter tests are not in that commit. |
+| 9. Additive migration, recovery and rollback | **PARTIAL — MIGRATIONS 0035–0038 VERIFIED; EXPLICIT RECOVERY EXERCISE NOT RUN** | Migrations `0035`–`0038` passed PostgreSQL integration CI; migrations `0037`/`0038` also ran through the fresh-database production-equivalent migration-role test in run [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581). CI's migration recovery-manifest validation passed. A separate rollback/recovery rehearsal was not run and must not be inferred; no destructive rollback was attempted. No document-profile migration is needed. |
 
 **Local validation evidence (2026-12-02):** Backend typecheck, lint, build,
 unit tests (254 tests), migration recovery metadata verification, Docker image
@@ -569,10 +579,14 @@ Audit findings:
   release-specific Workflow integration under Approved ADR-0044 is implemented
   and verified by PostgreSQL/Browser CI run
   [46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
-  on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`. Complete
-  correction/reissue versioning, configured organizational scope,
-  shared-document behavior, and the remaining ESS acceptance criteria before
-  marking HR-ESS-01 complete. The cross-branch release grant/revocation and
+  on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`. Backend
+  correction/reissue migrations and tests now pass PostgreSQL CI run
+  [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581)
+  on exact commit `a0579aac4f512466c2072529012ec26f3429342c`; the local
+  Flutter correction workflow and ESS version display pass 24 focused tests but
+  await CI on a commit containing them. Configured organizational scope,
+  shared-document behavior, and the remaining ESS acceptance criteria remain
+  open. The cross-branch release grant/revocation and
   tenant-RLS proof passed Backend CI run
   [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)
   on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`.
