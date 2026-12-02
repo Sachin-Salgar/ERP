@@ -29,6 +29,12 @@ known blockers in this document remain authoritative for implementation status.
 The current product scope is one tenant/business/legal employer with multiple
 branches; multiple employing legal entities within one tenant are deferred.
 
+## HR business-rule decisions — 2026-12-02
+
+Section 21 of the [HR architecture](./08-hr-module-architecture.md#21-hr-business-rules-and-decision-register) records the approved business decisions for configurable approval routing, workflow administration, approver delegation/reassignment/escalation, rejection and resubmission, self-approval safeguards, timeout/fallback handling, HR data access, manager access, ESS, and employee-master data ownership.
+
+These are approved requirements for subsequent implementation, not claims that the corresponding capabilities are complete. Existing implementation, verified acceptance evidence, and blockers below remain authoritative. Preserve existing HR functionality and data while reconciling implementation with the approved rules. **Overall HR status remains PARTIAL.**
+
 ## Final bounded audit — 2026-12-01
 
 | Domain | Audit result | Evidence / remaining boundary |
