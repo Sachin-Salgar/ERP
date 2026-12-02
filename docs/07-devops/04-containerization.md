@@ -75,11 +75,13 @@ copy.
 
 The 2026-12-02 Trivy failure identified `libcrypto3` and `libssl3` at
 `3.5.9-r0`, including CVE-2026-107494 and CVE-2026-124709. Alpine v3.24
-currently publishes both packages at `3.5.10-r0`, which is beyond the
-respective Alpine SecDB fix versions. The Dockerfile pins this package update;
-the blocking Backend CI image scan must confirm that both findings are absent.
-Local Docker Engine and Trivy were unavailable during this change, so the
-remediation remains unverified until that CI scan completes.
+publishes both packages at `3.5.10-r0`, beyond the respective Alpine SecDB fix
+versions. Backend CI
+[run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
+built the production image with both packages upgraded to `3.5.10-r0`; its
+Trivy scan completed with no security findings and neither reported CVE was
+present. The finding was resolved without suppressing scan results or changing
+CI thresholds. Local Docker Engine and Trivy remain unavailable.
 
 ## 9. Summary
 

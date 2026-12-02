@@ -568,7 +568,9 @@ and custom-tenant seed path follow this rule. Migration
 and does not rewrite existing tenant grants. ADR-0010 now explicitly defines
 this default, preserves existing entitlements, and treats changes to the
 `is_core` classification as entitlement-policy changes. HR-SEC-06 records the
-policy and its pending PostgreSQL regression validation.
+policy and its PostgreSQL-backed verification. Backend CI
+[run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
+passed the core-only default and explicit Workflow enable/disable regressions.
 Workflow definition reads require `workflow.definition.read`; workflow
 instance list/detail reads require `workflow.task.read`; decisions require
 `workflow.task.decide`. These routes are tenant/branch-context scoped. The
@@ -599,12 +601,16 @@ The `workflow.*` permission keys are checked against the Workflow tenant
 module; their stored module grouping now uses `workflow` rather than `core`.
 Migration `0029_workflow_permission_module_group` updates existing permission
 metadata without changing authorization behavior. The HR replay integration
-test explicitly disables Workflow, verifies HTTP 403, reenables it, and
-verifies authorized access; the new assertion is awaiting CI validation.
-HR Browser E2E identifiers and business-record assertions are being made
-run-specific/scoped so repeated executions against the shared seeded tenant do
-not depend on empty global tables. This isolation update is awaiting CI
-validation and does not change HR business workflows.
+test starts with Workflow absent, verifies an authorized tenant admin can
+enable it, disables it and verifies HTTP 403, then reenables it and verifies
+authorized access. The permission-grouping and entitlement API regressions
+passed in Backend CI
+[run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
+(31 PostgreSQL integration files/45 tests).
+HR Browser E2E identifiers and business-record assertions use run-specific
+keys and test-owned records rather than empty global tables. The isolation
+update passed the same run's PostgreSQL and Browser E2E jobs without changing
+HR business workflows.
 `HrService.complianceSweep` inserts tasks on every invocation, so repeated
 sweeps can duplicate tasks. The completed-task recurrence rule is unspecified
 and must be decided before adding deduplication behavior.

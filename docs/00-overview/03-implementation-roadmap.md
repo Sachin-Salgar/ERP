@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-02 (core-only entitlement policy, Workflow permission grouping, HR Browser E2E repeatability, and OpenSSL image remediation; CI pending)
+**Last reconciled:** 2026-12-02 (core-only entitlements, Workflow permission grouping and management, HR Browser E2E isolation, and OpenSSL remediation; Backend CI verified)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -59,22 +59,24 @@ E2E test data uses run-specific keys and assertions scoped to each test's own
 records. ADR-0010 now explicitly establishes the selected core-only default,
 the absence of plan-derived grants, preservation of existing tenant grants,
 and policy review when `is_core` changes. A unit regression also verifies that
-ordinary module management rejects disabling a core module. Local quality,
+ordinary module management rejects disabling a core module. Tenant module
+management now writes through the existing executor connection while retaining
+the authenticated tenant RLS context; an absent optional entitlement can be
+explicitly enabled, and disabling updates only an existing grant. Local quality,
 typecheck, 249 unit tests, build, and migration-recovery verification pass;
 local PostgreSQL integration is not configured. Backend CI
-[run 46798743959](https://github.com/Sachin-Salgar/ERP/actions/runs/46798743959)
-and [run 46799180587](https://github.com/Sachin-Salgar/ERP/actions/runs/46799180587)
-failed the production container scan with four HIGH findings: CVE-2026-107494
-and CVE-2026-124709 in `libcrypto3` and `libssl3` at `3.5.9-r0`. The
-`Dockerfile` now pins the previously verified builder/runtime image digests
-and the patched Alpine v3.24 runtime package versions. Local Docker Engine and
-Trivy are unavailable; a fresh production build and blocking Trivy scan are
-pending CI. PostgreSQL integration and Browser E2E were skipped in both cited
-runs and remain unverified. AI Workflow Validation
-[run 46795186891](https://github.com/Sachin-Salgar/ERP/actions/runs/46795186891)
-passed on the earlier reviewed commit. The unrelated base-image findings are
-not being suppressed or used to weaken CI thresholds. HR and Sales remain
-partial modules.
+[run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
+passed on `a599e78b844f9d3edfae77d05e72e8da4156327a`: quality/typecheck/unit/
+build/Docker, both dependency audits, PostgreSQL 18 integration (31/31 files,
+45/45 tests), and Browser E2E all passed. The PostgreSQL suite verified the
+core-only defaults, Workflow permission grouping, explicit Workflow enable/
+disable behavior, and HR tenant/branch authorization. Browser E2E executed the
+admin, limited-user, navigation-matrix, and five HR workflows, including the
+scoped recruitment persistence checks. The production image upgraded
+`libcrypto3` and `libssl3` from `3.5.9-r0` to `3.5.10-r0`; Trivy reported no
+security findings, including neither CVE-2026-107494 nor CVE-2026-124709.
+The earlier scan-blocked runs are superseded by this verified run. HR and Sales
+remain partial modules.
 
 ### Historical validation evidence captured on referenced refs
 
@@ -199,7 +201,7 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Current branch update — 2026-12-02 (local validation passed; CI pending):**
+**Current branch update — 2026-12-02 (CI validated):**
 Workflow permission grouping is aligned with the separate `workflow` catalog
 module through the seed correction, additive migration
 `0029_workflow_permission_module_group`, and permission-inventory/module-gate
@@ -214,17 +216,20 @@ behavior, and manual tenant seeding now align. Additive migration
 not rewrite existing entitlements. HR is currently core; Workflow is optional.
 Local quality/lint, typecheck, 249 unit tests, build, and migration-recovery
 verification passed. `TEST_DATABASE_URL` is not configured locally, so
-PostgreSQL integration tests and live Browser E2E were not run. The added
-focused unit test confirms core modules cannot be disabled through ordinary
-tenant module management.
-Backend CI
-[run 46799180587](https://github.com/Sachin-Salgar/ERP/actions/runs/46799180587)
-on `d634af62e5f51051535a0fef4b845019d107aa2e` passed quality, typecheck, unit
-tests, build, Docker build, and dependency audits, then failed the production
-container scan on four HIGH OpenSSL findings. PostgreSQL integration and
-Browser E2E were skipped; do not treat database regressions as verified until
-those jobs execute successfully. The Dockerfile remediation is implemented
-but awaits a new CI image build and scan.
+PostgreSQL integration tests and live Browser E2E were not run locally. Backend
+CI [run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
+passed all jobs: PostgreSQL 18 integration ran 31 files/45 tests, and Browser
+E2E ran all eight configured test steps successfully, including HR payroll,
+business, leave, recruitment, and employee-lifecycle flows. The same run built
+and scanned the production image; patched OpenSSL packages were present and
+Trivy reported no security findings. Module entitlement API regressions,
+Workflow permission grouping, and HR test-data isolation are verified.
+
+**Next decision gate:** HR-E2E-09 remains blocked on an authoritative
+recruitment approval policy and approver-task UX contract. Payroll approval
+under an active policy and Finance posting, compliance recurrence, ESS
+authorization, and other listed HR policy gaps also remain open. Do not infer
+these rules from the verified bounded implementation; HR remains PARTIAL.
 
 **Entitlement policy selected:** only catalog modules marked `is_core=true`
 are enabled by default for newly bootstrapped tenants. Non-core modules require
@@ -845,10 +850,10 @@ passed Browser E2E.
 | PostgreSQL/Drizzle database layer                          | **IMPLEMENTED — VALIDATION PENDING**         | Current schema, repositories, migrations, connection and RLS infrastructure exist.                                                                                                                                                   |
 | Migration system                                           | **IMPLEMENTED**                              | Migration runner and migration set exist.                                                                                                                                                                                            |
 | Tenant RLS integration tests                               | **COMPLETED**                                | Current integration coverage proves tested transaction-local tenant isolation behavior.                                                                                                                                              |
-| Backend unit/integration CI                                | **COMPLETED**                                | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023) passed quality/typecheck/unit/build/Docker, production and full dependency audits, PostgreSQL integration, and Browser E2E. |
+| Backend unit/integration CI                                | **COMPLETED**                                | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106) passed quality/typecheck/unit/build/Docker, production and full dependency audits, PostgreSQL integration (31 files/45 tests), and Browser E2E. |
 | Flutter unit/widget tests                                  | **COMPLETED**                                | Flutter format, analyzer, and test steps passed in Frontend CI run [46467712088](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712088). Browser navigation and responsive validation are tracked separately. |
-| Flutter frontend→backend E2E                               | **PARTIAL**                                   | Admin/limited-user E2E and the authenticated route/back/forward-navigation matrix passed without teardown-exception suppression in Backend CI run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006) on commit `c17b863`; three representative responsive widths passed. Real browser refresh/session restoration remains pending. |
-| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Full and production dependency audits passed at the configured moderate threshold on commit `340c126` (Backend CI run [46467712023](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712023)). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence. |
+| Flutter frontend→backend E2E                               | **PARTIAL**                                   | Admin/limited-user E2E, the authenticated navigation matrix, and HR payroll, business, leave, recruitment, and employee-lifecycle Browser E2E tests passed in Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106). Real browser refresh/session restoration remains pending. |
+| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Production and full dependency audits passed in Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence. |
 | CORE final completion audit                                | **COMPLETED WITH BROWSER-COVERAGE RESIDUALS** | The expanded navigation scenario passed without teardown-exception suppression in run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006); browser back/forward and representative responsive widths pass, while real browser refresh/session restoration remains pending. |
 | Production deployment validation                           | **IMPLEMENTED — VALIDATION PENDING**         | Frontend/backend/database deployment remains provider-specific; broader release validation remains.                                                                                                                                |
 
@@ -864,7 +869,7 @@ Project Management is explicitly removed/deferred and is not an implementation t
 | 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
 | 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.** |
 | 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
-| 7        | Human Resources    | **PARTIAL — bounded live PostgreSQL Browser E2E HR-E2E-01–08 verified on `feat/hr-completion` through `c2adb3c`; employee/attendance, leave, recruitment/onboarding, lifecycle, payroll calculation/review, interview scheduling/evaluation, and candidate screening are covered.** ESS authorization, approval-required recruitment, HR-PAY-01, statutory breadth, HR/Workflow consistency, and Finance payroll posting remain open. |
+| 7        | Human Resources    | **PARTIAL — bounded PostgreSQL Browser E2E including HR payroll, business, leave, recruitment, and employee-lifecycle flows passed Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106); PostgreSQL integration passed 31 files/45 tests.** Employee/attendance, leave, recruitment/onboarding, lifecycle, payroll calculation/review, interview scheduling/evaluation, candidate screening, and test-data isolation are verified in bounded scope. ESS authorization, approval-required recruitment, HR-PAY-01, statutory breadth, HR/Workflow consistency, and Finance payroll posting remain open. |
 | 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
 | 9        | Quality Management | **PENDING**                                                                                                                                                                                                           |
 | 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                           |
