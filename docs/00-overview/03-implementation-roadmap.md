@@ -58,11 +58,13 @@ on because its catalog row is core, while Workflow remains opt-in. HR Browser
 E2E test data uses run-specific keys and assertions scoped to each test's own
 records. Local typecheck, lint, unit tests, build, migration-recovery
 verification, seed syntax, and diff checks passed; PostgreSQL integration and
-Browser E2E require the configured CI database. The prior Backend CI
-[run 46795174028](https://github.com/Sachin-Salgar/ERP/actions/runs/46795174028)
-failed at the production-image Trivy scan: four HIGH OpenSSL findings in Alpine
-3.24.4, so PostgreSQL integration and Browser E2E were skipped. The new
-implementation's CI verification is pending. AI Workflow Validation
+Browser E2E require the configured CI database. Backend CI
+[run 46798743959](https://github.com/Sachin-Salgar/ERP/actions/runs/46798743959)
+on `c163bdbfe1e40194899a774a5defe50fa1bd1724` passed quality, typecheck, unit
+tests, build, Docker build, and dependency audits, but failed the production
+container Trivy scan with four HIGH OpenSSL findings in Alpine 3.24.4.
+PostgreSQL integration and Browser E2E were skipped, so database-backed
+regressions remain unverified. AI Workflow Validation
 [run 46795186891](https://github.com/Sachin-Salgar/ERP/actions/runs/46795186891)
 passed on the earlier reviewed commit. The unrelated base-image findings are
 not changed in this HR/Workflow scope. HR and Sales remain partial modules.
@@ -206,12 +208,13 @@ not rewrite existing entitlements. HR is currently core; Workflow is optional.
 Local typecheck, lint, 248 unit tests, build, migration-recovery verification,
 E2E seed syntax, and diff checks passed. `TEST_DATABASE_URL` is not configured
 locally, so PostgreSQL integration tests and live Browser E2E were not run.
-The prior Backend CI
-[run 46795174028](https://github.com/Sachin-Salgar/ERP/actions/runs/46795174028)
-failed in the pre-test production-image scan on four HIGH OpenSSL findings;
-its PostgreSQL integration and Browser E2E jobs did not run. CI for this
-implementation is pending; do not treat database regressions as verified until
-the relevant jobs execute successfully.
+Backend CI
+[run 46798743959](https://github.com/Sachin-Salgar/ERP/actions/runs/46798743959)
+on `c163bdbfe1e40194899a774a5defe50fa1bd1724` passed quality, typecheck, unit
+tests, build, Docker build, and dependency audits, then failed the production
+container scan on four HIGH OpenSSL findings in Alpine 3.24.4. PostgreSQL
+integration and Browser E2E were skipped; do not treat database regressions as
+verified until those jobs execute successfully.
 
 **Entitlement policy selected:** only catalog modules marked `is_core=true`
 are enabled by default for newly bootstrapped tenants. Non-core modules require

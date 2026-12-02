@@ -298,9 +298,11 @@ currently marked core by migration `0016`, so it remains enabled by default.
 Migration `0030_core_only_tenant_module_defaults` changes future tenant
 bootstrap behavior only; existing tenant grants are not rewritten. ADR-0010
 continues to govern tenant-scoped module entitlement but does not specify the
-default module set. The regression test for new-tenant defaults is present;
-PostgreSQL validation remains pending because `TEST_DATABASE_URL` is not
-configured locally and the current CI run has not yet completed.
+default module set. The regression test for new-tenant defaults is present.
+Local PostgreSQL validation was unavailable because `TEST_DATABASE_URL` is not
+configured. Backend CI [run 46798743959](https://github.com/Sachin-Salgar/ERP/actions/runs/46798743959)
+failed at the production-container scan before PostgreSQL integration, so the
+entitlement regression remains unverified in CI.
 
 Module-local lifecycle/state transitions are not themselves considered separate workflow engines. A module may retain domain invariants and state transition logic, but configurable approval routing, human approval tasks, decision history, and approval policy must use the canonical Workflow/BPM capability.
 
