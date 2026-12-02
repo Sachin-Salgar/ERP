@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,7 @@ import 'package:integration_test/integration_test.dart';
 
 import 'package:new_erp_final_frontend/app/app.dart';
 import 'package:new_erp_final_frontend/core/auth/auth_service.dart';
+import 'package:new_erp_final_frontend/core/network/api_client.dart';
 import 'package:new_erp_final_frontend/modules/dashboard/dashboard_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
 import 'package:new_erp_final_frontend/routing/app_router_delegate.dart';
@@ -51,6 +54,32 @@ Future<void> _login(WidgetTester tester) async {
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.tap(find.byKey(const ValueKey('login_submit_button')));
   await _waitFor(tester, find.byType(DashboardScreen));
+}
+
+Future<void> _configureNoApprovalWorkflow() async {
+  final api = GetIt.instance<ApiClient>();
+  final created = await api.post(
+    '/api/v1/workflow/definitions',
+    body: {
+      'documentType': 'HR_RECRUITMENT_REQUISITION',
+      'name': 'E2E explicit no-approval policy $_runSuffix',
+      'approvalRequired': false,
+      'allowCorrection': false,
+      'allowDelegation': false,
+      'levels': [],
+    },
+  );
+  expect(created.statusCode, equals(201), reason: created.body);
+  final body = jsonDecode(created.body) as Map<String, dynamic>;
+  final versionId =
+      (body['workflow'] as Map<String, dynamic>)['versionId'] as String;
+
+  for (final action in ['validate', 'activate']) {
+    final response = await api.post(
+      '/api/v1/workflow/definitions/$versionId/$action',
+    );
+    expect(response.statusCode, equals(200), reason: response.body);
+  }
 }
 
 Future<AppRouterDelegate> _routerDelegate(WidgetTester tester) async {
@@ -130,6 +159,7 @@ void main() {
       expect(auth.isAuthenticated, isTrue);
       expect(auth.currentTenantId, equals(_tenantId));
 
+      await _configureNoApprovalWorkflow();
       await _navigate(tester, '/hr/recruitment', find.text('New Record'));
       final hrService = GetIt.instance<HrService>();
 

@@ -27,6 +27,7 @@ const E2E_MODULES = [
   ['tenant-configuration', 'Tenant Configuration', 'Administration', true, 5],
   ['crm', 'CRM', 'Business', false, 6],
   ['hr', 'Human Resources', 'Business', false, 7],
+  ['workflow', 'Workflow', 'Business', false, 8],
 ];
 
 async function main() {
@@ -154,6 +155,7 @@ async function main() {
       'user.read', 'user.create', 'user.update', 'user.activate', 'user.deactivate',
       'role.read', 'role.create', 'role.update', 'role.activate', 'role.deactivate',
       'role_permission.read', 'role_permission.grant', 'role_permission.revoke', 'permission.read',
+      'workflow.configuration.manage',
       'security.session.read', 'security.session.revoke', 'security.session.revoke_all',
       'customer.read', 'customer.create', 'customer.update', 'customer.delete',
       'hr.employee.read', 'hr.employee.create', 'hr.employee.update',
@@ -186,6 +188,7 @@ async function main() {
       const [resource, action] = permissionKey.split('.');
       const moduleCode =
         permissionKey.startsWith('hr.') ? 'hr' :
+        permissionKey.startsWith('workflow.') ? 'workflow' :
         resource === 'tenant' ? 'tenant-configuration' :
         resource === 'user' ? 'user-management' :
         resource === 'branch' ? 'branch' :
