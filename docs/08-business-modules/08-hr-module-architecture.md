@@ -582,7 +582,10 @@ document and denying an unauthorized sweep request. Backend CI
 [run 46775132004](https://github.com/Sachin-Salgar/ERP/actions/runs/46775132004)
 passed on commit `4cfe8695a231b310e0c0d810da457141c4e652e4`. A focused
 PostgreSQL authorization proof for compliance-sweep tenant and branch scope
-has since been added to `hr-authorization-proof.test.ts` and is pending CI.
+has since been added to `hr-authorization-proof.test.ts`. Backend CI
+[run 46777892002](https://github.com/Sachin-Salgar/ERP/actions/runs/46777892002)
+passed on commit `118718f1fc701f48569bec7189ce411f5f823b87`, including
+PostgreSQL integration tests and Browser E2E.
 `HrService.complianceSweep` inserts tasks on every invocation, so repeated
 sweeps can duplicate tasks. The completed-task recurrence rule is unspecified
 and must be decided before adding deduplication behavior.

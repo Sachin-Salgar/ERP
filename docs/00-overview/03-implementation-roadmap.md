@@ -174,15 +174,23 @@ branch has been deleted; references to it below are historical provenance only.
 
 HR-E2E-11 — Compliance expiry sweep is verified in Backend CI
 [run 46775132004](https://github.com/Sachin-Salgar/ERP/actions/runs/46775132004)
-on commit `4cfe8695a231b310e0c0d810da457141c4e652e4`.
+on commit `4cfe8695a231b310e0c0d810da457141c4e652e4`. HR-SEC-05 — compliance
+sweep tenant and branch scope — is verified in Backend CI
+[run 46777892002](https://github.com/Sachin-Salgar/ERP/actions/runs/46777892002)
+on commit `118718f1fc701f48569bec7189ce411f5f823b87`. Local PostgreSQL
+integration execution was unavailable because `TEST_DATABASE_URL` is not
+configured; CI ran the proof against its isolated test database. Neither slice
+defines duplicate-sweep or task-resolution semantics or claims statutory/legal
+compliance.
 
-**HR-SEC-05 — Compliance sweep tenant and branch scope (NEXT):** validate the
-new PostgreSQL authorization proof that scopes expiry sweeps and resulting
-tasks to the requested tenant and branch and denies an unauthorized branch.
-Local execution is blocked by the missing documented `TEST_DATABASE_URL`;
-the test must run in Backend CI, which owns the isolated test database. This
-proof does not define duplicate-sweep or task-resolution semantics and does
-not claim statutory/legal compliance.
+**Next implementation gate:** no further HR business behavior is ready to
+implement from the current authoritative contracts. Continue HR work when the
+required decisions are established for approval-required recruitment
+(HR-E2E-09), appraisal lifecycle (HR-PERF-01), training assessment and
+certification (HR-TRAIN-01), compliance recurrence (HR-COMP-01), ESS
+authorization (HR-ESS-01), cross-service Workflow recovery (HR-WF-01), and
+Finance payroll posting (HR-FIN-01). Until then, keep HR PARTIAL and do not
+infer policy, authorization, event, or accounting behavior.
 
 HR-BIZ-01 audit evidence: performance has cycle/goal entry points but no
 verified assessment lifecycle; training has program/enrollment/completion
