@@ -627,7 +627,7 @@ void main() {
       await hrService.load('employees');
       expect(
         hrService.employees
-            .where((row) => row['personal_email'] == _candidateEmail)
+            .where((row) => row['id'] == employeeId)
             .length,
         1,
       );
