@@ -172,13 +172,17 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**HR-E2E-11 — Compliance expiry sweep (NEXT):** add live PostgreSQL-backed
-Flutter acceptance that creates an expiring employee document, runs the
-30-day expiry sweep in the Talent & Compliance workspace, verifies the
-persisted compliance task and due date, and proves an unauthorized direct API
-request is denied. Existing database authorization proofs remain the evidence
-for tenant/branch isolation. This slice does not define duplicate-sweep or
-task-resolution semantics, and does not claim statutory/legal compliance.
+HR-E2E-11 — Compliance expiry sweep is verified in Backend CI
+[run 46775132004](https://github.com/Sachin-Salgar/ERP/actions/runs/46775132004)
+on commit `4cfe8695a231b310e0c0d810da457141c4e652e4`.
+
+**HR-SEC-05 — Compliance sweep tenant and branch scope (NEXT):** validate the
+new PostgreSQL authorization proof that scopes expiry sweeps and resulting
+tasks to the requested tenant and branch and denies an unauthorized branch.
+Local execution is blocked by the missing documented `TEST_DATABASE_URL`;
+the test must run in Backend CI, which owns the isolated test database. This
+proof does not define duplicate-sweep or task-resolution semantics and does
+not claim statutory/legal compliance.
 
 HR-BIZ-01 audit evidence: performance has cycle/goal entry points but no
 verified assessment lifecycle; training has program/enrollment/completion

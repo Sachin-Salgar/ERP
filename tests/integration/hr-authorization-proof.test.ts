@@ -568,6 +568,69 @@ describe('HR Authorization and Branch-Scope Proof', () => {
       ),
     ).rejects.toThrow('not authorized for this branch');
 
+    const expiryDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const branchDocument = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/employeeDocuments',
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: {
+        employee_id: empA2Id,
+        document_type: 'PASSPORT',
+        document_reference: 'DOC-BRANCH-A2-EXPIRY',
+        expiry_date: expiryDate,
+      },
+    });
+    expect(branchDocument.statusCode).toBe(200);
+    const employeeB = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/employees',
+      headers: headers(tokenB, hrAdminB.tenantId),
+      payload: {
+        employee_no: 'EMP-B-COMPLIANCE',
+        first_name: 'TenantB',
+        last_name: 'Compliance',
+        joining_date: '2020-01-01',
+      },
+    });
+    expect(employeeB.statusCode).toBe(200);
+    const tenantDocument = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/employeeDocuments',
+      headers: headers(tokenB, hrAdminB.tenantId),
+      payload: {
+        employee_id: employeeB.json().record.id,
+        document_type: 'PASSPORT',
+        document_reference: 'DOC-TENANT-B-EXPIRY',
+        expiry_date: expiryDate,
+      },
+    });
+    expect(tenantDocument.statusCode).toBe(200);
+
+    const contextA1 = {
+      tenantId: hrAdminA.tenantId,
+      userId: hrAdminA.userId,
+      branchId: hrAdminA.branchId,
+    };
+    const contextA2 = { ...contextA1, branchId: branchA2Id };
+    const contextB = {
+      tenantId: hrAdminB.tenantId,
+      userId: hrAdminB.userId,
+      branchId: hrAdminB.branchId,
+    };
+    expect((await hrService.complianceSweep(contextA1, 30)).documents).toBe(0);
+    expect((await hrService.complianceSweep(contextA2, 30)).documents).toBe(1);
+    expect((await hrService.complianceSweep(contextB, 30)).documents).toBe(1);
+    expect((await hrService.list(contextA1, 'complianceTasks', 1, 100)).items).toHaveLength(0);
+    expect((await hrService.list(contextA2, 'complianceTasks', 1, 100)).items.map((task) => task.employee_id)).toEqual([
+      empA2Id,
+    ]);
+    expect((await hrService.list(contextB, 'complianceTasks', 1, 100)).items.map((task) => task.employee_id)).toEqual([
+      employeeB.json().record.id,
+    ]);
+    await expect(
+      hrService.complianceSweep({ ...contextA1, branchId: unauthorizedBranchId }, 30),
+    ).rejects.toThrow('not authorized for this branch');
+
     // Revoking Branch A2 access denies subsequent Branch A2 HR reads
     await value.adminPool.query(
       `DELETE FROM user_branch_access WHERE tenant_id = $1 AND user_id = $2 AND branch_id = $3`,

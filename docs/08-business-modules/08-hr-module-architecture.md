@@ -578,7 +578,11 @@ premature close. Backend CI [run 46771630202](https://github.com/Sachin-Salgar/E
 passed on commit `6e92c10c299bfb0d0374ccd648716d68c1f71a40`; this does not
 establish human approval under an active Workflow policy.
 HR-E2E-11 adds live acceptance for generating an expiry task from an employee
-document and denying an unauthorized sweep request; it is pending Backend CI.
+document and denying an unauthorized sweep request. Backend CI
+[run 46775132004](https://github.com/Sachin-Salgar/ERP/actions/runs/46775132004)
+passed on commit `4cfe8695a231b310e0c0d810da457141c4e652e4`. A focused
+PostgreSQL authorization proof for compliance-sweep tenant and branch scope
+has since been added to `hr-authorization-proof.test.ts` and is pending CI.
 `HrService.complianceSweep` inserts tasks on every invocation, so repeated
 sweeps can duplicate tasks. The completed-task recurrence rule is unspecified
 and must be decided before adding deduplication behavior.
