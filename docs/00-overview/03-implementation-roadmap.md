@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-02 (core-only entitlements, Workflow permission grouping and management, HR Browser E2E isolation, and OpenSSL remediation; Backend CI verified)
+**Last reconciled:** 2026-12-02 (core-only entitlements, Workflow permission grouping and source-module isolation, HR Browser E2E isolation, and OpenSSL remediation; Backend CI verified)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -234,11 +234,23 @@ retention/re-enable. Local PostgreSQL execution was unavailable because
 `TEST_DATABASE_URL` is not configured. Migration recovery verification,
 typecheck, lint, unit tests, and build pass locally. Full Finance, Projects,
 and Assets workflows remain unavailable in the current application surface.
-Workflow list/detail APIs still need source-module entitlement checks for
-HR-originated instances; the current Workflow schema has no source-module
-ownership field, so the mapping and migration contract need an authoritative
-decision. In-flight HR Workflow behavior when HR is disabled remains
-unresolved.
+
+The approved source-module isolation decision is implemented by additive
+migration `0032_workflow_source_module.sql`: Workflow ownership is derived
+server-side from the ADR-0043 Purchase, HR and Sales document profiles and
+persisted across definitions, versions and instances. Reads and actions are
+gated by the source module's tenant entitlement. Disabling HR hides and
+suspends its Workflow records without changing their state; re-enabling HR
+restores access. Unknown legacy document types fail migration closed instead
+of being assigned an inferred owner. Backend CI
+[run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789)
+passed PostgreSQL integration (32 files / 46 tests) and all eight configured
+Browser E2E steps,
+along with quality/typecheck/unit/build/Docker and dependency audits, on
+`c006a51a97b319caa652ddfa41f69de13b0c615d`. Local PostgreSQL execution remains
+unavailable because `TEST_DATABASE_URL` is not configured. This bounded
+entitlement change does not resolve HR-INT-WF-01's durable cross-service
+submission/recovery contract.
 
 **Next decision gate:** HR-E2E-09 remains blocked on an authoritative
 recruitment approval policy and approver-task UX contract. Payroll approval

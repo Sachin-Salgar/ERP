@@ -1828,23 +1828,47 @@ architecture-defined full Finance application surface. Finance remains
 architecture-defined without a full Finance service/route surface in the
 module catalog. Projects and Assets likewise have no implemented application
 surface in the reviewed code, so their core workflows cannot yet be exercised
-by this acceptance test. HR's registered Workflow decision callbacks check HR
-entitlement through `authWorkflowCallback`; however, shared Workflow list and
-detail APIs (`GET /workflow/instances` and `GET /workflow/instances/:id`) do
-not check the originating module entitlement. The current
-`WorkflowService.listInstances` and `getInstance` paths can therefore expose
-HR-originated workflow metadata to users entitled to Workflow while HR is
-disabled. The decision API is tenant/branch scoped but does not check HR
-entitlement before applying a Workflow decision; the registered HR callback
-does check entitlement. This remains an open module-isolation gap, including
-delegation/escalation behavior. The Workflow schema stores `document_type`
-but has no source-module ownership field; document types are also supplied to
-the shared service by module callers, so a safe source-module gate cannot be
-derived from the existing schema alone. A durable owner mapping and migration
-contract must be established before changing this shared platform boundary.
-The architecture does not specify whether in-flight HR Workflow tasks should
-be suspended or remain actionable during HR disablement; retained records
-must not be deleted.
+by this acceptance test.
+
+The shared Workflow source-module isolation gap is now
+**IMPLEMENTED — VERIFIED** as a bounded optional-module slice. Migration
+`0032_workflow_source_module.sql` adds owner metadata to definitions, versions
+and instances, backfills only the Purchase, HR and Sales document profiles
+approved by ADR-0043, and fails closed with the unsupported legacy document
+types if it cannot map an existing definition. The owner is derived
+server-side by `WORKFLOW_DOCUMENT_SOURCE_MODULES` and
+`workflowSourceModuleForDocumentType` in
+`src/domain/contracts/workflow.ts`; `WorkflowService` in
+`src/application/services/workflow-service.ts` enforces the derived owner and
+entitlement, and `PostgresWorkflowRepository` in
+`src/infrastructure/database/repositories/postgres-workflow-repository.ts`
+filters persistence operations by the owning module's enabled tenant grant.
+`src/presentation/http/app.ts` injects the established `ModuleAccessService`.
+Workflow reads and mutations, including decisions, delegation revocation and
+escalation, require the owning module's current tenant entitlement. Disabling
+HR hides its workflow metadata and suspends actions without deleting or
+changing instances, tasks, delegations or escalation state; re-enabling HR
+restores access.
+`tests/integration/workflow-source-module-entitlement.test.ts` verifies the
+PostgreSQL-backed case “suspends HR workflow reads and actions while disabled
+and resumes retained state after re-enablement” through service and HTTP paths.
+`tests/integration/workflow-canonicalization.test.ts` verifies concurrent
+idempotent creation persists the HR owner; `tests/unit/workflow-service.test.ts`
+covers unentitled submissions and unsupported document types.
+`tests/integration/purchase-api.test.ts` updates its direct SQL fixtures with
+the required Purchase owner. Backend CI
+[run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789)
+passed PostgreSQL integration (32 files / 46 tests), all eight configured
+Browser E2E steps, and quality/typecheck/unit/build/Docker and dependency-audit
+jobs on commit
+`c006a51a97b319caa652ddfa41f69de13b0c615d`. Local PostgreSQL integration
+remains unavailable because `TEST_DATABASE_URL` is not configured.
+
+This entitlement-isolation slice does not resolve **HR-INT-WF-01**: HR record
+submission and Workflow instance creation still lack the complete durable
+consistency/recovery contract required for partial failures and replay. It
+also does not add Workflow profiles beyond ADR-0043 or change subscription
+plan-to-module mapping.
 
 The existing Flutter `AuthService.hasModule`, `AppShell._navigationItems`,
 and `_RouteAuthorizationGate.build` consume `/auth/modules` and gate HR
@@ -1852,7 +1876,8 @@ navigation and direct routes. No Flutter code changed for this migration; the
 current Browser E2E fixture explicitly enables HR, so an HR-disabled Flutter
 navigation/route regression is not yet demonstrated. No HR-specific scheduled
 job registration was found; the compliance sweep remains an authorized HR
-endpoint, and Workflow callbacks enforce HR entitlement.
+endpoint, and shared Workflow operations now enforce their source-module
+entitlement.
 
 ### 24.10 Definition of complete
 

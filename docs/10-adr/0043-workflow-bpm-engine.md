@@ -220,9 +220,27 @@ Quality/Asset integrations require separate implementation evidence and, if they
 introduce a new document profile or business callback, an explicit ADR scope
 extension.
 
-## Current Implementation Status (reconciled 2026-12-01)
+## Current Implementation Status (reconciled 2026-12-02)
 
 The canonical Workflow/BPM foundation is implemented with bounded Purchase Order integration and registered callback paths for the approved HR and Sales document profiles. Sales callbacks must enforce the document version captured by the workflow instance; a Sales document edited after submission must not be approved against its newer state. HR callbacks currently use row locks and final-state guards for replay safety; universal optimistic-version enforcement is not claimed because not every HR workflow table has a version column. Unsupported document types fail closed even when no active policy exists or the policy disables approval. The foundation currently covers versioned definitions, publication, tenant/branch-scoped instances and tasks, role-based approval assignment, configurable required approval counts for the current sequential-level model, approve/reject/correction decisions, requester self-approval prevention, decision audit, delegation persistence/API foundation, escalation trigger/scheduling foundation, notification hooks, idempotency/concurrency controls, and a module callback/handler mechanism.
+
+Migration `0032_workflow_source_module.sql` persists source ownership for
+definitions, versions and instances. Ownership is derived from the approved
+Purchase, HR and Sales document profiles listed by this ADR; unsupported
+document types fail closed rather than receiving an inferred owner. Workflow
+reads and operations are gated by the tenant entitlement for the owning
+module. Disabling a source module suspends access and actions while retaining
+workflow/task/escalation state; re-enabling restores access. PostgreSQL
+integration coverage is in
+`tests/integration/workflow-source-module-entitlement.test.ts`, with related
+canonicalization and Purchase API fixture updates. Backend CI
+[run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789)
+passed PostgreSQL integration (32 files / 46 tests) and all eight configured
+Browser E2E steps,
+plus quality/typecheck/unit/build/Docker and dependency-audit jobs on commit
+`c006a51a97b319caa652ddfa41f69de13b0c615d`. This does not establish a durable
+cross-module transaction/recovery contract or expand the approved document
+profiles.
 
 For the bounded HR path, submissions require branch context, retries reuse a
 running instance, and a corrected resubmission receives a new operation key.
