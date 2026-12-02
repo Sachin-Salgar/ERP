@@ -37,6 +37,11 @@ Section 21 of the [HR architecture](./08-hr-module-architecture.md#21-hr-busines
 
 These are approved requirements for subsequent implementation, not claims that the corresponding capabilities are complete. Existing implementation, verified acceptance evidence, and blockers below remain authoritative. Preserve existing HR functionality and data while reconciling implementation with the approved rules. **Overall HR status remains PARTIAL.**
 
+## Consolidated HR functional policy decisions — 2026-12-02
+
+Section 23 of the [HR architecture](./08-hr-module-architecture.md#23-consolidated-hr-functional-policy-decisions) records the completed 53-question decision set. The approved direction is tenant-configurable policy wherever a configurable option exists, with one explicit exception: employee numbers use one sequential sequence per tenant. Section 23 defines target behavior and safeguards for organization/employee master, recruitment/onboarding, attendance/shifts/overtime, leave, payroll/compensation, Indian statutory compliance, performance/training, separation, documents/notifications, reporting and administration.
+
+This is an approved requirements baseline, not an implementation-completion claim. It supplements Sections 20–22 and does not supersede existing implementation evidence or blockers. Process-specific numeric/legal parameters and workflow profiles must be explicitly configured and validated before the relevant capability is enabled. **Overall HR status remains PARTIAL.**
 ## Final bounded audit — 2026-12-01
 
 | Domain | Audit result | Evidence / remaining boundary |
