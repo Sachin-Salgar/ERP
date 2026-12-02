@@ -1396,3 +1396,120 @@ Do not add by implication:
 - Predictive/AI workforce decisions that modify authoritative HR records.
 
 These require a separate approved business decision and, where relevant, an ADR or integration contract before implementation.
+
+## 21. HR Business Rules and Decision Register
+
+This section records the business decisions approved during HR product discovery. These rules extend the functional specification in Section 20; they do not replace, narrow, or remove any existing HR capability, implementation-preservation requirement, acceptance criterion, or deferred-scope statement.
+
+**Preservation rule:** Existing HR tables, APIs, services, permissions, workflows, Flutter screens, integrations, tests, and documented capabilities must be inspected and preserved. Do not delete, rename, redesign, or duplicate an existing capability merely to fit this decision register. Where an existing implementation differs from an approved rule, document the gap and plan a compatible change; do not silently discard existing behavior or data.
+
+**Implementation status:** These are approved business requirements, not evidence that the corresponding functionality is implemented. The HR module remains `PARTIAL` until each capability has implementation and acceptance evidence recorded in the implementation-status document.
+
+### 21.1 Approval architecture — approved policy
+
+All HR processes that require approval shall use the existing canonical Workflow/BPM engine (ADR-0043). HR shall not introduce a second approval engine.
+
+Use a **hybrid approval model**:
+- Provide standard approval templates for applicable HR processes.
+- Allow each tenant to customize its approval templates and routing within platform security and workflow constraints.
+- Make approval configuration available per workflow/process, rather than hard-coding a universal approver hierarchy or job title.
+- Support the configured approval levels and sequence required by the process, including single-step and multi-step approval.
+- Resolve approvers using configured users, roles/permissions, reporting relationships or other supported organizational references, always constrained by tenant and applicable branch/organizational scope.
+- Keep process-specific business rules in HR; let the canonical Workflow/BPM engine execute and record approval tasks and decisions.
+
+Examples such as Employee → Reporting Manager → HR for leave, or Payroll Executive → Payroll Reviewer → Authorized Approver for payroll are illustrative templates, not mandatory fixed chains. A tenant's authorized configuration determines the actual route.
+
+### 21.2 Workflow configuration authority
+
+Workflow configuration permissions shall be configurable:
+- The Tenant Administrator controls which users or roles receive or lose HR workflow-configuration permissions.
+- Authorized workflow administrators may create, edit, activate, deactivate and maintain templates only within their granted permissions and scope.
+- Separate permissions should be available for viewing configuration, editing drafts, activating/publishing changes and administering access where supported by the platform's permission model.
+- Every configuration change must record the actor, timestamp, changed values, reason where required, and effective date in the established audit mechanism.
+- Configuration changes are effective-dated and versioned.
+- A change must not silently rewrite the route of an in-progress request. Existing requests retain the workflow version/approval path with which they started unless an explicitly authorized migration or reassignment is performed and audited.
+
+### 21.3 Approver unavailability, delegation and reassignment
+
+Each workflow may independently configure the following mechanisms:
+- **Manual reassignment:** an authorized person can reassign a pending task to another eligible approver.
+- **Automatic escalation:** a pending task can be escalated after its configured elapsed-time threshold.
+- **Temporary delegation:** an approver may delegate to another eligible person for a defined period, subject to the configured delegation authority and scope.
+
+The system must validate that replacement approvers/delegates are active and authorized for the task's tenant, branch and business scope. Delegation must have a defined validity period. Reassignment, escalation and delegation must be auditable, including the original and replacement/delegate identities and the reason or triggering rule. Delegation does not grant broader permissions than the delegator is authorized to exercise.
+
+### 21.4 Rejection, correction and resubmission
+
+Rejection behavior is configurable per workflow. A workflow may permit:
+- **Final rejection:** close the request as rejected; a new request is required for a subsequent attempt.
+- **Return for correction:** return the request to its requester with approver comments; require correction and explicit resubmission before approval continues.
+
+The configuration determines which action(s) are available for each approval step. Where correction is permitted, retain the prior submitted values, comments, decisions and resubmission history. A resubmission must follow the configured workflow policy; it must not erase or falsify earlier decisions.
+
+### 21.5 Self-approval and conflict-of-interest controls
+
+Self-approval rules are configurable per workflow, with a strict default:
+- A requester must not approve their own request for leave, expenses/reimbursements, payroll, employee master/employment changes, or other sensitive or financially consequential transactions.
+- A workflow may permit a narrowly defined exception only when an authorized administrator explicitly configures it.
+- Any exception must identify the permitted scope and any compensating higher-level approval required, and must be recorded in the audit trail.
+- The system must also prevent approval by an actor who is otherwise ineligible under the workflow's configured authority or organizational scope.
+
+The existing platform/Workflow self-approval protections remain mandatory. A tenant configuration must not weaken a platform-level prohibition or bypass an existing security invariant.
+
+### 21.6 Stalled approvals, timeout and fallback
+
+Timeout, escalation and fallback behavior are configurable per workflow. Configuration may define:
+- The elapsed time before a reminder or escalation.
+- The escalation destination or next eligible approver.
+- The action when no eligible approver is available.
+- The exception queue/authorized role responsible for resolving an unrouteable or stalled request.
+
+A timeout must never silently approve a transaction or bypass a required approval. In particular, payroll, employee master/employment changes and other sensitive or financially consequential transactions must not be auto-approved merely because an approver did not respond. Where the route cannot proceed, create an actionable exception for an authorized person and preserve the pending business state until an authorized resolution is recorded. All timeout, notification, escalation and exception-resolution events must be auditable.
+
+### 21.7 HR information access and confidentiality
+
+HR data access shall combine:
+1. **Role/permission authorization** — permitted actions such as read, create, update, submit, approve, export and administer.
+2. **Organizational scope** — tenant and authorized branch, department, team and reporting relationships, as applicable to the resource.
+3. **Field/category restrictions** — access to specific classes of information, including personal/contact data, attendance, leave, compensation, bank/payment details, statutory identifiers, performance, employee relations and confidential documents.
+
+Authorization must be enforced by backend services and existing tenant/branch security boundaries. Frontend hiding is not authorization. Access to sensitive fields and records must be least-privilege and auditable. Do not infer that a broad HR role automatically grants access to every employee field.
+
+### 21.8 Reporting-manager permissions
+
+Reporting-manager access is separately configurable by information category and action. It is limited to employees within the manager's authorized reporting scope and the platform's branch/organizational scope.
+
+Examples of independently configurable manager capabilities include viewing team attendance, leave balances, shifts, performance or training; initiating or approving permitted team requests; and editing specifically delegated information. Manager access does not automatically include compensation, salary, bank/payment details, statutory identifiers or confidential HR/employee-relations records. A manager's reporting relationship alone is not a grant of unrestricted HR access.
+
+### 21.9 Employee Self-Service (ESS)
+
+ESS is fully configurable by tenant policy, employee category and permission. Configuration may enable or disable individual features and actions for office, factory/shift and contract workforce categories, without assuming every category receives the same portal or device experience.
+
+Configurable ESS capabilities include viewing permitted personal/profile, attendance, shift, leave, payslip, onboarding, training, performance and asset-assignment information; and submitting permitted leave, attendance correction, reimbursement/expense, personal-detail change, loan/advance, training, onboarding or separation requests where those capabilities are in scope.
+
+Employees may access only their own records unless a separate, explicit authorization grants another scope. Sensitive changes shall be submitted as requests and routed through the applicable configured approval workflow where required. ESS presentation must never replace backend authorization.
+
+### 21.10 Employee master data ownership
+
+Ownership and maintenance permissions are configurable by employee-information category. For each category, the tenant's authorized configuration shall determine:
+- The responsible owner role(s) or user(s), such as HR, manager, employee, payroll or another authorized function.
+- Which actions are allowed (view, create, edit, submit for change, verify, approve and administer).
+- The applicable employee, branch, department or reporting scope.
+- Whether a change is direct or must be submitted as a request.
+- Whether verification or one or more approvals are required.
+- Effective-date, history and audit requirements.
+
+This is distributed ownership with controlled authority, not unrestricted distributed editing. HR retains the ability to administer employee master governance within its granted permissions. Employees may request changes to permitted personal information; managers may maintain only specifically delegated team information; payroll users may maintain only assigned payroll-related categories. Compensation, bank/payment details, statutory data, employment status, hiring/termination, reporting-line and other sensitive fields require explicit ownership and approval policy. Existing authoritative data ownership and service boundaries must be preserved.
+
+### 21.11 Configuration, safety and acceptance rules
+
+- Approval templates, access policies, manager permissions, ESS features and employee-data ownership are tenant-configurable only within platform-level security, tenant isolation and branch-scope invariants.
+- Configuration must have safe defaults, validation before activation, effective dates, version history and audit records.
+- The system must reject invalid or ambiguous configurations, including no eligible approver where an approval is mandatory, an unauthorized delegate, an out-of-scope approver, or a self-approval path prohibited by platform policy.
+- In-flight requests must remain explainable against the exact policy/workflow version that governed them.
+- Every configurable action must have backend authorization and negative tests for unauthorized, cross-tenant and cross-branch access where applicable.
+- Tests must cover approval routing, multi-level decisions, final rejection, return/resubmission, reassignment, delegation expiry, escalation, no-approver exceptions, self-approval denial, effective-dated configuration, in-flight version stability, manager scope, ESS own-record boundaries, field-level restrictions and employee-data ownership.
+- Configuration changes and workflow decisions must be traceable through the existing audit and Workflow/BPM records. Do not create duplicate audit or workflow stores.
+
+These approved decisions close the business-policy questions listed above. They do not by themselves define every process-specific HR policy (for example, exact leave eligibility, payroll review thresholds, appraisal reviewers, recruitment panel composition or statutory applicability). Such process-specific values must be defined in the relevant HR policy/configuration before the corresponding workflow is implemented or enabled.
+
