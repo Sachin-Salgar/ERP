@@ -2630,7 +2630,7 @@ export class PostgresPlatformRepository
   async assignUserToBranch(tenantId: string, userId: string, branchId: string): Promise<boolean> {
     const result = await withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
       const userRow = await client.query(
-        `SELECT default_branch_id FROM users WHERE tenant_id = $1 AND id = $2 AND is_deleted = false LIMIT 1`,
+        `SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2 AND is_deleted = false LIMIT 1`,
         [tenantId, userId],
       );
       if (userRow.rows.length === 0) {
@@ -2645,17 +2645,12 @@ export class PostgresPlatformRepository
         return false;
       }
 
-      const userBranchId = userRow.rows[0].branchId;
-      if (userBranchId && userBranchId !== branchRow.rows[0].branchId) {
-        return false;
-      }
-
       const targetBranchId = branchRow.rows[0].branchId;
       await client.query(
         `UPDATE users
          SET default_branch_id = COALESCE($1, default_branch_id), updated_at = NOW()
-         WHERE tenant_id = $3 AND id = $4`,
-        [targetBranchId, branchId, tenantId, userId],
+         WHERE tenant_id = $2 AND id = $3`,
+        [targetBranchId, tenantId, userId],
       );
 
       await client.query(
