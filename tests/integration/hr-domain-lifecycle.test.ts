@@ -309,7 +309,7 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     );
     expect(recalculationState.rows[0]).toEqual({
       status: 'CALCULATED',
-      payslips: 1,
+      payslips: 2,
     });
     await value.adminPool.query(
       `UPDATE public.hr_employee_salary
