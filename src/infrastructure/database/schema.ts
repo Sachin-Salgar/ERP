@@ -746,7 +746,7 @@ export const userBranchAccess = pgTable(
       foreignColumns: [branches.id, branches.tenantId],
       name: 'fk_ub_access_branch',
     }),
-    idxUserBranchAccessTenantUser: uniqueIndex('idx_user_branch_access_tenant_user').on(table.tenantId, table.userId),
+    idxUserBranchAccessTenantUser: index('idx_user_branch_access_tenant_user').on(table.tenantId, table.userId),
   }),
 );
 

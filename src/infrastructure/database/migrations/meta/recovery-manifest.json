@@ -180,6 +180,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Registers workflow.configuration.manage as a tenant-scoped permission. Legacy platform permission records are retained, but platform workflow-configuration routes and new platform grants are removed; tenant routes require tenant context and tenant RBAC. Recovery is forward-only or restore from backup."
+    },
+    "0036_user_branch_access_multi_branch": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Makes the user_branch_access tenant/user index non-unique to support explicit multi-branch grants. Existing grant rows and tenant RLS policies are preserved. The index is rebuilt in a transaction; recovery is forward-only or restore from backup."
     }
   }
 }

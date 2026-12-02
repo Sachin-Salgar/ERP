@@ -257,6 +257,15 @@ const tenantAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.branchId,
       );
       if (!assigned) throw new NotFoundError('User or active branch not found.');
+      await recordSecurityEvent(request, {
+        tenantId: request.tenantId,
+        actorUserId: request.user?.id,
+        action: 'tenant.member.branch_access.assigned',
+        resourceType: 'user_branch_access',
+        resourceId: request.params.branchId,
+        outcome: 'success',
+        metadata: { userId: request.params.userId, branchId: request.params.branchId },
+      });
       return { success: true, assigned: true };
     },
   );
@@ -271,6 +280,15 @@ const tenantAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.branchId,
       );
       if (!revoked) throw new NotFoundError('User branch access not found.');
+      await recordSecurityEvent(request, {
+        tenantId: request.tenantId,
+        actorUserId: request.user?.id,
+        action: 'tenant.member.branch_access.revoked',
+        resourceType: 'user_branch_access',
+        resourceId: request.params.branchId,
+        outcome: 'success',
+        metadata: { userId: request.params.userId, branchId: request.params.branchId },
+      });
       return { success: true, revoked: true };
     },
   );

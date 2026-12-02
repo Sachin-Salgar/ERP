@@ -47,6 +47,13 @@ This decision preserves the approved baseline:
 - Release remains a distinct business action and requires the explicit
   `hr.payroll.payslip.release` permission. Workflow approval does not grant that
   permission or itself disclose the payslip.
+- The actor must also have explicit access to the payslip's branch through the
+  tenant-scoped `user_branch_access` relationship. Tenant Administrators may
+  assign or revoke selected branch access through existing tenant membership
+  administration. Permission and branch access are revalidated for each
+  sensitive operation; revocation blocks subsequent operations. Branch is an
+  application authorization scope, not a PostgreSQL RLS boundary; RLS remains
+  tenant-scoped under ADR-0041.
 - Withdrawal remains a distinct action requiring
   `hr.payroll.payslip.withdraw`; it is not implicitly approved by a release
   workflow.
@@ -102,15 +109,16 @@ contract. Withdrawal must not be interpreted as a successful release approval.
 
 ### Correction and reissue
 
-This proposal does not select among the payroll correction modes recorded in
-HR policy decision Q29. A correction must use the separately authorized payroll
-correction path and must not overwrite an existing finalized or released
-version. A replacement payslip version, when produced by that path, is a new
-release subject and must pass the then-active release policy independently;
-its Workflow instance must reference that exact version. Existing release and
-Workflow history remains immutable. Any decision to withdraw a previously
-released version continues to use the explicit withdrawal operation; no
-implicit withdrawal or replacement is introduced here.
+The Project Owner-approved correction policy replaces the active payslip with
+a new immutable version while preserving historical versions and release
+records. A correction that changes payroll calculations or amounts must use the
+authorized payroll-adjustment process; it must not mutate or reopen an approved
+or closed payroll run. Every replacement is a new release subject and must
+pass the then-active release policy independently; its Workflow instance must
+reference that exact version. ESS shows only the latest successfully released
+version as current. Any decision to withdraw a previously released version
+continues to use the explicit withdrawal operation; correction does not erase
+prior release or Workflow history.
 
 ### Authorization, isolation, audit, and idempotency
 
@@ -118,6 +126,11 @@ implicit withdrawal or replacement is introduced here.
   revalidates the authenticated actor, dedicated HR action permission, HR
   entitlement, tenant and branch scope, payroll-run state, payslip ownership
   and version, and configured separation-of-duties policy.
+- Branch authorization requires both the explicit release permission and
+  active user-to-branch access. Branch grants and revocations are controlled
+  by Tenant Administrators through tenant membership administration and are
+  audited. The existing authorization schema has no effective-date fields for
+  these grants; no effective-date semantics are inferred or added here.
 - Workflow task authority does not imply the HR release permission. A Workflow
   approver cannot publish a payslip solely by approving its task.
 - Tenant and branch context are server-derived. PostgreSQL RLS and the existing
@@ -223,8 +236,9 @@ When implemented, tenants can configure an optional, branch-specific, versioned
 approval step before payslip disclosure while preserving the existing default
 and separation between HR-owned payslip state and Workflow-owned approval
 state. The integration adds callback, cancellation, concurrency, migration,
-recovery, and security-test obligations. It does not complete payroll
-correction/reissue behavior or select a correction mode.
+recovery, and security-test obligations. Q29 separately approves immutable
+payslip replacement; this ADR defines its release gate, not the correction
+operation or payroll-adjustment authorization.
 
 ## Acceptance Criteria
 
@@ -239,9 +253,13 @@ correction/reissue behavior or select a correction mode.
 5. Withdrawal remains separately authorized and does not erase release or
    Workflow history.
 6. Every replacement payslip version follows its own configured release gate;
-   earlier versions are never overwritten.
-7. Workflow authorization, audit, tenant/branch isolation, module entitlement,
-   idempotency, and in-flight version pinning are verified against PostgreSQL.
+   earlier versions and release records are never overwritten. Amount-changing
+   corrections use the authorized payroll-adjustment process and never mutate
+   an approved or closed payroll run.
+7. Workflow authorization, audit, tenant and application-level branch
+   isolation, module entitlement, idempotency, and in-flight version pinning
+   are verified against PostgreSQL. PostgreSQL RLS continues to enforce
+   tenant isolation only, consistent with ADR-0041.
 8. Replays, concurrent callbacks, permission revocation, disabled HR,
    cross-tenant requests, and direct-release attempts during pending approval
    fail safely or resolve idempotently.
@@ -255,8 +273,10 @@ Its callback validates eligibility and the pinned document version without
 publishing; the separate, explicitly authorized release action remains
 mandatory. Authenticated tenant/branch routes use `workflow.configuration.manage`
 for Workflow configuration. Additive migration
-`0035_workflow_config_tenant_authorization` registers that permission; no
-document-profile migration is needed.
+`0035_workflow_config_tenant_authorization` registers that permission, and
+`0036_user_branch_access_multi_branch` aligns the grant index with explicit
+multi-branch access without changing existing grants. No document-profile
+migration is needed.
 
 Backend CI
 [run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
@@ -268,10 +288,14 @@ Local PostgreSQL integration could not run because `TEST_DATABASE_URL` is not
 configured; no local database was created or substituted.
 
 This verifies the bounded implementation, not every acceptance criterion.
-Correction/reissue versioning remains blocked by unanswered HR policy Q29.
-Cross-branch release coverage and Workflow cancellation remain outstanding;
-the shared Workflow service currently has no cancellation operation to reuse.
-See the roadmap checklist for the exact acceptance evidence and remaining work.
+The Project Owner has approved immutable payslip replacement under Q29, but the
+correction operation remains unimplemented because no authorized payroll
+adjustment create/approval workflow exists. The existing adjustment table is
+only consumed by payroll calculation. Explicit cross-branch grant/revoke audit,
+PostgreSQL integration coverage, and migration
+`0036_user_branch_access_multi_branch` are implemented in the worktree and await
+exact-commit PostgreSQL CI. Workflow cancellation and platform-default configuration
+remain outstanding; see the roadmap checklist for evidence and blockers.
 
 ## Related Documents
 

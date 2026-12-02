@@ -68,14 +68,20 @@ adds the configuration permission. Backend CI
 passed PostgreSQL integration (34 files/55 tests) and all configured Browser
 E2E steps on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`.
 Local PostgreSQL integration remains unavailable because `TEST_DATABASE_URL`
-is not configured; no local database was created or substituted. Correction/
-reissue versioning, employee-visible document access/download, configured
-reporting scopes, and cross-branch release coverage remain open. Sachin Salgar
-approved ADR-0044 as Project Owner on 2026-12-02; no Architecture Review Board
-approval or unanimity is claimed. Tenant Administrators control
-workflow-configuration permission assignments through tenant RBAC, as amended
-in ADR-0043. Shared Workflow cancellation remains unavailable because no
-cancellation operation exists in its service contract. Review remains open in
+is not configured; no local database was created or substituted. The Project
+Owner has approved immutable payslip replacement under Q29, but the
+correction/reissue operation remains blocked: `hr_payroll_adjustments` is only
+consumed by payroll calculation and has no authorized create/approval path.
+Employee-visible document access/download and configured reporting scopes
+remain open. Cross-branch release grant/revocation auditing, PostgreSQL
+integration coverage, and migration `0036_user_branch_access_multi_branch`
+have been added in the worktree and await exact-commit PostgreSQL CI. Sachin
+Salgar approved ADR-0044 as Project Owner on 2026-12-02; no
+Architecture Review Board approval or unanimity is claimed. Tenant
+Administrators control workflow-configuration permission assignments through
+tenant RBAC, as amended in ADR-0043. Shared Workflow cancellation and
+platform-default configuration remain unimplemented; their authorization and
+configuration contracts require completion. Review remains open in
 [#65](https://github.com/Sachin-Salgar/ERP/issues/65). Do not treat this
 feature as complete overall: HR-ESS-01 has remaining acceptance work and HR
 remains PARTIAL.

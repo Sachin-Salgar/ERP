@@ -4,6 +4,7 @@ import { HR_PERMISSION_INVENTORY } from '../../src/application/services/hr-servi
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
+import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
 import {
   closeFixture,
   enableTenantModulesForFixture,
@@ -43,6 +44,7 @@ describe('HR ESS authorization proof', () => {
       'branch.read',
       'user.create',
       'workflow.configuration.manage',
+      'tenant.member.update',
       'role_permission.grant',
       'role_permission.revoke',
     ]);
@@ -877,5 +879,124 @@ describe('HR ESS authorization proof', () => {
         })
       ).json().employee.employee_no,
     ).toBe('ESS-B');
+
+    const additionalBranchId = uuidV7();
+    await value.adminPool.query(
+      `INSERT INTO branches (id,tenant_id,code,name,status,is_head_office,is_default,city,country,timezone)
+       VALUES ($1,$2,$3,'HR Release Branch 2','active',false,false,'Mumbai','IN','Asia/Kolkata')`,
+      [additionalBranchId, tenant.tenantId, `HRB2-${additionalBranchId.slice(0, 8)}`],
+    );
+    const ungrantedBranchId = uuidV7();
+    await value.adminPool.query(
+      `INSERT INTO branches (id,tenant_id,code,name,status,is_head_office,is_default,city,country,timezone)
+       VALUES ($1,$2,$3,'HR Release Branch 3','active',false,false,'Nashik','IN','Asia/Kolkata')`,
+      [ungrantedBranchId, tenant.tenantId, `HRB3-${ungrantedBranchId.slice(0, 8)}`],
+    );
+    const branchFinancialYearId = (
+      await value.adminPool.query<{ id: string }>(
+        `SELECT id FROM financial_years
+          WHERE tenant_id=$1 AND is_active=true AND is_deleted=false LIMIT 1`,
+        [tenant.tenantId],
+      )
+    ).rows[0].id;
+    await value.adminPool.query('UPDATE financial_years SET branch_id=$1 WHERE tenant_id=$2 AND id=$3', [
+      additionalBranchId,
+      tenant.tenantId,
+      branchFinancialYearId,
+    ]);
+    await value.adminPool.query('UPDATE hr_employees SET branch_id=$1 WHERE tenant_id=$2 AND id=$3', [
+      additionalBranchId,
+      tenant.tenantId,
+      employeeAId,
+    ]);
+    const ungrantedBranchSwitch = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/context/branch',
+      headers: headers(tokenA, tenant.tenantId),
+      payload: { branchId: ungrantedBranchId, financialYearId: branchFinancialYearId },
+    });
+    expect(ungrantedBranchSwitch.statusCode).toBe(401);
+    const userReleasePermission = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/rbac/users/${userAId}/permissions`,
+      headers: tenantHeaders,
+      payload: { permissionKeys: ['hr.payroll.payslip.release'] },
+    });
+    expect(userReleasePermission.statusCode).toBe(200);
+    const crossBranchPayslip = await createClosedRunWithPayslip(
+      employeeAId,
+      `ESS-XBR-${uuidV7().slice(0, 8)}`,
+      userBId,
+      userBId,
+    );
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${crossBranchPayslip.payslipId}/release`,
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(404);
+    const branchGrant = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/tenants/current/members/${userAId}/branches/${additionalBranchId}/access`,
+      headers: tenantHeaders,
+    });
+    expect(branchGrant.statusCode).toBe(200);
+    const branchSwitch = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/context/branch',
+      headers: headers(tokenA, tenant.tenantId),
+      payload: { branchId: additionalBranchId, financialYearId: branchFinancialYearId },
+    });
+    expect(branchSwitch.statusCode).toBe(200);
+    const crossBranchRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${crossBranchPayslip.payslipId}/release`,
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(crossBranchRelease.statusCode).toBe(200);
+    expect(crossBranchRelease.json().payslip.status).toBe('RELEASED');
+    const revokedBranchPayslip = await createClosedRunWithPayslip(
+      employeeAId,
+      `ESS-XBR-R-${uuidV7().slice(0, 8)}`,
+      userBId,
+      userBId,
+    );
+    const branchRevoke = await value.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/tenants/current/members/${userAId}/branches/${additionalBranchId}/access`,
+      headers: tenantHeaders,
+    });
+    expect(branchRevoke.statusCode).toBe(200);
+    const releaseAfterBranchRevocation = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${revokedBranchPayslip.payslipId}/release`,
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(releaseAfterBranchRevocation.statusCode).toBe(403);
+    const branchAudit = await value.adminPool.query<{ action: string; userId: string }>(
+      `SELECT action,metadata->>'userId' AS "userId" FROM audit_events
+        WHERE tenant_id=$1 AND actor_user_id=$2 AND resource_type='user_branch_access'
+          AND resource_id=$3
+        ORDER BY action`,
+      [tenant.tenantId, adminUserId, additionalBranchId],
+    );
+    expect(branchAudit.rows).toEqual([
+      { action: 'tenant.member.branch_access.assigned', userId: userAId },
+      { action: 'tenant.member.branch_access.revoked', userId: userAId },
+    ]);
+    const crossTenantRls = await withTenantContext(
+      value.pool,
+      'app.current_tenant_id',
+      value.tenantB.tenantId,
+      (client) =>
+        client.query('SELECT id FROM public.hr_payslips WHERE tenant_id=$1 AND id=$2', [
+          tenant.tenantId,
+          crossBranchPayslip.payslipId,
+        ]),
+    );
+    expect(crossTenantRls.rowCount).toBe(0);
   });
 });
