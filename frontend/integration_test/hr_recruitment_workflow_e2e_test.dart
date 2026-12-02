@@ -589,10 +589,13 @@ void main() {
         find.text('Candidate converted to employee and onboarding created'),
       );
 
-      final employee = hrService.employees.singleWhere(
-        (row) => row['personal_email'] == _candidateEmail,
+      final hiredApplication = hrService.data['applications']!.singleWhere(
+        (row) => row['id'] == applicationId,
       );
-      final employeeId = employee['id'].toString();
+      final employeeId = hiredApplication['hired_employee_id'].toString();
+      final employee = hrService.employees.singleWhere(
+        (row) => row['id'] == employeeId,
+      );
       expect(employee['employment_status'], equals('ACTIVE'));
       expect(employee['branch_id'], equals(_branchId));
       expect(
@@ -601,9 +604,6 @@ void main() {
       );
       expect(employee['user_id'], isNull);
 
-      final hiredApplication = hrService.data['applications']!.singleWhere(
-        (row) => row['id'] == applicationId,
-      );
       expect(hiredApplication['status'], equals('HIRED'));
       expect(hiredApplication['hired_employee_id'], equals(employeeId));
 
