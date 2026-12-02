@@ -14,6 +14,21 @@ Browser E2E steps, including HR payroll, business, leave, recruitment, and
 employee-lifecycle workflows. This evidence does not establish completion or
 end-to-end acceptance of every architecture-listed HR capability.
 
+## Functional specification expansion — 2026-12-02
+
+The HR architecture now includes a detailed functional specification in
+[Section 20](./08-hr-module-architecture.md#20-detailed-functional-specification).
+It expands the target capability map into feature-level operations, actors,
+process flows, business rules, validation, integration boundaries and
+acceptance expectations across the HR domains.
+
+This is a documentation/specification change only. It does not implement the
+remaining features, resolve policy decisions, or change the evidence recorded
+below. **Overall HR status remains PARTIAL.** Existing verified slices and
+known blockers in this document remain authoritative for implementation status.
+The current product scope is one tenant/business/legal employer with multiple
+branches; multiple employing legal entities within one tenant are deferred.
+
 ## Final bounded audit — 2026-12-01
 
 | Domain | Audit result | Evidence / remaining boundary |
