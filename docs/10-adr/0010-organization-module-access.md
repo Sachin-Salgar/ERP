@@ -36,9 +36,35 @@ Runtime access to a protected module requires all applicable conditions:
    tenant's roles and permission assignments;
 4. any additional Branch authorization required by the domain operation passes.
 
-Tenant bootstrap and tenant administration provision or maintain tenant-level
-module entitlements according to the approved module catalog. Core platform
-behavior must not create a second module boundary below Tenant.
+New tenant bootstrap enables only catalog modules marked `is_core = true`.
+Non-core modules require explicit tenant-level enablement through an authorized
+provisioning or module-management action. Subscription plans currently do not
+map to module entitlements; no entitlement may be inferred from a plan or from
+the mere presence of a module in the catalog.
+
+This default applies when a tenant is first bootstrapped. It does not
+retroactively rewrite existing `tenant_modules` grants. Core modules cannot be
+disabled through ordinary tenant-level module management. Changing a module's
+`is_core` classification changes the entitlement policy for future tenants and
+must be treated as a reviewed policy change, including an explicit decision
+about any required existing-tenant migration; it is not routine catalog
+metadata maintenance.
+
+The current catalog classifies HR as core and Workflow as non-core. These are
+current classifications, not a guarantee that either classification can never
+change.
+
+Core platform behavior must not create a second module boundary below Tenant.
+
+### Rationale and alternatives
+
+The core-only default preserves the catalog distinction between mandatory
+platform capabilities and optional business modules. Enabling every catalog
+module would grant optional capabilities without an explicit tenant-level
+decision. Deriving entitlements from subscription plans was not selected
+because the current plan model contains no module mapping. Existing tenant
+grants are preserved rather than silently changed when this default is
+deployed.
 
 Frontend module visibility is only a user-experience optimization. Backend
 authorization remains authoritative, and PostgreSQL RLS remains the final
@@ -73,6 +99,14 @@ context fails closed.
 
 - Module entitlement has one clear owner: Tenant.
 - `tenant_modules` and RBAC remain separate but composable access controls.
+- New tenants receive only `is_core = true` catalog modules by default;
+  optional modules require explicit tenant-level enablement.
+- Subscription plans do not currently determine module entitlements.
+- Existing tenant grants are not retroactively changed by the bootstrap
+  default. Any migration of those grants requires a separate explicit decision.
+- Core modules cannot be disabled through ordinary tenant module management.
+- Changing `is_core` is an entitlement-policy change and requires review of
+  future bootstrap behavior and any existing-tenant consequences.
 - A permission cannot make a module available when the Tenant is not entitled.
 - Branch authorization can constrain an operation without becoming a second
   security boundary.
@@ -85,9 +119,22 @@ context fails closed.
 
 Validation must cover:
 
+- new tenants receive only modules currently marked `is_core = true`;
+- non-core modules remain unavailable until explicitly enabled;
+- ordinary tenant module management rejects disabling core modules;
+- existing tenant module grants remain unchanged unless an explicit migration
+  is separately approved;
+- subscription plans do not implicitly enable modules;
 - tenant membership and automatic Tenant establishment during authentication;
 - denial when `tenant_modules` does not entitle the requested module;
 - denial when the user lacks the required permission;
 - Branch authorization for branch-aware operations;
 - tenant isolation through PostgreSQL RLS;
 - frontend visibility not bypassing backend authorization.
+
+## Related Documents
+
+- [Authentication Context and Module Access](../04-backend/08-authentication-context-and-module-access-implementation.md)
+- [Implementation Roadmap](../00-overview/03-implementation-roadmap.md)
+- [HR Implementation Status](../08-business-modules/08-hr-implementation-status.md)
+- [Workflow/BPM Module Architecture](../08-business-modules/14-workflow-bpm-module-architecture.md)

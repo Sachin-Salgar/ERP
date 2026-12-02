@@ -64,5 +64,16 @@ describe('ModuleAccessService', () => {
       service.setTenantModule('tenant-1', 'sales', false, 'user-1'),
     ).resolves.toBeNull();
   });
+
+  it('rejects disabling a core module before writing an entitlement', async () => {
+    const { service, query } = createService([
+      { rows: [{ ...moduleRow, code: 'core', name: 'Core Platform', isCore: true }] },
+    ]);
+
+    await expect(
+      service.setTenantModule('tenant-1', 'core', false, 'user-1'),
+    ).rejects.toThrow('Core modules cannot be disabled.');
+    expect(query).toHaveBeenCalledTimes(1);
+  });
 });
 

@@ -297,8 +297,9 @@ non-core catalog module and is therefore not enabled by default. HR is
 currently marked core by migration `0016`, so it remains enabled by default.
 Migration `0030_core_only_tenant_module_defaults` changes future tenant
 bootstrap behavior only; existing tenant grants are not rewritten. ADR-0010
-continues to govern tenant-scoped module entitlement but does not specify the
-default module set. The regression test for new-tenant defaults is present.
+now authoritatively defines this core-only default and requires review when a
+module's `is_core` classification changes. The regression test for new-tenant
+defaults is present.
 Local PostgreSQL validation was unavailable because `TEST_DATABASE_URL` is not
 configured. Backend CI [run 46798743959](https://github.com/Sachin-Salgar/ERP/actions/runs/46798743959)
 failed at the production-container scan before PostgreSQL integration, so the

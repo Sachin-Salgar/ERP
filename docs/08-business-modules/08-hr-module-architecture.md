@@ -565,10 +565,10 @@ core by migration `0016`, so it remains enabled by default; Workflow is
 non-core and remains opt-in. The application bootstrap, tenant-insert trigger,
 and custom-tenant seed path follow this rule. Migration
 `0030_core_only_tenant_module_defaults` changes future tenant bootstrap only
-and does not rewrite existing tenant grants. ADR-0010 continues to define
-tenant-scoped module entitlement but does not define the default module set.
-HR-SEC-06 records the selected policy and its pending PostgreSQL regression
-validation.
+and does not rewrite existing tenant grants. ADR-0010 now explicitly defines
+this default, preserves existing entitlements, and treats changes to the
+`is_core` classification as entitlement-policy changes. HR-SEC-06 records the
+policy and its pending PostgreSQL regression validation.
 Workflow definition reads require `workflow.definition.read`; workflow
 instance list/detail reads require `workflow.task.read`; decisions require
 `workflow.task.decide`. These routes are tenant/branch-context scoped. The
