@@ -988,7 +988,7 @@ describe('HR ESS authorization proof', () => {
       { action: 'tenant.member.branch_access.revoked', userId: userAId },
     ]);
     const crossTenantRls = await withTenantContext(
-      value.pool,
+      value.applicationPool,
       'app.current_tenant_id',
       value.tenantB.tenantId,
       (client) =>
