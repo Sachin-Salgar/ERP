@@ -196,12 +196,7 @@ void main() {
   ) async {
     await _setupAuthenticatedAuth(
       permissions: const ['ess.profile.read'],
-      moduleCodes: const [
-        'core',
-        'security',
-        'branch',
-        'user-management',
-      ],
+      moduleCodes: const ['core', 'security', 'branch', 'user-management'],
     );
 
     await tester.pumpWidget(
