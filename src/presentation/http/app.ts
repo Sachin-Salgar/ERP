@@ -506,6 +506,7 @@ export async function createApplication(
     config.TENANT_CONTEXT_KEY,
     authorizationService,
     moduleAccessService,
+    transactionRunner,
     workflowService,
   );
   for (const documentType of ['HR_LEAVE_REQUEST','HR_RECRUITMENT_REQUISITION','HR_PAYROLL_RUN','HR_ATTENDANCE_CORRECTION','HR_EMPLOYEE_REQUEST','HR_PAYROLL_REIMBURSEMENT','HR_PAYROLL_LOAN']) {

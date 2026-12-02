@@ -26,6 +26,104 @@ function service(repository: WorkflowRepository, transition = vi.fn(), moduleEna
 }
 
 describe('WorkflowService generic document integration', () => {
+  it('does not repeat workflow-start side effects for an existing idempotent instance', async () => {
+    const definition = {
+      id: randomUUID(),
+      versionId: randomUUID(),
+      tenantId: context.tenantId,
+      branchId: context.branchId,
+      sourceModule: 'purchase' as const,
+      documentType: 'PROCUREMENT.PURCHASE_ORDER' as const,
+      name: 'PO approval',
+      version: 1,
+      status: 'ACTIVE' as const,
+      approvalRequired: true,
+      allowCorrection: true,
+      allowDelegation: true,
+      escalationAfterMinutes: 5,
+      levels: [],
+      effectiveFrom: null,
+      effectiveTo: null,
+    };
+    const audit = { record: vi.fn() };
+    const scheduler = { schedule: vi.fn(async () => 'job-id'), cancel: vi.fn() };
+    const repository = {
+      getActiveDefinition: vi.fn().mockResolvedValue(definition),
+      createInstance: vi.fn().mockResolvedValue({
+        id: randomUUID(),
+        status: 'RUNNING',
+        version: 1,
+        documentType: 'PROCUREMENT.PURCHASE_ORDER',
+        documentId: 'po',
+        documentVersion: 2,
+        created: false,
+      }),
+    } as unknown as WorkflowRepository;
+    const workflow = new WorkflowService(
+      repository,
+      audit,
+      { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
+      { transitionPurchaseOrder: vi.fn() },
+      { isModuleEnabled: vi.fn(async () => true) },
+      undefined,
+      scheduler,
+    );
+
+    await expect(
+      workflow.onDocumentSubmitted(context, 'PROCUREMENT.PURCHASE_ORDER', 'po', 2, 'submit-key'),
+    ).resolves.toEqual({ status: 'RUNNING' });
+    expect(scheduler.schedule).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('does not replay the domain callback or notification for an idempotent decision replay', async () => {
+    let inTransaction = false;
+    const audit = {
+      record: vi.fn(async (_event: unknown, options?: { requireTransaction?: boolean }) => {
+        expect(inTransaction).toBe(true);
+        expect(options).toEqual({ requireTransaction: true });
+      }),
+    };
+    const notifications = { enqueue: vi.fn(async () => 'notification-id') };
+    const repository = {
+      decide: vi.fn().mockResolvedValue({
+        status: 'COMPLETED',
+        sourceModule: 'hr',
+        documentType: 'HR_LEAVE_REQUEST',
+        documentId: randomUUID(),
+        documentVersion: 1,
+        documentStatus: 'APPROVED',
+        alreadyApplied: true,
+      }),
+    } as unknown as WorkflowRepository;
+    const workflow = new WorkflowService(
+      repository,
+      audit,
+      {
+        async runInTransaction<T>(callback: () => Promise<T>) {
+          inTransaction = true;
+          try {
+            return await callback();
+          } finally {
+            inTransaction = false;
+          }
+        },
+      },
+      { transitionPurchaseOrder: vi.fn() },
+      { isModuleEnabled: vi.fn(async () => true) },
+      notifications,
+    );
+    const handler = vi.fn();
+    workflow.registerDocumentHandler('HR_LEAVE_REQUEST', handler);
+
+    const result = await workflow.decideDocument(context, 'instance', 'task', 'APPROVE', 2, 'decision-key');
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(notifications.enqueue).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    expect(result.alreadyApplied).toBe(true);
+  });
+
   it('completes an unconfigured branch submission without approval', async () => {
     const transition = vi.fn().mockResolvedValue({ id: 'po', status: 'APPROVED' });
     const { service: workflow } = service({
@@ -94,7 +192,15 @@ describe('WorkflowService generic document integration', () => {
       effectiveFrom: null,
       effectiveTo: null,
     };
-    const createInstance = vi.fn().mockResolvedValue({ id: randomUUID(), status: 'RUNNING', version: 1, documentType: 'PROCUREMENT.PURCHASE_ORDER', documentId: 'po', documentVersion: 2 });
+    const createInstance = vi.fn().mockResolvedValue({
+      id: randomUUID(),
+      status: 'RUNNING',
+      version: 1,
+      documentType: 'PROCUREMENT.PURCHASE_ORDER',
+      documentId: 'po',
+      documentVersion: 2,
+      created: true,
+    });
     const { service: workflow } = service({
       getActiveDefinition: vi.fn().mockResolvedValue(definition),
       createInstance,

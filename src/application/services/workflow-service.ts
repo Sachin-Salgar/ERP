@@ -99,17 +99,19 @@ export class WorkflowService implements ProcurementWorkflowPort {
     if (!this.documentHandlers.has(documentType) && !this.isPurchaseOrderDocument(documentType))
       throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
     const instance = await this.repository.createInstance(context, definition, documentType, documentId, expectedVersion, operationKey);
-    if (this.scheduler && definition.escalationAfterMinutes) {
-      await this.scheduler.schedule({
-        tenantId: context.tenantId,
-        jobType: 'workflow.escalation',
-        payload: { workflowInstanceId: instance.id, branchId: context.branchId, sourceModule, documentType, documentId },
-        scheduleKind: 'once',
-        nextRunAt: new Date(Date.now() + definition.escalationAfterMinutes * 60_000),
-        maxAttempts: 5,
-      });
+    if (instance.created) {
+      if (this.scheduler && definition.escalationAfterMinutes) {
+        await this.scheduler.schedule({
+          tenantId: context.tenantId,
+          jobType: 'workflow.escalation',
+          payload: { workflowInstanceId: instance.id, branchId: context.branchId, sourceModule, documentType, documentId },
+          scheduleKind: 'once',
+          nextRunAt: new Date(Date.now() + definition.escalationAfterMinutes * 60_000),
+          maxAttempts: 5,
+        });
+      }
+      await this.audit.record({ tenantId: context.tenantId, actorUserId: context.userId, action: 'workflow.submitted', resourceType: 'workflow_instance', resourceId: instance.id, outcome: 'success' });
     }
-    await this.audit.record({ tenantId: context.tenantId, actorUserId: context.userId, action: 'workflow.submitted', resourceType: 'workflow_instance', resourceId: instance.id, outcome: 'success' });
     return { status: instance.status };
   }
 
@@ -141,7 +143,7 @@ export class WorkflowService implements ProcurementWorkflowPort {
   ) {
     const result = await this.tx.runInTransaction(async () => {
       const decisionResult = await this.repository.decide(context, instanceId, taskId, decision, expectedVersion, operationKey);
-      if (decisionResult.documentStatus && decisionResult.documentId && decisionResult.documentVersion) {
+      if (!decisionResult.alreadyApplied && decisionResult.documentStatus && decisionResult.documentId && decisionResult.documentVersion) {
         const sourceModule = decisionResult.sourceModule;
         if (!sourceModule || sourceModule !== this.sourceModule(decisionResult.documentType ?? ''))
           throw new ValidationError('Workflow source module does not match its document type.');
@@ -155,10 +157,13 @@ export class WorkflowService implements ProcurementWorkflowPort {
         );
       }
 
+      await this.audit.record(
+        { tenantId: context.tenantId, actorUserId: context.userId, action: `workflow.${decision.toLowerCase()}`, resourceType: 'workflow_instance', resourceId: instanceId, outcome: 'success' },
+        { requireTransaction: true },
+      );
       return decisionResult;
     });
-    await this.audit.record({ tenantId: context.tenantId, actorUserId: context.userId, action: `workflow.${decision.toLowerCase()}`, resourceType: 'workflow_instance', resourceId: instanceId, outcome: 'success' }, { requireTransaction: false });
-    if (this.notifications && result.documentStatus) {
+    if (this.notifications && result.documentStatus && !result.alreadyApplied) {
       await this.notifications.enqueue({
         tenantId: context.tenantId,
         channel: 'in_app',

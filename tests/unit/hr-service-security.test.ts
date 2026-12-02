@@ -14,6 +14,9 @@ function createService(overrides?: {
   hasBranchAccess?: (tenantId: string, userId: string, branchId: string) => Promise<boolean>;
   isModuleEnabled?: (tenantId: string, moduleCode: string) => Promise<boolean>;
 }) {
+  const transactionRunner = {
+    runInTransaction: <T>(callback: () => Promise<T>) => callback(),
+  };
   const authorization = {
     hasPermission: vi.fn(overrides?.hasPermission ?? (async () => true)),
     hasBranchAccess: vi.fn(overrides?.hasBranchAccess ?? (async () => true)),
@@ -26,6 +29,7 @@ function createService(overrides?: {
     'app.current_tenant_id',
     authorization,
     modules,
+    transactionRunner,
   );
   return { service, authorization, modules };
 }
@@ -142,6 +146,7 @@ describe('HR generic mutation safeguards', () => {
         hasBranchAccess: vi.fn(async () => true),
       },
       { isModuleEnabled: vi.fn(async () => true) },
+      { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
       workflow,
     );
 

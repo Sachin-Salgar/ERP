@@ -7,6 +7,7 @@ import { PlatformBootstrapService } from '../../src/application/services/platfor
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
+import { UnitOfWork } from '../../src/infrastructure/database/unit-of-work.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
 import { createIntegrationFixturePool } from './database.js';
 
@@ -96,6 +97,7 @@ describe('HR leave workflow decision idempotency', () => {
         return { status: 'RUNNING' };
       }),
     };
+    const transactionRunner = new UnitOfWork(pool);
     const service = new HrService(
       pool,
       'app.current_tenant_id',
@@ -104,6 +106,7 @@ describe('HR leave workflow decision idempotency', () => {
         hasBranchAccess: vi.fn(async () => true),
       },
       { isModuleEnabled: vi.fn(async () => true) },
+      transactionRunner,
       workflow,
     );
 

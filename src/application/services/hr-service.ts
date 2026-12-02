@@ -77,6 +77,7 @@ export class HrService {
     private tenantKey: string,
     private authorization: Pick<AuthorizationService, 'hasPermission' | 'hasBranchAccess'>,
     private modules: Pick<ModuleAccessService, 'isModuleEnabled'>,
+    private tx: { runInTransaction<T>(callback: () => Promise<T>): Promise<T> },
     private workflow?: Pick<WorkflowService, 'onDocumentSubmitted' | 'listInstances'>,
   ) {}
 
@@ -506,61 +507,64 @@ export class HrService {
     await this.auth(c, meta.resource, 'update', true);
     const workflowType = WORKFLOW_TYPE[kind];
     if (!workflowType) throw new ValidationError('This HR resource has no workflow configured.');
-    if (!this.workflow) throw new ValidationError('Workflow service is not configured.');
+    const workflow = this.workflow;
+    if (!workflow) throw new ValidationError('Workflow service is not configured.');
     if (!c.branchId) throw new ValidationError('Branch context is required for HR workflow submission.');
     if (!isUuid(id)) throw new ValidationError('Invalid HR id.');
-    const record = await this.get(c, kind, id);
-    if (kind === 'payrollRuns' && !['CALCULATED', 'CORRECTION', 'SUBMITTED', 'APPROVED', 'REJECTED'].includes(String(record.status))) {
-      throw new ValidationError('Payroll run must be calculated before submitting for approval.');
-    }
-    if (kind === 'payrollRuns' && record.validation_status === 'FAILED') {
-      throw new ValidationError('Payroll run failed validation and cannot be submitted for approval.');
-    }
-    const instances = await this.workflow.listInstances(c as any, workflowType, id);
-    const activeInstance = instances.find(
-      (instance): instance is { status: 'RUNNING' } =>
-        typeof instance === 'object' && instance !== null && 'status' in instance && instance.status === 'RUNNING',
-    );
-    if (record.status === 'APPROVED' || record.status === 'REJECTED') {
-      return { record, result: { status: record.status } };
-    }
-    if (activeInstance) {
-      const updated = await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
-        client.query(
-          `UPDATE public.${meta.table} SET status='SUBMITTED' WHERE id=$1 AND tenant_id=$2 AND status NOT IN ('APPROVED','REJECTED') RETURNING *`,
-          [id, c.tenantId],
-        ),
-      );
-      const current = updated.rows[0] ?? (await this.get(c, kind, id));
-      if (current.status === 'APPROVED' || current.status === 'REJECTED') {
-        return { record: current, result: { status: current.status } };
+    return this.tx.runInTransaction(async () => {
+      const record = await this.get(c, kind, id);
+      if (kind === 'payrollRuns' && !['CALCULATED', 'CORRECTION', 'SUBMITTED', 'APPROVED', 'REJECTED'].includes(String(record.status))) {
+        throw new ValidationError('Payroll run must be calculated before submitting for approval.');
       }
-      if (current.status !== 'SUBMITTED') {
-        throw new ValidationError('HR record could not be reconciled with its active workflow instance.');
+      if (kind === 'payrollRuns' && record.validation_status === 'FAILED') {
+        throw new ValidationError('Payroll run failed validation and cannot be submitted for approval.');
       }
-      return { record: current, result: { status: activeInstance.status } };
-    }
-    if (record.status === 'SUBMITTED') {
-      throw new ValidationError('Submitted HR record has no active workflow instance.');
-    }
-    const operationKey = `hr:${workflowType}:${id}:submission:${instances.length + 1}`;
-    const result = await this.workflow.onDocumentSubmitted(
-      c as any,
-      workflowType,
-      id,
-      expectedVersion,
-      operationKey,
-    );
-    if (result.status !== 'APPROVED') {
-      await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
-        client.query(`UPDATE public.${meta.table} SET status=$1 WHERE id=$2 AND tenant_id=$3`, [
-          'SUBMITTED',
-          id,
-          c.tenantId,
-        ]),
+      const instances = await workflow.listInstances(c as any, workflowType, id);
+      const activeInstance = instances.find(
+        (instance): instance is { status: 'RUNNING' } =>
+          typeof instance === 'object' && instance !== null && 'status' in instance && instance.status === 'RUNNING',
       );
-    }
-    return { record, result };
+      if (record.status === 'APPROVED' || record.status === 'REJECTED') {
+        return { record, result: { status: record.status } };
+      }
+      if (activeInstance) {
+        const updated = await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
+          client.query(
+            `UPDATE public.${meta.table} SET status='SUBMITTED' WHERE id=$1 AND tenant_id=$2 AND status NOT IN ('APPROVED','REJECTED') RETURNING *`,
+            [id, c.tenantId],
+          ),
+        );
+        const current = updated.rows[0] ?? (await this.get(c, kind, id));
+        if (current.status === 'APPROVED' || current.status === 'REJECTED') {
+          return { record: current, result: { status: current.status } };
+        }
+        if (current.status !== 'SUBMITTED') {
+          throw new ValidationError('HR record could not be reconciled with its active workflow instance.');
+        }
+        return { record: current, result: { status: activeInstance.status } };
+      }
+      if (record.status === 'SUBMITTED') {
+        throw new ValidationError('Submitted HR record has no active workflow instance.');
+      }
+      const operationKey = `hr:${workflowType}:${id}:submission:${instances.length + 1}`;
+      const result = await workflow.onDocumentSubmitted(
+        c as any,
+        workflowType,
+        id,
+        expectedVersion,
+        operationKey,
+      );
+      if (result.status !== 'APPROVED') {
+        await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
+          client.query(`UPDATE public.${meta.table} SET status=$1 WHERE id=$2 AND tenant_id=$3`, [
+            'SUBMITTED',
+            id,
+            c.tenantId,
+          ]),
+        );
+      }
+      return { record, result };
+    });
   }
 
   async applyWorkflowDecision(

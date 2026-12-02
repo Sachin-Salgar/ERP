@@ -175,7 +175,7 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
         ) {
           throw new ConflictError('Workflow submission idempotency key is already associated with a different submission payload.');
         }
-        return existing;
+        return { ...existing, created: false };
       }
       const levels = definition.levels ?? [];
       for (const level of levels) {
@@ -200,7 +200,7 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
          [context.tenantId, instance.id, definition.escalationAfterMinutes],
         );
       }
-      return instance;
+      return { ...instance, created: true };
     });
   }
 
@@ -254,7 +254,7 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
         if (existing.workflow_instance_id !== instanceId)
           throw new ConflictError('Workflow decision idempotency key is associated with a different instance.');
         const previousResult = typeof existing.result_json === 'string' ? JSON.parse(existing.result_json) : existing.result_json;
-        return { ...previousResult, sourceModule: instance.source_module };
+        return { ...previousResult, sourceModule: instance.source_module, alreadyApplied: true };
       }
       if (instance.version !== expectedVersion) throw new ConflictError('Workflow instance was modified concurrently.');
       const task = (await db.query(

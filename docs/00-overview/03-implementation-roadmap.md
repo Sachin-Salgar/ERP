@@ -252,6 +252,18 @@ unavailable because `TEST_DATABASE_URL` is not configured. This bounded
 entitlement change does not resolve HR-INT-WF-01's durable cross-service
 submission/recovery contract.
 
+**Current implementation slice — HR-INT-WF-01 (user-prioritized):** HR
+submission currently performs its record update and canonical Workflow
+creation through separate transaction contexts. The existing PostgreSQL
+`UnitOfWork` can provide one atomic boundary: the Procurement submission path
+already runs the business transition and Workflow call together, and tenant
+repositories, audit writes, and scheduler writes reuse that transaction
+context. Apply this established pattern to HR submission and prove rollback,
+retry/replay, callback ordering, and tenant/source-entitlement isolation. Do
+not add a new worker or messaging contract unless validation shows the shared
+transaction cannot meet the documented guarantees. No migration is expected
+for this bounded transaction-boundary change.
+
 **Next decision gate:** HR-E2E-09 remains blocked on an authoritative
 recruitment approval policy and approver-task UX contract. Payroll approval
 under an active policy and Finance posting, compliance recurrence, ESS
@@ -275,14 +287,15 @@ configured; CI ran the proof against its isolated test database. Neither slice
 defines duplicate-sweep or task-resolution semantics or claims statutory/legal
 compliance.
 
-**Next implementation gate:** no further HR business behavior is ready to
-implement from the current authoritative contracts. Continue HR work when the
-required decisions are established for approval-required recruitment
-(HR-E2E-09), appraisal lifecycle (HR-PERF-01), training assessment and
-certification (HR-TRAIN-01), compliance recurrence (HR-COMP-01), ESS
-authorization (HR-ESS-01), cross-service Workflow recovery (HR-WF-01), and
-Finance payroll posting (HR-FIN-01). Until then, keep HR PARTIAL and do not
-infer policy, authorization, event, or accounting behavior.
+**Next implementation gate:** complete HR-INT-WF-01 first. Then inspect the
+authoritative HR-ESS-01 contract and implement only its established
+employee-vs-HR authorization rules; stop and request the missing business
+decision if those rules remain unresolved. Continue with the remaining ordered
+HR backlog only when its required decisions are established for
+approval-required recruitment (HR-E2E-09), appraisal lifecycle (HR-PERF-01),
+training assessment and certification (HR-TRAIN-01), compliance recurrence
+(HR-COMP-01), and Finance payroll posting (HR-FIN-01). Until then, keep HR
+PARTIAL and do not infer policy, authorization, event, or accounting behavior.
 
 HR-BIZ-01 audit evidence: performance has cycle/goal entry points but no
 verified assessment lifecycle; training has program/enrollment/completion

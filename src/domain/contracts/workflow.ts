@@ -92,7 +92,15 @@ export interface WorkflowRepository {
     documentId: string,
     documentVersion: number,
     operationKey: string,
-  ): Promise<{ id: string; status: WorkflowInstanceStatus; version: number; documentType: string; documentId: string; documentVersion: number }>;
+  ): Promise<{
+    id: string;
+    status: WorkflowInstanceStatus;
+    version: number;
+    documentType: string;
+    documentId: string;
+    documentVersion: number;
+    created: boolean;
+  }>;
   getInstance(context: ProcurementContext, instanceId: string): Promise<unknown | null>;
   listInstances(context: ProcurementContext, documentType?: string, documentId?: string): Promise<unknown[]>;
   decide(
