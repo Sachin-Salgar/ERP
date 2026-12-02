@@ -1645,4 +1645,160 @@ All Q50–Q53 selections are **D — configurable** by permission, organizationa
 
 ### 23.13 Configuration prerequisites before enabling processes
 
-Before enabling each process in production, provide validated tenant configuration for applicable rates, thresholds, leave entitlements, attendance rules, salary components, statutory parameters, appraisal scales, training pass criteria, document retention periods and approval profiles. Store these as governed configuration, not unreviewed hard-coded assumptions. Existing implementation findings and blockers in the HR implementation-status document remain open until independently verified.
+Before enabling each process in production, provide validated tenant configuration for applicable rates, thresholds, leave entitlements, attendance rules, salary components, statutory parameters, appraisal scales, training pass criteria, document retention periods and approval profiles. Store these as governed configuration, not unreviewed hard-coded assumptions. Implementation findings, blockers, evidence, and requirement-level completion status are maintained in Section 24 of this same document. No separate implementation-status document is authoritative.
+
+
+## 24. Implementation Baseline, Requirement Status and AI Execution Ledger
+
+### 24.1 Authority and source of truth
+
+This file is the **single authoritative HR domain specification and implementation ledger**. It combines the business requirements, approved policy decisions, architecture boundaries, implementation rules, current implementation baseline, open gaps, and acceptance evidence.
+
+The implementation-status document is now only a compatibility pointer to this section. Do not create a second independent HR status register. When code changes, update the relevant requirement status and evidence here in the same change set.
+
+The target requirements in Sections 1–23 define what HR must do. This section records what the repository currently proves. Where a target requirement and current implementation differ, the target requirement governs unless a documented decision is explicitly revised.
+
+### 24.2 Status vocabulary — mandatory
+
+Use only these statuses for each feature/requirement ID:
+
+- **NOT STARTED** — no meaningful implementation exists.
+- **PARTIALLY IMPLEMENTED** — some behavior exists, but one or more mandatory operations, rules, authorization paths, UI paths, integrations, or acceptance tests are missing.
+- **IMPLEMENTED — UNVERIFIED** — code appears complete, but required automated acceptance evidence has not passed.
+- **IMPLEMENTED — VERIFIED** — all acceptance criteria for that requirement pass, including relevant persistence, backend authorization, tenant/branch scope, audit, workflow/integration, negative cases, and UI/API tests where applicable.
+- **BLOCKED — BUSINESS DECISION** — an authoritative business policy/value is missing. Do not invent it.
+- **BLOCKED — PLATFORM CONTRACT** — another platform/module owner must publish or confirm a contract.
+- **DEFERRED** — explicitly outside the current release scope.
+- **REGRESSION** — a previously verified requirement no longer passes.
+
+Never mark a whole domain implemented because a table, generic CRUD endpoint, permission, route, or screen exists. A feature is complete only when its complete behavior and acceptance evidence satisfy the requirement.
+
+### 24.3 Current repository baseline
+
+The latest reviewed implementation evidence is from branch `feat/hr-completion`, including HR migrations `0015`–`0020`, subsequent HR hardening migrations, `HrService`, `hr-scope.ts`, authenticated HR routes, Flutter HR workspaces, PostgreSQL integration tests, and Browser E2E.
+
+Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106) passed PostgreSQL 18 integration (31 files/45 tests) and the configured Browser E2E steps, including HR payroll, business, leave, recruitment, and employee-lifecycle workflows. This is bounded evidence only. It does not prove complete HR acceptance.
+
+The current overall HR status is **PARTIALLY IMPLEMENTED**. Do not change the overall status to IMPLEMENTED until every in-scope requirement ID has reached IMPLEMENTED — VERIFIED or has an explicitly approved DEFERRED status.
+
+### 24.4 Domain-level implementation ledger
+
+| Domain | Current status | Verified implementation baseline | Remaining work / acceptance boundary |
+|---|---|---|---|
+| Organization structure and workforce planning | PARTIALLY IMPLEMENTED | Organization records, parent references and bounded branch-scope validation exist. | Configurable hierarchy and lifecycle, position/headcount planning, matrix relationships, effective-dated reorganization and complete UI/API acceptance. |
+| Employee master and lifecycle | PARTIALLY IMPLEMENTED | Employee create/read/update paths, lifecycle transitions, transfer, exit/rejoin, history, access eligibility and tenant/branch proofs exist. | Complete category-specific ownership, field-level permissions, effective-dated change requests, configurable direct-vs-approval rules, full employee master UI and acceptance. |
+| Recruitment and onboarding | PARTIALLY IMPLEMENTED | Requisition/application creation, screening records, interview scheduling/evaluation, offers, accepted-offer conversion and bounded onboarding acceptance exist. | Approval-required requisition policy/task UX, complete recruitment lifecycle, offer authority rules, non-joining outcomes, onboarding checklist/configuration and end-to-end approval acceptance. |
+| Attendance and shifts | PARTIALLY IMPLEMENTED | Punches, attendance corrections/regularization, missing-punch handling, imports, evaluation/finalization and bounded scope tests exist. | Complete shift/calendar policy administration, device integration adapters where selected, cross-midnight rules, overtime policy/approval and full employee/manager/HR acceptance. |
+| Leave and holidays | PARTIALLY IMPLEMENTED | Leave policies, balances, requests, overlap validation, accrual/policy runs, encashment, calendar and bounded workflow replay/Browser E2E exist. | Full policy configuration, holiday interactions, cancellation/return-to-work rules, notification/calendar coverage and full approval acceptance under active configured workflows. |
+| Compensation and payroll | PARTIALLY IMPLEMENTED | Salary structures/assignments, payroll calculation, validation, payslips, approval/close/reversal paths and bounded Browser E2E exist. | Resolve employees without effective salary, statutory breadth and configuration, complete payroll controls, Finance posting contract, disbursement integration and complete payroll acceptance. |
+| ESS and employee requests | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Employee-linked ESS data retrieval exists. | Separate employee self-access from HR branch-scoped access; define permission model and prove direct API/browser denial for another employee and unauthorized fields. |
+| Performance and appraisal | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Performance cycles/goals and persistence/UI entry points exist. | Define reviewer assignment, self/manager/peer assessments, rating scale, review states, calibration, outcome/development-plan lifecycle and acceptance. |
+| Learning, training and certification | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Programs, enrollments and completion paths exist. | Remove hard-coded pass threshold; define program-specific assessment/scoring/certification rules, batch creation, certificate issuance/renewal and acceptance. |
+| Employee relations and engagement | PARTIALLY IMPLEMENTED / UNVERIFIED | Some employee-relations, grievance, warning and investigation resource surfaces exist. | Verify complete confidential lifecycle, restricted field/document access, investigation state transitions, evidence retention and role/scope acceptance. |
+| Separation and final settlement | PARTIALLY IMPLEMENTED | Employee exit, exit records and settlement entry points exist. | Complete configurable separation initiation/approval, notice, exit clearance, mandatory access revocation, Finance contract and full-and-final acceptance. |
+| Compliance and statutory records | PARTIALLY IMPLEMENTED | First-run document/training expiry sweep and scoped task creation have bounded PostgreSQL/Browser evidence. | Idempotent recurrence, task resolution lifecycle, statutory applicability/rules/returns, evidence and compliance acceptance. |
+| HR reporting and analytics | PARTIALLY IMPLEMENTED | Bounded workforce summary and report endpoints exist. | Complete report catalog, configurable report permissions, row/field-level sensitive-data controls, export audit and workforce planning acceptance. |
+| HR administration and policy configuration | PARTIALLY IMPLEMENTED | Catalogs, permissions, tenant-scoped records and workflow integration foundations exist. | Complete governed policy administration, effective dating/versioning, validation, permission delegation, change audit and configuration acceptance. |
+
+### 24.5 Confirmed high-priority gaps and blockers
+
+These findings must be tracked against the corresponding feature IDs in Section 20. Do not close them merely by documenting an intended design.
+
+| ID | Priority | Finding | Required resolution and proof |
+|---|---|---|---|
+| HR-INT-FIN-01 | P1 — BLOCKED — PLATFORM CONTRACT | HR stages payroll posting requests in HR-owned `hr_finance_postings`; the Finance posting adapter/contract for payroll is not established by the reviewed implementation. | Finance must define accepted payroll journal payload, account mapping ownership, idempotency key, posting/rejection response, retry, reversal and reconciliation. HR must use that contract and must not write Finance-owned tables. Test success, rejection, retry, duplicate delivery and reversal. |
+| HR-INT-WF-01 | P1 — PARTIALLY IMPLEMENTED | HR record submission and Workflow instance creation are separate service/tenant-context operations; no single durable transaction or complete recovery contract covers every partial failure. | Define and implement an outbox/recovery or other approved consistency contract. Test failure before/after workflow creation, retry, duplicate submission, callback replay and recovery without duplicate side effects. Do not claim distributed atomicity. |
+| HR-ESS-01 | P1 — BLOCKED — BUSINESS DECISION | Employee ESS and generic HR employee-request reads share permission surfaces; generic list scoping and Flutter route gates do not yet establish the intended employee-vs-HR boundary. | Define distinct employee self-scope and HR operational scope, permissions and field restrictions. Prove an employee can access only their own allowed data through direct APIs, and cannot read another employee or sensitive fields. |
+| HR-REC-APP-01 | P1 — BLOCKED — BUSINESS DECISION / PLATFORM CONTRACT | Approval-required recruitment has no complete authoritative approval profile and approver task discovery/decision UX. A fixture without an active required-approval definition reaches APPROVED. | Define tenant-configurable recruitment approval profiles and task interaction using Workflow/BPM. Test requester, approver, unauthorized actor, branch scope, delegation, rejection/resubmission and replay. |
+| HR-PAY-SAL-01 | P1 — BLOCKED — BUSINESS DECISION | Payroll calculation can include active employees without an effective salary assignment and substitute zero. Intended treatment is not established. | Define whether payroll calculation blocks the run, excludes the employee with an actionable validation, or permits an explicitly configured zero-pay case. Test each selected rule. Never silently create an unexplained zero payslip. |
+| HR-PERF-01 | P1 — BLOCKED — BUSINESS DECISION | Full appraisal assessment lifecycle is not implemented/verified; reviewer assignment, rating scale and transitions are not defined. | Define versioned appraisal policy and reviewer lifecycle; implement self/manager/peer flows, authorized review, historical outcomes and development plans; test scope and conflicts. |
+| HR-TRAIN-01 | P1 — BLOCKED — BUSINESS DECISION | `completeTraining` contains a hard-coded pass threshold of 50 and there is no verified complete batch/certificate workflow. | Replace hard-coded threshold with validated per-program assessment policy. Define score bounds, pass criteria, attempts, assessor, completion, certificate issuance/expiry/renewal. Test boundaries and unauthorized actions. |
+| HR-COMP-01 | P2 | Repeated compliance expiry sweeps can create duplicate tasks; source identity and completed-task recurrence behavior are not defined. | Define idempotency/source identity and whether a completed task is reopened or a new recurrence is created. Test repeated/concurrent sweeps and completed/open task behavior. |
+
+### 24.6 Requirement-level execution order
+
+The AI agent shall work in this order unless a dependency requires an earlier task:
+
+1. **Module isolation and entitlement** — make HR truly optional and prove non-HR ERP behavior without HR.
+2. **Cross-module contracts and consistency** — Finance payroll posting, Workflow transaction/recovery, event ownership.
+3. **Security and ESS** — employee-vs-HR authorization, sensitive fields, branch/reporting scope.
+4. **Employee master and organization** — complete configurable ownership, categories, effective dates and hierarchy.
+5. **Recruitment and onboarding** — approval-required recruitment and complete lifecycle.
+6. **Attendance, shifts and leave** — configurable operational policies and end-to-end flows.
+7. **Compensation, payroll and statutory compliance** — payroll edge cases, statutory configuration and Finance integration.
+8. **Performance, training and employee relations** — complete assessment, certification and confidential workflows.
+9. **Separation, documents and notifications** — exit/settlement, retention, access revocation and communication.
+10. **Reporting, administration and full acceptance** — field-level controls, exports, policy administration and regression suite.
+
+Dependencies may be implemented earlier when required, but the agent must preserve this priority and record why the order changed.
+
+### 24.7 Mandatory AI-agent execution loop
+
+For every feature ID in Section 20, the agent must execute this loop independently:
+
+1. Read the complete requirement, related business decisions, cross-references and relevant platform architecture.
+2. Locate the current database schema/migrations, domain logic, application services, routes/contracts, frontend screens, permissions, seeds, background jobs, integrations and tests.
+3. Record current behavior with exact repository paths and relevant symbols. Do not assume an implementation exists because a similarly named file/table/API exists.
+4. Classify the feature using Section 24.2 and list the precise gap between target and current behavior.
+5. Check whether all business decisions and integration contracts needed for implementation are authoritative. If not, mark BLOCKED with the missing decision/owner; do not invent a default.
+6. Implement the smallest coherent vertical slice: migration (if needed), domain/service behavior, authorization, API, UI, audit, integration and tests. Preserve backward compatibility and existing data.
+7. Add positive, negative, tenant-isolation, branch/scope, permission, replay/idempotency and failure-path tests appropriate to the feature.
+8. Run relevant local checks and the required GitHub Actions workflow. A feature is not verified until the relevant required CI jobs pass on the exact commit containing the change.
+9. Review the diff for security, data migration safety, cross-module ownership, regressions and documentation consistency.
+10. Update this document's feature status, implementation paths, test names, CI run URL/commit SHA, migration impact and any remaining limitation.
+11. Commit the completed slice, then move to the next unblocked feature ID. Do not stop after one completed task unless blocked by a genuine business decision, platform contract, unavailable credential/environment or failing external dependency.
+12. Never mark a requirement IMPLEMENTED — VERIFIED based only on typecheck, unit tests, a green unrelated CI run, a generic CRUD screen, or documentation changes.
+
+If a test fails, fix the cause or record a precise blocker. Do not weaken/remove a test or reduce acceptance scope just to obtain green CI. Do not silently change approved business decisions. Ask the user only for a material business decision that cannot be inferred from this specification or approved configurable-policy direction.
+
+### 24.8 Completion record template
+
+For each feature ID, maintain one row or record with:
+
+- Requirement ID and exact Section 20 reference
+- Status from Section 24.2
+- Current implementation paths and symbols
+- Gap/behavior before change
+- Implemented paths and migration(s)
+- Permission and tenant/branch scope
+- Workflow/integration and audit behavior
+- Acceptance test names and negative cases
+- GitHub Actions workflow/run URL and exact commit SHA
+- Data migration/backward-compatibility notes
+- Remaining limitation or explicit blocker
+
+The agent must preserve prior evidence and update it when code changes invalidate the earlier result.
+
+### 24.9 Plug-and-play / optional HR module contract
+
+**Product requirement: HR is an independently optional, tenant-entitled ERP module.** A customer that has not purchased/enabled HR must be able to use all other entitled ERP modules without HR being installed, enabled, seeded or operational.
+
+The following rules are mandatory:
+
+1. HR must not be a non-disableable core module. Its catalog entitlement classification must permit explicit tenant-level enablement/disablement according to subscription/entitlement policy. Do not equate “available in the product catalog” with “included in every tenant”.
+2. Fresh tenant bootstrap must not silently grant HR to a tenant that has not purchased or selected HR. Existing tenants' grants must not be changed by a migration unless an explicit, reviewed entitlement migration is approved.
+3. HR routes, UI navigation, commands, background jobs, scheduled tasks, seeds and module-specific APIs must be gated by tenant entitlement. A disabled tenant must receive a consistent authorization/feature-unavailable response; hiding a menu is not sufficient.
+4. Core platform identity and tenant membership must work independently of HR. ERP users do not need employee records. Employee-to-user linking is an optional HR capability, not a universal identity prerequisite.
+5. No non-HR module may require an HR-owned employee row, HR migration, HR seed, HR permission, HR service, or HR process merely to execute its normal workflow.
+6. Other modules may reference HR through optional, versioned contracts. If HR is disabled, those integrations must degrade safely: omit HR-specific enrichment, disable only the dependent optional action, or surface a clear configuration message. They must not crash, block unrelated transactions, or fabricate employee data.
+7. Payroll-to-Finance posting is available only when HR payroll and Finance are both entitled/enabled and the approved integration contract is configured. Finance accounting, sales invoices, purchases, payments and journals must work without HR.
+8. Manufacturing, Projects, Assets, Inventory and other modules may optionally consume HR workforce/employee/shift data, but their core transactions must not depend on HR. Any required worker/operator identity must use a module-owned or platform-owned reference that remains valid when HR is disabled; optional HR enrichment must be guarded.
+9. Shared platform capabilities such as authentication, authorization, audit, Workflow/BPM, documents, notifications, tenant/branch context and reporting infrastructure must not be implemented as HR-owned dependencies. HR consumes these services; other modules continue using them when HR is disabled.
+10. HR-owned tables may remain physically present in the shared database when the module is disabled, but no tenant may access or mutate HR data without entitlement and authorization. Do not require dropping HR tables to disable the module.
+11. Disabling HR must be safe and non-destructive. It must not delete employee, payroll, compliance or audit history. Re-enabling HR must restore access to retained data and resume only explicitly configured jobs/integrations.
+12. Test module absence/disablement against at least one representative workflow in every major non-HR module, including user registration/login, Sales, Purchasing, Inventory, Manufacturing and Finance. Include tenant bootstrap, migrations, API authorization, navigation, jobs and integration failure cases.
+
+**Current implementation mismatch to resolve:** the reviewed implementation-status record says the HR catalog row is currently `is_core=true`, so new tenants receive HR by default and core modules cannot be disabled. This conflicts with the optional HR product requirement above. Correct the catalog/default entitlement policy and bootstrap behavior, then verify existing tenant grants are preserved. Do not merely change the documentation or remove HR from the UI.
+
+### 24.10 Definition of complete
+
+HR is complete for a release only when:
+
+- Every in-scope Section 20 requirement is IMPLEMENTED — VERIFIED, or has an explicit approved DEFERRED status.
+- All P1 platform/business blockers are resolved or explicitly accepted as release exclusions by the product owner.
+- The module can be independently enabled and disabled per tenant without affecting unrelated ERP functionality.
+- All required migrations, seeds, authorization, APIs, Flutter workflows, integrations, audit and background jobs are covered.
+- Required PostgreSQL integration, security, replay/failure, Flutter, Browser E2E, quality, typecheck, build and migration-recovery checks pass on the release commit.
+- This document accurately records the exact implementation and CI evidence.
+
+Until then, overall status remains **PARTIALLY IMPLEMENTED**.
