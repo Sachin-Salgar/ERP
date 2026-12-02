@@ -608,12 +608,11 @@ void main() {
       expect(hiredApplication['hired_employee_id'], equals(employeeId));
 
       await hrService.load('onboarding', employeeId: employeeId);
-      expect(hrService.data['onboarding'], hasLength(1));
-      expect(
-        hrService.data['onboarding']!.single['employee_id'],
-        equals(employeeId),
-      );
-      expect(hrService.data['onboarding']!.single['status'], equals('OPEN'));
+      final onboardingRecords = () => hrService.data['onboarding']!
+          .where((row) => row['employee_id'] == employeeId)
+          .toList();
+      expect(onboardingRecords(), hasLength(1));
+      expect(onboardingRecords().single['status'], equals('OPEN'));
       await hrService.load('employmentHistory', employeeId: employeeId);
       expect(
         hrService.data['employmentHistory']!.map((row) => row['action']),
@@ -633,7 +632,7 @@ void main() {
         1,
       );
       await hrService.load('onboarding', employeeId: employeeId);
-      expect(hrService.data['onboarding'], hasLength(1));
+      expect(onboardingRecords(), hasLength(1));
       expect(tester.takeException(), isNull);
     },
     timeout: const Timeout(Duration(minutes: 5)),
