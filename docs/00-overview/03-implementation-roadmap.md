@@ -50,8 +50,15 @@ task-UX contract. The 2026-12-02 branch audit found that Workflow permissions
 were grouped under Core despite a distinct non-core Workflow module; migration
 0029 and a regression test correct the grouping. The new-tenant entitlement
 default remains unresolved: bootstrap enables every catalog module, but no
-plan-to-module policy exists. HR Browser E2E test data is being made unique
-and assertions scoped to each test's own records; current changes await CI.
+plan-to-module policy exists. HR Browser E2E test data uses run-specific keys
+and assertions scoped to each test's own records. Backend CI
+[run 46795174028](https://github.com/Sachin-Salgar/ERP/actions/runs/46795174028)
+on `f946e283f8b201847d88bb9a2a176fec7a09223d` failed at the production-image
+Trivy scan: four HIGH OpenSSL findings in Alpine 3.24.4; PostgreSQL integration
+and Browser E2E jobs were skipped. AI Workflow Validation
+[run 46795186891](https://github.com/Sachin-Salgar/ERP/actions/runs/46795186891)
+passed. The unrelated base-image findings are not changed in this HR/Workflow
+scope; permission grouping and browser repeatability remain unverified by CI.
 HR and Sales remain partial modules.
 
 ### Historical validation evidence captured on referenced refs
@@ -177,15 +184,19 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Current branch update — 2026-12-02 (validation pending):** Workflow permission
+**Current branch update — 2026-12-02 (CI verification blocked):** Workflow permission
 grouping is aligned with the separate `workflow` catalog module through the
 seed correction, additive migration `0029_workflow_permission_module_group`,
 and permission-inventory/module-gate regression assertions. HR Browser E2E
 business identifiers are run-specific, UI actions target test-owned records,
 and negative/persistence assertions are scoped to records created by the
 current test; PostgreSQL persistence checks and CI ordering remain intact.
-Migration verification, local tests, and GitHub Actions must pass before these
-changes are marked verified.
+Migration verification and local checks passed. Backend CI
+[run 46795174028](https://github.com/Sachin-Salgar/ERP/actions/runs/46795174028)
+failed in the pre-test production-image scan on four HIGH OpenSSL findings;
+its PostgreSQL integration and Browser E2E jobs did not run. Keep the
+permission-grouping and browser-repeatability changes unverified until those
+checks execute successfully.
 
 **Entitlement decision required:** tenant bootstrap currently enables every
 catalog module, while the database trigger's defaults and optional-module
