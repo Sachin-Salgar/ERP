@@ -14,6 +14,7 @@ const ADMIN_USER_ID = '55555555-5555-4555-8555-555555555555';
 const LIMITED_USER_ID = '66666666-6666-4666-8666-666666666666';
 const ADMIN_IDENTITY_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab';
 const LIMITED_IDENTITY_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const E2E_FINANCIAL_YEAR_ID = '77777777-7777-4777-8777-777777777777';
 
 const ADMIN_EMAIL = 'e2e@example.com';
 const LIMITED_EMAIL = 'e2e-limited@example.com';
@@ -78,6 +79,25 @@ async function main() {
        ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, name = EXCLUDED.name,
         status = EXCLUDED.status, is_head_office = EXCLUDED.is_head_office, is_default = EXCLUDED.is_default`,
       [BRANCH_ID, TENANT_ID],
+    );
+
+    await client.query(
+      `INSERT INTO financial_years (
+         id, tenant_id, branch_id, name, start_date, end_date, status, is_active
+       )
+       VALUES ($1, $2, $3, 'E2E Calendar Year', '2026-01-01', '2027-01-01', 'open', true)
+       ON CONFLICT (id) DO UPDATE SET
+         tenant_id = EXCLUDED.tenant_id,
+         branch_id = EXCLUDED.branch_id,
+         name = EXCLUDED.name,
+         start_date = EXCLUDED.start_date,
+         end_date = EXCLUDED.end_date,
+         status = EXCLUDED.status,
+         is_active = EXCLUDED.is_active,
+         is_locked = false,
+         is_deleted = false,
+         deleted_at = NULL`,
+      [E2E_FINANCIAL_YEAR_ID, TENANT_ID, BRANCH_ID],
     );
 
     const passwordHash = await bcrypt.hash(PASSWORD, 10);

@@ -16,6 +16,7 @@ import 'package:new_erp_final_frontend/widgets/app_shell.dart';
 
 const _tenantId = '11111111-1111-4111-8111-111111111111';
 const _branchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const _financialYearId = '77777777-7777-4777-8777-777777777777';
 const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
 final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
@@ -54,6 +55,19 @@ Future<void> _login(WidgetTester tester) async {
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.tap(find.byKey(const ValueKey('login_submit_button')));
   await _waitFor(tester, find.byType(DashboardScreen));
+}
+
+Future<void> _selectTestContext() async {
+  final api = GetIt.instance<ApiClient>();
+  final context = await api.post(
+    '/api/v1/auth/context/branch',
+    body: {'branchId': _branchId, 'financialYearId': _financialYearId},
+  );
+  expect(context.statusCode, equals(200), reason: context.body);
+  final session = (jsonDecode(context.body) as Map<String, dynamic>)['session']
+      as Map<String, dynamic>;
+  expect(session['branchId'], equals(_branchId));
+  expect(session['financialYearId'], equals(_financialYearId));
 }
 
 Future<void> _configureNoApprovalWorkflow() async {
@@ -159,6 +173,7 @@ void main() {
       expect(auth.isAuthenticated, isTrue);
       expect(auth.currentTenantId, equals(_tenantId));
 
+      await _selectTestContext();
       await _configureNoApprovalWorkflow();
       await _navigate(tester, '/hr/recruitment', find.text('New Record'));
       final hrService = GetIt.instance<HrService>();
