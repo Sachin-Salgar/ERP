@@ -21,7 +21,8 @@ const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
 const _limitedEmail = 'e2e-limited@example.com';
 const _limitedPassword = 'Password123!';
-const _employeeNo = 'HR-E2E-EMPLOYEE-001';
+final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+final _employeeNo = 'HR-E2E-EMPLOYEE-$_runSuffix';
 
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
@@ -232,7 +233,7 @@ void main() {
       await _login(tester, _adminEmail, _adminPassword);
       final hrService = GetIt.instance<HrService>();
       final employee = await hrService.create('employees', {
-        'employee_no': 'HR-E2E-COMPLIANCE-001',
+        'employee_no': 'HR-E2E-COMPLIANCE-$_runSuffix',
         'first_name': 'Compliance',
         'last_name': 'Acceptance',
         'joining_date': '2020-01-01',
@@ -245,7 +246,7 @@ void main() {
       final document = await hrService.create('employeeDocuments', {
         'employee_id': employee['id'],
         'document_type': 'PASSPORT',
-        'document_reference': 'HR-E2E-COMPLIANCE-DOC-001',
+        'document_reference': 'HR-E2E-COMPLIANCE-DOC-$_runSuffix',
         'expiry_date': expiryDate,
       });
 

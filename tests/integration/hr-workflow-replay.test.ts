@@ -19,6 +19,7 @@ const hrPermissions = [
   ),
   'branch.read',
   'user.create',
+  'tenant.update',
   'workflow.definition.read',
   'workflow.definition.create',
   'workflow.definition.publish',
@@ -40,7 +41,35 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     const tenantSeed = seed('HR Replay', hrPermissions);
     const tenant = await bootstrap.bootstrapTenant(tenantSeed);
     const token = await login(value.app, tenantSeed, tenant.tenantId);
+    const disabledWorkflow = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/modules/workflow/disable',
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(disabledWorkflow.statusCode).toBe(200);
+    expect(await value.app.moduleAccessService.isModuleEnabled(tenant.tenantId, 'workflow')).toBe(false);
+    const deniedWorkflowRead = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/workflow/definitions',
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(deniedWorkflowRead.statusCode).toBe(403);
+    const enabledWorkflow = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/modules/workflow/enable',
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(enabledWorkflow.statusCode).toBe(200);
     expect(await value.app.moduleAccessService.isModuleEnabled(tenant.tenantId, 'workflow')).toBe(true);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/workflow/definitions',
+          headers: headers(token, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(200);
     const reviewerUsername = `hr-replay-approver-${Date.now()}`;
     const reviewerPassword = 'ReplayApproverPassword123!';
     const reviewerEmail = `${reviewerUsername}@example.com`;

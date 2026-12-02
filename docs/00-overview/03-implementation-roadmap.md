@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-01 (HR completion branch audit; employee/attendance and leave request/balance browser slices verified)
+**Last reconciled:** 2026-12-02 (Workflow entitlement/grouping audit and HR Browser E2E repeatability work; CI pending)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -43,11 +43,16 @@ The old host/deployment **TenantResolver is retired** and is not a current imple
 are complete. The bounded Audit Query / Read API slice is implemented and
 validated. The approved Workflow/BPM foundation is implemented through the
 bounded Procurement Purchase Order integration and the HR/Sales document
-profiles authorized by ADR-0043. HR workflow requester self-approval and
-Workflow read-permission alignment and HR-E2E-10 payroll close acceptance are
+profiles authorized by ADR-0043. HR workflow requester self-approval,
+Workflow read-permission alignment, and HR-E2E-10 payroll close acceptance are
 verified; HR-E2E-09 is blocked by the missing recruitment approval-policy/
-task-UX contract. HR and Sales remain partial modules; the remaining
-implementation must follow their specifications and dependency boundaries.
+task-UX contract. The 2026-12-02 branch audit found that Workflow permissions
+were grouped under Core despite a distinct non-core Workflow module; migration
+0029 and a regression test correct the grouping. The new-tenant entitlement
+default remains unresolved: bootstrap enables every catalog module, but no
+plan-to-module policy exists. HR Browser E2E test data is being made unique
+and assertions scoped to each test's own records; current changes await CI.
+HR and Sales remain partial modules.
 
 ### Historical validation evidence captured on referenced refs
 
@@ -171,6 +176,23 @@ branch has been deleted; references to it below are historical provenance only.
 - Full business-module implementation.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
+
+**Current branch update — 2026-12-02 (validation pending):** Workflow permission
+grouping is aligned with the separate `workflow` catalog module through the
+seed correction, additive migration `0029_workflow_permission_module_group`,
+and permission-inventory/module-gate regression assertions. HR Browser E2E
+business identifiers are run-specific, UI actions target test-owned records,
+and negative/persistence assertions are scoped to records created by the
+current test; PostgreSQL persistence checks and CI ordering remain intact.
+Migration verification, local tests, and GitHub Actions must pass before these
+changes are marked verified.
+
+**Entitlement decision required:** tenant bootstrap currently enables every
+catalog module, while the database trigger's defaults and optional-module
+architecture do not establish whether that broad grant is intentional. The
+subscription model has no plan-to-module mapping. Do not change new-tenant
+entitlement behavior until the product owner selects the intended default
+policy; HR-SEC-06 records the evidence and required regression acceptance.
 
 HR-E2E-11 — Compliance expiry sweep is verified in Backend CI
 [run 46775132004](https://github.com/Sachin-Salgar/ERP/actions/runs/46775132004)

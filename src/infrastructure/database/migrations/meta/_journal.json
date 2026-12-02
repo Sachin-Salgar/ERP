@@ -204,6 +204,13 @@
       "when": 1796060000004,
       "tag": "0028_hr_tenant_foreign_key_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796170000000,
+      "tag": "0029_workflow_permission_module_group",
+      "breakpoints": true
     }
   ]
 }

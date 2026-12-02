@@ -145,6 +145,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds composite (id, tenant_id) unique keys and tenant-bound composite foreign keys across HR recruitment, candidate, employee, organization, attendance, leave, payroll, performance, training, and compliance relationships. Recovery is forward-only or restore from backup."
+    },
+    "0029_workflow_permission_module_group": {
+      "strategy": "compensating-migration",
+      "destructiveDownAllowed": false,
+      "note": "Moves the five tenant Workflow permissions from Core grouping to the separately catalogued workflow module. Recovery requires a reviewed compensating data migration."
     }
   }
 }

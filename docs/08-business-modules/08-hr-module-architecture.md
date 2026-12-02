@@ -556,10 +556,11 @@ or task in Backend CI [run 46756038405](https://github.com/Sachin-Salgar/ERP/act
 on commit `ec4e0ef8af4bb4cb0b38a9fcafbb7a36fc6cfe05`. The same test exercises
 correction, distinct-reviewer approval, and replay through the authenticated
 route. This guard does not change correction/rejection behavior or claim a
-broader HR approval workflow is complete. The authenticated decision route's
-`workflow` module gate is backed by a default platform module seed; bootstrap
-grants the module to newly created tenants, while existing tenant entitlements
-are not backfilled by this seed.
+broader HR approval workflow is complete. The current bootstrap code enables
+all catalog modules for new tenants, but the rationale and intended default
+module set are not specified by the subscription-plan model or ADR-0010.
+HR-SEC-06 records this unresolved entitlement-policy decision; the current
+behavior is not treated as an approved default.
 Workflow definition reads require `workflow.definition.read`; workflow
 instance list/detail reads require `workflow.task.read`; decisions require
 `workflow.task.decide`. These routes are tenant/branch-context scoped. The
@@ -586,6 +587,16 @@ has since been added to `hr-authorization-proof.test.ts`. Backend CI
 [run 46777892002](https://github.com/Sachin-Salgar/ERP/actions/runs/46777892002)
 passed on commit `118718f1fc701f48569bec7189ce411f5f823b87`, including
 PostgreSQL integration tests and Browser E2E.
+The `workflow.*` permission keys are checked against the Workflow tenant
+module; their stored module grouping now uses `workflow` rather than `core`.
+Migration `0029_workflow_permission_module_group` updates existing permission
+metadata without changing authorization behavior. The HR replay integration
+test explicitly disables Workflow, verifies HTTP 403, reenables it, and
+verifies authorized access; the new assertion is awaiting CI validation.
+HR Browser E2E identifiers and business-record assertions are being made
+run-specific/scoped so repeated executions against the shared seeded tenant do
+not depend on empty global tables. This isolation update is awaiting CI
+validation and does not change HR business workflows.
 `HrService.complianceSweep` inserts tasks on every invocation, so repeated
 sweeps can duplicate tasks. The completed-task recurrence rule is unspecified
 and must be decided before adding deduplication behavior.

@@ -15,7 +15,8 @@ const _tenantId = '11111111-1111-4111-8111-111111111111';
 const _branchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
-const _employeeNo = 'HR-LEAVE-E2E-EMPLOYEE-001';
+final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+final _employeeNo = 'HR-LEAVE-E2E-EMPLOYEE-$_runSuffix';
 const _leaveYear = 2026;
 const _joiningDate = '2025-01-01';
 const _leaveDate = '2026-06-15';
@@ -103,8 +104,8 @@ void main() {
       await tester.tap(find.text('New Leave Type'));
       await _waitFor(tester, find.text('Create Leave Type'));
       final leaveTypeFields = find.byType(TextFormField);
-      final leaveTypeCode = 'HR-E2E-ANNUAL-$year';
-      final leaveTypeName = 'HR E2E Annual Leave $year';
+      final leaveTypeCode = 'HR-E2E-ANNUAL-$year-$_runSuffix';
+      final leaveTypeName = 'HR E2E Annual Leave $year $_runSuffix';
       await tester.enterText(leaveTypeFields.at(0), leaveTypeCode);
       await tester.enterText(leaveTypeFields.at(1), leaveTypeName);
       await tester.tap(
@@ -155,13 +156,20 @@ void main() {
       await tester.enterText(requestFields.at(5), 'Browser leave acceptance');
       await tester.tap(find.text('Create Request'));
       await _waitFor(tester, find.textContaining('Browser leave acceptance'));
-      expect(find.text('PENDING'), findsOneWidget);
 
       var requests = hrService.data['leaveRequests']!
           .where((row) => row['employee_id'] == employeeId)
           .toList();
       expect(requests, hasLength(1));
       expect(requests.single['leave_type_id'], equals(leaveTypeId));
+      final requestCard = find.ancestor(
+        of: find.textContaining('Employee: $employeeId'),
+        matching: find.byType(Card),
+      );
+      expect(
+        find.descendant(of: requestCard, matching: find.text('PENDING')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Apply Leave'));
       await _waitFor(tester, find.text('Apply for Leave'));

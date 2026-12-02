@@ -54,5 +54,26 @@ describe('machine-derived permission inventory', () => {
       missing: [],
     });
   });
+
+  it('groups tenant Workflow permissions under the separately catalogued Workflow module', async () => {
+    const result = await pool.query<{ permissionKey: string; moduleCode: string }>(
+      `SELECT permission_key AS "permissionKey", module_code AS "moduleCode"
+         FROM permissions
+        WHERE permission_key LIKE 'workflow.%'
+        ORDER BY permission_key`,
+    );
+    expect(result.rows).toEqual([
+      { permissionKey: 'workflow.definition.create', moduleCode: 'workflow' },
+      { permissionKey: 'workflow.definition.publish', moduleCode: 'workflow' },
+      { permissionKey: 'workflow.definition.read', moduleCode: 'workflow' },
+      { permissionKey: 'workflow.task.decide', moduleCode: 'workflow' },
+      { permissionKey: 'workflow.task.read', moduleCode: 'workflow' },
+    ]);
+
+    const module = await pool.query<{ isCore: boolean }>(
+      `SELECT is_core AS "isCore" FROM modules WHERE code = 'workflow'`,
+    );
+    expect(module.rows).toEqual([{ isCore: false }]);
+  });
 });
 

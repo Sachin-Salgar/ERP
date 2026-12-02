@@ -14,9 +14,10 @@ import 'package:new_erp_final_frontend/widgets/app_shell.dart';
 const _tenantId = '11111111-1111-4111-8111-111111111111';
 const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
-const _employeeNo = 'HR-E2E-PAYROLL-EMPLOYEE-2026-001';
-const _structureCode = 'HR-E2E-PAYROLL-STRUCTURE-2026-001';
-const _periodCode = 'HR-E2E-PAYROLL-PERIOD-2026-01';
+final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+final _employeeNo = 'HR-E2E-PAYROLL-EMPLOYEE-$_runSuffix';
+final _structureCode = 'HR-E2E-PAYROLL-STRUCTURE-$_runSuffix';
+final _periodCode = 'HR-E2E-PAYROLL-PERIOD-$_runSuffix';
 const _salaryEffectiveDate = '2025-01-01';
 
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
@@ -62,16 +63,33 @@ Future<void> _navigate(
   await _waitFor(tester, content);
 }
 
-Future<void> _switchSection(
-  WidgetTester tester,
-  String label,
-  String emptyMessage,
-) async {
-  final section = find.text(label);
+Future<void> _switchSection(WidgetTester tester, String label) async {
+  final section = find.widgetWithText(ChoiceChip, label);
   await tester.ensureVisible(section);
   await tester.tap(section);
-  await _waitFor(tester, find.text(emptyMessage));
+  final service = GetIt.instance<HrService>();
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  while (DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (!service.loading) {
+      if (service.error != null) {
+        fail('Payroll section failed to load: ${service.error}');
+      }
+      return;
+    }
+  }
+  fail('Timed out waiting for payroll section "$label" to load.');
 }
+
+Finder _payrollRunCard(String runId) => find
+    .ancestor(of: find.text('Payroll Run $runId'), matching: find.byType(Card))
+    .first;
+
+Finder _payrollRunAction(String runId, String label) =>
+    find.descendant(of: _payrollRunCard(runId), matching: find.text(label));
+
+Finder _payrollRunStatus(String runId, String status) =>
+    find.descendant(of: _payrollRunCard(runId), matching: find.text(status));
 
 Future<void> _tapNewEntry(WidgetTester tester) async {
   final button = find.text('New Entry');
@@ -119,11 +137,7 @@ void main() {
       final employeeId = employee['id'].toString();
 
       await _navigate(tester, '/hr/payroll', find.text('Payroll Runs'));
-      await _switchSection(
-        tester,
-        'Salary Structures',
-        'No salaryStructures records found.',
-      );
+      await _switchSection(tester, 'Salary Structures');
       await _tapNewEntry(tester);
       await _waitFor(tester, find.text('Create Salary Structure'));
       var fields = find.descendant(
@@ -145,11 +159,7 @@ void main() {
       );
       final structureId = structure['id'].toString();
 
-      await _switchSection(
-        tester,
-        'Employee Salaries',
-        'No employeeSalary records found.',
-      );
+      await _switchSection(tester, 'Employee Salaries');
       await _tapNewEntry(tester);
       await _waitFor(tester, find.text('Assign Employee Salary'));
       fields = find.descendant(
@@ -173,11 +183,7 @@ void main() {
       expect(salary['salary_structure_id'], equals(structureId));
       expect(num.parse(salary['gross_monthly'].toString()), equals(5000));
 
-      await _switchSection(
-        tester,
-        'Periods',
-        'No payrollPeriods records found.',
-      );
+      await _switchSection(tester, 'Periods');
       await _tapNewEntry(tester);
       await _waitFor(tester, find.text('Create Payroll Period'));
       fields = find.descendant(
@@ -200,11 +206,7 @@ void main() {
       );
       final periodId = period['id'].toString();
 
-      await _switchSection(
-        tester,
-        'Payroll Runs',
-        'No payrollRuns records found.',
-      );
+      await _switchSection(tester, 'Payroll Runs');
       await _tapNewEntry(tester);
       await _waitFor(tester, find.text('Create Payroll Run'));
       fields = find.descendant(
@@ -219,11 +221,14 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Payroll run created'));
-      var run = hrService.data['payrollRuns']!.single;
+      var run = hrService.data['payrollRuns']!.singleWhere(
+        (row) => row['payroll_period_id'] == periodId,
+      );
       final runId = run['id'].toString();
       expect(run['status'], equals('DRAFT'));
 
-      var calculate = find.text('Calculate');
+      var calculate = _payrollRunAction(runId, 'Calculate');
+      await _waitFor(tester, calculate);
       await tester.ensureVisible(calculate);
       await tester.tap(calculate);
       await _waitFor(tester, find.text('Payroll calculated'));
@@ -237,7 +242,8 @@ void main() {
       expect(num.parse(run['deduction_total'].toString()), equals(0));
       expect(num.parse(run['net_total'].toString()), equals(5000));
 
-      final validate = find.text('Validate');
+      final validate = _payrollRunAction(runId, 'Validate');
+      await _waitFor(tester, validate);
       await tester.ensureVisible(validate);
       await tester.tap(validate);
       await _waitFor(tester, find.text('Payroll validated'));
@@ -247,7 +253,8 @@ void main() {
       expect(run['status'], equals('CALCULATED'));
       expect(run['validation_status'], equals('PASSED'));
 
-      final payslipsButton = find.text('View Payslips');
+      final payslipsButton = _payrollRunAction(runId, 'View Payslips');
+      await _waitFor(tester, payslipsButton);
       await tester.ensureVisible(payslipsButton);
       await tester.tap(payslipsButton);
       await _waitFor(tester, find.text('Employee $employeeId'));
@@ -276,28 +283,27 @@ void main() {
       );
       expect(run['status'], equals('CALCULATED'));
 
-      final payrollRunsChip = find.widgetWithText(ChoiceChip, 'Payroll Runs');
-      await tester.ensureVisible(payrollRunsChip);
-      await tester.tap(payrollRunsChip);
-      await _waitFor(tester, find.text('Submit Approval'));
-      await tester.tap(find.text('Submit Approval'));
-      await _waitFor(tester, find.text('APPROVED'));
+      await _switchSection(tester, 'Payroll Runs');
+      final submitApproval = _payrollRunAction(runId, 'Submit Approval');
+      await _waitFor(tester, submitApproval);
+      await tester.tap(submitApproval);
+      await _waitFor(tester, _payrollRunStatus(runId, 'APPROVED'));
       run = hrService.data['payrollRuns']!.singleWhere(
         (row) => row['id'] == runId,
       );
       expect(run['status'], equals('APPROVED'));
 
-      final closePayroll = find.text('Close Payroll');
+      final closePayroll = _payrollRunAction(runId, 'Close Payroll');
       await tester.ensureVisible(closePayroll);
       await tester.tap(closePayroll);
-      await _waitFor(tester, find.text('CLOSED'));
+      await _waitFor(tester, _payrollRunStatus(runId, 'CLOSED'));
       run = hrService.data['payrollRuns']!.singleWhere(
         (row) => row['id'] == runId,
       );
       expect(run['status'], equals('CLOSED'));
-      expect(find.text('Close Payroll'), findsNothing);
+      expect(closePayroll, findsNothing);
 
-      final finalizedPayslipsButton = find.text('View Payslips');
+      final finalizedPayslipsButton = _payrollRunAction(runId, 'View Payslips');
       await tester.ensureVisible(finalizedPayslipsButton);
       await tester.tap(finalizedPayslipsButton);
       await _waitFor(tester, find.text('FINALIZED'));
@@ -306,9 +312,7 @@ void main() {
       );
       expect(finalizedPayslip['status'], equals('FINALIZED'));
 
-      final periodsChip = find.widgetWithText(ChoiceChip, 'Periods');
-      await tester.ensureVisible(periodsChip);
-      await tester.tap(periodsChip);
+      await _switchSection(tester, 'Periods');
       await _waitFor(tester, find.text(_periodCode));
       final closedPeriod = hrService.data['payrollPeriods']!.singleWhere(
         (row) => row['id'] == periodId,

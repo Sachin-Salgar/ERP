@@ -15,13 +15,14 @@ const _tenantId = '11111111-1111-4111-8111-111111111111';
 const _branchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
-const _requisitionNo = 'HR-E2E-RECRUITMENT-REQ-2026-001';
-const _draftRequisitionNo = 'HR-E2E-RECRUITMENT-DRAFT-2026-001';
-const _openingCode = 'HR-E2E-RECRUITMENT-OPENING-2026-001';
-const _candidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-2026-001';
-const _unrelatedCandidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-OTHER-2026-001';
-const _candidateEmail = 'hr-recruitment-e2e@example.com';
-const _offerNo = 'HR-E2E-RECRUITMENT-OFFER-2026-001';
+final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+final _requisitionNo = 'HR-E2E-RECRUITMENT-REQ-$_runSuffix';
+final _draftRequisitionNo = 'HR-E2E-RECRUITMENT-DRAFT-$_runSuffix';
+final _openingCode = 'HR-E2E-RECRUITMENT-OPENING-$_runSuffix';
+final _candidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-$_runSuffix';
+final _unrelatedCandidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-OTHER-$_runSuffix';
+final _candidateEmail = 'hr-recruitment-e2e-$_runSuffix@example.com';
+final _offerNo = 'HR-E2E-RECRUITMENT-OFFER-$_runSuffix';
 const _offerDate = '2026-08-01';
 const _offerJoiningDate = '2026-09-01';
 const _screeningNotes = 'Browser acceptance screening notes';
@@ -95,8 +96,22 @@ Future<void> _createRequisition(
 
 Future<void> _switchSection(WidgetTester tester, String label) async {
   await tester.tap(find.text(label));
-  await tester.pump(const Duration(milliseconds: 100));
+  final service = GetIt.instance<HrService>();
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  while (DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (!service.loading) {
+      if (service.error != null) {
+        fail('Recruitment section failed to load: ${service.error}');
+      }
+      return;
+    }
+  }
+  fail('Timed out waiting for recruitment section "$label" to load.');
 }
+
+Finder _cardContaining(Finder content) =>
+    find.ancestor(of: content, matching: find.byType(Card)).first;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -129,9 +144,20 @@ void main() {
       final requisitionId = requisition['id'].toString();
       expect(requisition['branch_id'], equals(_branchId));
 
-      await tester.tap(find.byTooltip('Submit requisition for approval'));
+      final requisitionCard = _cardContaining(
+        find.textContaining(_requisitionNo),
+      );
+      final submitRequisition = find.descendant(
+        of: requisitionCard,
+        matching: find.byTooltip('Submit requisition for approval'),
+      );
+      await _waitFor(tester, submitRequisition);
+      await tester.tap(submitRequisition);
       await _waitFor(tester, find.text('Requisition submitted for approval'));
-      await _waitFor(tester, find.text('APPROVED'));
+      await _waitFor(
+        tester,
+        find.descendant(of: requisitionCard, matching: find.text('APPROVED')),
+      );
       expect(
         hrService.data['requisitions']!.singleWhere(
           (row) => row['id'] == requisitionId,
@@ -151,7 +177,6 @@ void main() {
       expect(draftRequisition['status'], equals('DRAFT'));
 
       await _switchSection(tester, 'Job Openings');
-      await _waitFor(tester, find.text('No jobOpenings records found.'));
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Create Job Opening'));
       var fields = find.descendant(
@@ -173,7 +198,12 @@ void main() {
         find.text('Job openings require an APPROVED recruitment requisition.'),
       );
       await hrService.load('jobOpenings');
-      expect(hrService.data['jobOpenings'], isEmpty);
+      expect(
+        hrService.data['jobOpenings']!.where(
+          (row) => row['opening_code'] == _openingCode,
+        ),
+        isEmpty,
+      );
 
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Create Job Opening'));
@@ -199,7 +229,6 @@ void main() {
       expect(opening['requisition_id'], equals(requisitionId));
 
       await _switchSection(tester, 'Candidates');
-      await _waitFor(tester, find.text('No candidates records found.'));
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Add Candidate'));
       fields = find.descendant(
@@ -244,7 +273,6 @@ void main() {
       final unrelatedCandidateId = unrelatedCandidate['id'].toString();
 
       await _switchSection(tester, 'Applications');
-      await _waitFor(tester, find.text('No applications records found.'));
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Create Application'));
       fields = find.descendant(
@@ -266,7 +294,14 @@ void main() {
         ),
       );
       await hrService.load('applications');
-      expect(hrService.data['applications'], isEmpty);
+      expect(
+        hrService.data['applications']!.where(
+          (row) =>
+              row['candidate_id'] == candidateId &&
+              row['requisition_id'] == draftRequisitionId,
+        ),
+        isEmpty,
+      );
 
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Create Application'));
@@ -325,10 +360,6 @@ void main() {
       );
 
       await _switchSection(tester, 'Screenings');
-      await _waitFor(
-        tester,
-        find.text('No candidateScreenings records found.'),
-      );
       final screeningDate = DateTime.now().toIso8601String().substring(0, 10);
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Record Candidate Screening'));
@@ -350,7 +381,12 @@ void main() {
         find.text('Candidate does not match the referenced application.'),
       );
       await hrService.load('candidateScreenings');
-      expect(hrService.data['candidateScreenings'], isEmpty);
+      expect(
+        hrService.data['candidateScreenings']!.where(
+          (row) => row['application_id'] == applicationId,
+        ),
+        isEmpty,
+      );
 
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Record Candidate Screening'));
@@ -370,8 +406,9 @@ void main() {
       );
       await _waitFor(tester, find.text('Candidate screening recorded'));
       await hrService.load('candidateScreenings');
-      expect(hrService.data['candidateScreenings'], hasLength(1));
-      final screening = hrService.data['candidateScreenings']!.single;
+      final screening = hrService.data['candidateScreenings']!.singleWhere(
+        (row) => row['application_id'] == applicationId,
+      );
       expect(screening['candidate_id'], equals(candidateId));
       expect(screening['application_id'], equals(applicationId));
       expect(
@@ -382,7 +419,6 @@ void main() {
       expect(screening['notes'], equals(_screeningNotes));
 
       await _switchSection(tester, 'Interviews');
-      await _waitFor(tester, find.text('No interviews records found.'));
       final scheduledAt = DateTime.now()
           .toUtc()
           .add(const Duration(days: 3))
@@ -416,8 +452,21 @@ void main() {
       );
 
       await hrService.load('interviewEvaluations');
-      expect(hrService.data['interviewEvaluations'], isEmpty);
-      await tester.tap(find.text('Evaluate'));
+      expect(
+        hrService.data['interviewEvaluations']!.where(
+          (row) => row['interview_id'] == interviewId,
+        ),
+        isEmpty,
+      );
+      final interviewCard = _cardContaining(
+        find.text('Application: $applicationId'),
+      );
+      final evaluateInterview = find.descendant(
+        of: interviewCard,
+        matching: find.text('Evaluate'),
+      );
+      await _waitFor(tester, evaluateInterview);
+      await tester.tap(evaluateInterview);
       await _waitFor(tester, find.text('Record Interview Evaluation'));
       fields = find.descendant(
         of: find.byType(AlertDialog),
@@ -432,9 +481,14 @@ void main() {
       );
       await _waitFor(tester, find.text('Score must be a finite number.'));
       await hrService.load('interviewEvaluations');
-      expect(hrService.data['interviewEvaluations'], isEmpty);
+      expect(
+        hrService.data['interviewEvaluations']!.where(
+          (row) => row['interview_id'] == interviewId,
+        ),
+        isEmpty,
+      );
 
-      await tester.tap(find.text('Evaluate'));
+      await tester.tap(evaluateInterview);
       await _waitFor(tester, find.text('Record Interview Evaluation'));
       fields = find.descendant(
         of: find.byType(AlertDialog),
@@ -450,22 +504,23 @@ void main() {
       );
       await _waitFor(tester, find.text('Interview evaluation recorded'));
       await hrService.load('interviewEvaluations');
-      expect(hrService.data['interviewEvaluations'], hasLength(1));
-      final evaluation = hrService.data['interviewEvaluations']!.single;
+      final evaluation = hrService.data['interviewEvaluations']!.singleWhere(
+        (row) => row['interview_id'] == interviewId,
+      );
       expect(evaluation['interview_id'], equals(interviewId));
       expect(double.parse(evaluation['score'].toString()), equals(7.5));
       expect(evaluation['recommendation'], equals('HIRE'));
       expect(evaluation['notes'], equals(_evaluationNotes));
 
       await hrService.load('interviewEvaluations');
-      expect(hrService.data['interviewEvaluations'], hasLength(1));
       expect(
-        hrService.data['interviewEvaluations']!.single['interview_id'],
-        equals(interviewId),
+        hrService.data['interviewEvaluations']!.where(
+          (row) => row['interview_id'] == interviewId,
+        ),
+        hasLength(1),
       );
 
       await _switchSection(tester, 'Job Offers');
-      await _waitFor(tester, find.text('No jobOffers records found.'));
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Create Job Offer'));
       fields = find.descendant(
@@ -490,8 +545,17 @@ void main() {
       );
       final offerId = offer['id'].toString();
       expect(offer['status'], isIn(<String>{'DRAFT', 'OFFERED', 'SENT'}));
-      expect(find.text('Accept'), findsOneWidget);
-      expect(find.text('Convert to Employee'), findsNothing);
+      final offerCard = _cardContaining(find.textContaining(_offerNo));
+      final acceptOffer = find.descendant(
+        of: offerCard,
+        matching: find.text('Accept'),
+      );
+      final convertToEmployee = find.descendant(
+        of: offerCard,
+        matching: find.text('Convert to Employee'),
+      );
+      expect(acceptOffer, findsOneWidget);
+      expect(convertToEmployee, findsNothing);
 
       await expectLater(
         hrService.onboardOffer(offerId),
@@ -509,17 +573,17 @@ void main() {
         isEmpty,
       );
 
-      await tester.tap(find.text('Accept'));
+      await tester.tap(acceptOffer);
       await _waitFor(tester, find.text('Offer accepted'));
-      await _waitFor(tester, find.text('Convert to Employee'));
+      await _waitFor(tester, convertToEmployee);
       expect(
         hrService.data['jobOffers']!.singleWhere(
           (row) => row['id'] == offerId,
         )['status'],
         equals('ACCEPTED'),
       );
-      await tester.ensureVisible(find.text('Convert to Employee'));
-      await tester.tap(find.text('Convert to Employee'));
+      await tester.ensureVisible(convertToEmployee);
+      await tester.tap(convertToEmployee);
       await _waitFor(
         tester,
         find.text('Candidate converted to employee and onboarding created'),
@@ -556,7 +620,7 @@ void main() {
         contains('JOIN'),
       );
 
-      await tester.tap(find.text('Convert to Employee'));
+      await tester.tap(convertToEmployee);
       await _waitFor(
         tester,
         find.text('Candidate is already converted to an employee.'),

@@ -15,9 +15,10 @@ const _tenantId = '11111111-1111-4111-8111-111111111111';
 const _branchId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
-const _sourceDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-A-2026';
-const _targetDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-B-2026';
-const _employeeNo = 'HR-E2E-LIFECYCLE-EMPLOYEE-2026';
+final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+final _sourceDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-A-$_runSuffix';
+final _targetDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-B-$_runSuffix';
+final _employeeNo = 'HR-E2E-LIFECYCLE-EMPLOYEE-$_runSuffix';
 const _joiningDate = '2025-01-01';
 const _transferDate = '2026-01-02';
 const _exitDate = '2026-01-10';
@@ -127,18 +128,17 @@ void main() {
       await _navigate(tester, '/hr', find.text('Add Employee'));
       await tester.tap(find.widgetWithText(ChoiceChip, 'Organization'));
       await _waitFor(tester, find.text('New Departments'));
-      await _waitFor(tester, find.text('No Departments records found.'));
       final hrService = GetIt.instance<HrService>();
 
       await _createDepartment(
         tester,
         code: _sourceDepartmentCode,
-        name: 'HR E2E Lifecycle Source',
+        name: 'HR E2E Lifecycle Source $_runSuffix',
       );
       await _createDepartment(
         tester,
         code: _targetDepartmentCode,
-        name: 'HR E2E Lifecycle Target',
+        name: 'HR E2E Lifecycle Target $_runSuffix',
       );
       final sourceDepartment = hrService.data['departments']!.singleWhere(
         (row) => row['code'] == _sourceDepartmentCode,
@@ -210,6 +210,7 @@ void main() {
       );
       await _waitFor(tester, find.text('Employee transferred'));
       await _waitFor(tester, find.text('Department: $targetDepartmentId'));
+      await hrService.load('employmentHistory', employeeId: employeeId);
       expect(
         hrService.data['employmentHistory']!
             .map((row) => row['action'])
@@ -222,7 +223,8 @@ void main() {
         tester,
         find.text('Exit date cannot be before joining date.'),
       );
-      expect(find.text('ACTIVE'), findsOneWidget);
+      final activeEmployee = await hrService.getRecord('employees', employeeId);
+      expect(activeEmployee['employment_status'], equals('ACTIVE'));
       await hrService.load('employmentHistory', employeeId: employeeId);
       expect(
         hrService.data['employmentHistory']!
@@ -233,8 +235,12 @@ void main() {
 
       await _fillExitForm(tester, exitDate: _exitDate);
       await _waitFor(tester, find.text('Employee exit recorded'));
-      await _waitFor(tester, find.text('RESIGNED'));
       await _waitFor(tester, find.text('Rejoin'));
+      final resignedEmployee = await hrService.getRecord(
+        'employees',
+        employeeId,
+      );
+      expect(resignedEmployee['employment_status'], equals('RESIGNED'));
 
       await tester.tap(find.text('Rejoin'));
       await _waitFor(tester, find.text('Rejoin Employee'));
@@ -251,7 +257,6 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Employee rejoined as ACTIVE'));
-      await _waitFor(tester, find.text('ACTIVE'));
 
       final rejoinedEmployee = await hrService.getRecord(
         'employees',

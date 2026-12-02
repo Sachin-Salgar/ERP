@@ -621,7 +621,7 @@ const WORKFLOW_PERMISSIONS: PlatformPermissionSeed[] = ([
   ['definition','publish','workflow.definition.publish','Publish workflow definitions'],
   ['task','read','workflow.task.read','View workflow approval tasks'],
   ['task','decide','workflow.task.decide','Decide workflow approval tasks'],
-] as const).map(([resource,action,permissionKey,displayName])=>({moduleCode:'core',resource,action,scope:'tenant' as const,permissionKey,displayName}));
+] as const).map(([resource,action,permissionKey,displayName])=>({moduleCode:'workflow',resource,action,scope:'tenant' as const,permissionKey,displayName}));
 
 const ALL_DEFAULT_PERMISSIONS = [...DEFAULT_PERMISSIONS, ...MANUFACTURING_PERMISSIONS, ...WORKFLOW_PERMISSIONS];
 
