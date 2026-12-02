@@ -25,10 +25,10 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
     return this.run({ ...input, financialYearId: randomUUID() }, async (db) => {
       const definition = (await db.query(
         `INSERT INTO workflow_definitions(tenant_id,branch_id,source_module,document_type,name,created_by)
-         SELECT $1,$2,$3,$4,$5,$6
+         SELECT $1,$2,$3::text,$4,$5,$6
           WHERE EXISTS (
             SELECT 1 FROM modules m JOIN tenant_modules tm ON tm.module_id=m.id
-             WHERE m.code=$3 AND tm.tenant_id=$1 AND tm.enabled=true
+             WHERE m.code=$3::text AND tm.tenant_id=$1 AND tm.enabled=true
           )
          RETURNING id`,
         [input.tenantId, input.branchId, input.sourceModule, input.documentType, input.name, input.createdBy],
@@ -134,10 +134,10 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
     return this.run(context, async (db) => {
       const instance = (await db.query(
         `INSERT INTO workflow_instances(tenant_id,branch_id,source_module,document_type,document_id,definition_version_id,operation_key,status,document_version,version,created_by)
-         SELECT $1,$2,$3,$4,$5,$6,$7,'RUNNING',$8,$9,$10
+         SELECT $1,$2,$3::text,$4,$5,$6,$7,'RUNNING',$8,$9,$10
           WHERE EXISTS (
             SELECT 1 FROM modules m JOIN tenant_modules tm ON tm.module_id=m.id
-             WHERE m.code=$3 AND tm.tenant_id=$1 AND tm.enabled=true
+             WHERE m.code=$3::text AND tm.tenant_id=$1 AND tm.enabled=true
           )
          ON CONFLICT (tenant_id,operation_key) DO NOTHING
          RETURNING id,status,version,source_module AS "sourceModule",document_type AS "documentType",document_id AS "documentId",
