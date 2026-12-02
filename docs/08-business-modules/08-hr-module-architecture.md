@@ -1039,7 +1039,7 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ### HR-PAY-07 — Payslips and payroll statements
 - **Operations:** generate payslips, payroll register and bank-transfer statement; explicitly release or withdraw individual or branch-scoped batches; employees view only their own currently released payslips.
 - **Flow:** approved Workflow/BPM payroll run → close/finalize → explicit authorized release → ESS disclosure; withdrawal is explicit and retains release history.
-- **Rules:** `DRAFT` and `FINALIZED` are hidden from ESS; `RELEASED` is visible only to its linked employee; `WITHDRAWN` is hidden and retained. Release requires a closed, approved payroll run and the dedicated `hr.payroll.payslip.release` permission; payroll, generic HR and manager permissions do not imply release. No automatic release or mandatory second approval. Tenant-configured separation of duties, when enabled, prevents the releaser from being the preparer or finalizer. Release-specific optional approval is not yet available: ADR-0043 does not currently authorize an `HR_PAYSLIP_RELEASE` document type, so the direct release action must not be represented as honoring a release-specific Workflow/BPM configuration. Corrections/reissues must preserve prior released versions and remain traceable; do not mutate a released payslip through generic CRUD.
+- **Rules:** `DRAFT` and `FINALIZED` are hidden from ESS; `RELEASED` is visible only to its linked employee; `WITHDRAWN` is hidden and retained. Release requires a closed, approved payroll run and the dedicated `hr.payroll.payslip.release` permission; payroll, generic HR and manager permissions do not imply release. No automatic release or mandatory second approval. Tenant-configured separation of duties, when enabled, prevents the releaser from being the preparer or finalizer. Approved ADR-0044 authorizes optional `HR_PAYSLIP_RELEASE` Workflow/BPM approval, but this integration is not available until implemented and verified; do not represent the current direct release action as honoring release-specific configuration. Corrections/reissues must preserve prior released versions and remain traceable; do not mutate a released payslip through generic CRUD.
 - **Acceptance:** unreleased/withdrawn and cross-employee records are not visible; authorized release and withdrawal are idempotent and audited with actor, tenant, time, period, employee, release version and authorization context; batch actions enforce the same branch and payroll gates.
 
 ### HR-PAY-08 — Loans, advances, reimbursements and adjustments
@@ -1531,7 +1531,7 @@ These approved decisions close the business-policy questions listed above. They 
 - Medical records, disciplinary records, grievances, investigations, confidential HR notes and other sensitive categories are excluded from ordinary ESS responses unless a specific policy and permission explicitly authorizes them.
 - List, detail, search, update, delete, export, and document operations enforce backend authorization, tenant/branch/reporting scope, field/category filtering and audit requirements. Flutter route hiding is supplementary only. Sensitive reads, changes, downloads and protected disclosures use the existing audit platform.
 - ESS permissions do not imply employee-master update authority. Requests do not themselves alter employee master or payroll data; the authorized change/verification/approval path remains in force.
-- Payslip publication is a distinct tenant-authorized operation. A tenant must explicitly configure its separation-of-duties setting before any release operation; an absent policy fails closed rather than assuming a default. Only `hr.payroll.payslip.release` can publish and only `hr.payroll.payslip.withdraw` can withdraw; neither employee self-service, generic HR access nor manager access implies either permission. Release requires a Workflow-approved and closed payroll run. The dedicated release history stores immutable statement snapshots and actor, tenant, period, employee, release version, policy version and authorization context. A release-specific optional Workflow/BPM approval requires the governed `HR_PAYSLIP_RELEASE` document type, which ADR-0043 does not currently authorize; do not claim tenant-configured second release approval is supported. Corrections/reissues must use a controlled payroll correction path, retain prior release versions and create a traceable new version; no such correction/reissue operation is yet implemented.
+- Payslip publication is a distinct tenant-authorized operation. A tenant must explicitly configure its separation-of-duties setting before any release operation; an absent policy fails closed rather than assuming a default. Only `hr.payroll.payslip.release` can publish and only `hr.payroll.payslip.withdraw` can withdraw; neither employee self-service, generic HR access nor manager access implies either permission. Release requires a Workflow-approved and closed payroll run. The dedicated release history stores immutable statement snapshots and actor, tenant, period, employee, release version, policy version and authorization context. Approved ADR-0044 authorizes a governed `HR_PAYSLIP_RELEASE` document type and Tenant Administrator control of workflow-configuration permissions, but implementation is not yet verified. Corrections/reissues must use a controlled payroll correction path, retain prior release versions and create a traceable new version; no such correction/reissue operation is yet implemented.
 
 
 ## 23. Consolidated HR Functional Policy Decisions
@@ -1600,7 +1600,7 @@ All Q24–Q31 selections are **D — configurable** by employee category, grade,
 - **Q28:** configure validation severity. Blocking errors prevent finalization; warnings require authorized acknowledgement, reason and audit.
 - **Q29:** configure correction through next-period adjustment, supplementary/off-cycle run or controlled reversal/replacement. Finalized payroll history remains immutable.
 - **Q30:** configure the Finance posting trigger within the approved HR-to-Finance contract, after required approval/finalization gates. HR must not write Finance-owned persistence directly.
-- **Q31:** configure payslip visibility and publication event. The approved release lifecycle is `DRAFT` → `FINALIZED` → explicit `RELEASED`, with explicit `WITHDRAWN` retaining history. Tenant policy controls separation of duties; the system does not auto-release. A release-specific second approval is not mandatory; optional Workflow/BPM configuration is pending authorization of an `HR_PAYSLIP_RELEASE` type in ADR-0043.
+- **Q31:** configure payslip visibility and publication event. The approved release lifecycle is `DRAFT` → `FINALIZED` → explicit `RELEASED`, with explicit `WITHDRAWN` retaining history. Tenant policy controls separation of duties; the system does not auto-release. A release-specific second approval is not mandatory; Approved ADR-0044 authorizes optional Workflow/BPM configuration for `HR_PAYSLIP_RELEASE`, subject to implementation and validation.
 
 ### 23.7 Indian statutory compliance
 
@@ -1728,7 +1728,7 @@ These findings must be tracked against the corresponding feature IDs in Section 
 |---|---|---|---|
 | HR-INT-FIN-01 | P1 — BLOCKED — PLATFORM CONTRACT | HR stages payroll posting requests in HR-owned `hr_finance_postings`; the Finance posting adapter/contract for payroll is not established by the reviewed implementation. | Finance must define accepted payroll journal payload, account mapping ownership, idempotency key, posting/rejection response, retry, reversal and reconciliation. HR must use that contract and must not write Finance-owned tables. Test success, rejection, retry, duplicate delivery and reversal. |
 | HR-INT-WF-01 | P1 — RESOLVED FOR THE BOUNDED HR SUBMISSION PATH; CI VERIFIED | HR submission and canonical Workflow creation, decision callbacks, and their HR lifecycle effects use the existing shared PostgreSQL UnitOfWork. | Implementation and PostgreSQL proof are recorded below. This is not distributed atomicity across independent databases/services. |
-| HR-ESS-01 | P1 — PARTIALLY IMPLEMENTED | Separate HR/ESS routes, identity-linked own access, field allowlisting/masking, own requests, manager-specific routes, audit hooks and Flutter navigation are implemented in the worktree. The explicit payslip release/withdraw API and tenant policy, append-only snapshots, preparer/finalizer separation checks, and ESS visibility gate are also implemented but not PostgreSQL/CI verified. Migration `0034_hr_payslip_release` is additive and forward-only. | Resolve the governed optional release-approval integration (ADR-0043 does not list `HR_PAYSLIP_RELEASE`); implement a governed correction/reissue path that retains prior releases and creates a traceable new version; complete configured department/team/reporting scopes and employee-visible document access/download; test cross-tenant/branch, revoked permission, batch, duplicate, withdrawal, reissue and ESS visibility with PostgreSQL; run exact-commit CI before changing status. |
+| HR-ESS-01 | P1 — PARTIALLY IMPLEMENTED | Separate HR/ESS routes, identity-linked own access, field allowlisting/masking, own requests, manager-specific routes, audit hooks and Flutter navigation are implemented in the worktree. The explicit payslip release/withdraw API and tenant policy, append-only snapshots, preparer/finalizer separation checks, and ESS visibility gate are also implemented but not PostgreSQL/CI verified. Migration `0034_hr_payslip_release` is additive and forward-only. | Implement and validate the approved optional release-approval integration (ADR-0044); implement a governed correction/reissue path that retains prior releases and creates a traceable new version; complete configured department/team/reporting scopes and employee-visible document access/download; test cross-tenant/branch, revoked permission, batch, duplicate, withdrawal, reissue and ESS visibility with PostgreSQL; run exact-commit CI before changing status. |
 | HR-REC-APP-01 | P1 — BLOCKED — BUSINESS DECISION / PLATFORM CONTRACT | Approval-required recruitment has no complete authoritative approval profile and approver task discovery/decision UX. A fixture without an active required-approval definition reaches APPROVED. | Define tenant-configurable recruitment approval profiles and task interaction using Workflow/BPM. Test requester, approver, unauthorized actor, branch scope, delegation, rejection/resubmission and replay. |
 | HR-PAY-SAL-01 | P1 — BLOCKED — BUSINESS DECISION | Payroll calculation can include active employees without an effective salary assignment and substitute zero. Intended treatment is not established. | Define whether payroll calculation blocks the run, excludes the employee with an actionable validation, or permits an explicitly configured zero-pay case. Test each selected rule. Never silently create an unexplained zero payslip. |
 | HR-PERF-01 | P1 — BLOCKED — BUSINESS DECISION | Full appraisal assessment lifecycle is not implemented/verified; reviewer assignment, rating scale and transitions are not defined. | Define versioned appraisal policy and reviewer lifecycle; implement self/manager/peer flows, authorized review, historical outcomes and development plans; test scope and conflicts. |
@@ -1774,32 +1774,28 @@ distributed atomicity, cross-database recovery, or a new outbox/worker. HR
 remains PARTIAL overall; the unrelated Finance, ESS, recruitment, and HR
 business-policy blockers below remain open.
 
-**Proposed ADR-0044 — non-authoritative:** A proposal to add optional
-`HR_PAYSLIP_RELEASE` Workflow/BPM support has been prepared for unanimous
-Architecture Review Board review and submitted in
-[#65](https://github.com/Sachin-Salgar/ERP/issues/65). Sachin Salgar approved
-it as Project Owner on 2026-12-02. It preserves the approved default of no
-additional release approval, mandatory payroll approval/closure, and a
-separately permissioned release action. Repository governance still requires
-unanimous Architecture Review Board approval before the ADR becomes
-authoritative or implementation proceeds. Until that approval is documented,
-ADR-0043 remains unchanged: the document type is unsupported, no Workflow
-profile or migration may register it, and tenant-configured release-specific
-approval is unavailable. The proposal does not resolve or implement payroll
-correction/reissue modes. See
-[ADR-0044](../10-adr/0044-hr-payslip-release-workflow.md); this proposal is not
-an authoritative HR policy or implementation authorization.
+**Approved ADR-0044 — implementation in progress:** Sachin Salgar approved
+optional `HR_PAYSLIP_RELEASE` Workflow/BPM support as Project Owner on
+2026-12-02. Project Owner approval is final under current project governance;
+no Architecture Review Board approval or unanimity is asserted. The decision
+preserves the default of no additional release approval, mandatory payroll
+approval/closure, and a separately permissioned release action. Tenant
+Administrators control assignment and revocation of
+`workflow.configuration.manage` through tenant RBAC. Implementation, PostgreSQL
+validation, and exact-commit CI remain outstanding until recorded in the
+roadmap. ADR-0044 does not resolve payroll correction/reissue modes. See
+[ADR-0044](../10-adr/0044-hr-payslip-release-workflow.md).
 
 **ADR-0044 implementation readiness:** The existing Workflow platform stores
 `document_version` on instances and scopes configuration by tenant, branch,
-and document type. However, the existing HR handler registration does not pass
-the callback's expected document version into HR, no release-request Workflow
-profile or callback exists, and the direct release action has no pending
-approval gate. ADR-0043 restricts workflow configuration management to the
-Global Administrator using the platform permission; the requested
-tenant/branch-administrator configuration would change that approved
-authorization boundary and is not assumed here. The exact acceptance-criteria
-checklist and remaining evidence are in the implementation roadmap.
+and document type. The HR handler registration now passes the expected
+document version; the `HR_PAYSLIP_RELEASE` profile and validation-only callback
+are registered, and direct release refuses to publish while a required
+approval is pending. Tenant configuration routes use authenticated tenant and
+branch context. The additive permission migration and recovery metadata are
+present. These implementation claims remain pending PostgreSQL and exact-commit
+CI evidence; the roadmap checklist tracks remaining acceptance criteria and
+blockers.
 
 ### 24.6 Requirement-level execution order
 

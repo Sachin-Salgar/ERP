@@ -60,13 +60,21 @@ export class WorkflowService implements ProcurementWorkflowPort {
   }
 
   async validateDefinition(context: ProcurementContext, versionId: string) {
-    const definition = await this.repository.validateDefinition(context.tenantId, versionId, context.userId);
+    const definition = await this.repository.validateDefinition(context.tenantId, context.branchId, versionId, context.userId);
     if (!definition) throw new NotFoundError('Workflow definition version not found.');
+    await this.audit.record({
+      tenantId: context.tenantId,
+      actorUserId: context.userId,
+      action: 'workflow.configuration.validated',
+      resourceType: 'workflow_definition_version',
+      resourceId: versionId,
+      outcome: 'success',
+    });
     return definition;
   }
 
   async activateDefinition(context: ProcurementContext, versionId: string) {
-    const definition = await this.repository.activateDefinition(context.tenantId, versionId, context.userId);
+    const definition = await this.repository.activateDefinition(context.tenantId, context.branchId, versionId, context.userId);
     if (!definition) throw new ValidationError('Only a validated workflow definition can be activated.');
     await this.audit.record({ tenantId: context.tenantId, actorUserId: context.userId, action: 'workflow.configuration.activated', resourceType: 'workflow_definition_version', resourceId: versionId, outcome: 'success' });
     return definition;

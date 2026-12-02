@@ -65,11 +65,19 @@ ESS visibility filtering and Flutter controls under migration
 integration is blocked because `TEST_DATABASE_URL` is not configured and no
 GitHub Actions run exists for the worktree changes. Correction/reissue
 versioning and employee-visible document access/download remain unimplemented.
-Optional release-specific Workflow/BPM approval is not supported yet. Sachin
-Salgar approved Proposed ADR-0044 as Project Owner on 2026-12-02, but unanimous
-Architecture Review Board approval is still required before implementation.
-ADR-0043 remains unchanged and does not authorize an `HR_PAYSLIP_RELEASE`
-document type. Review remains open in
+Optional release-specific Workflow/BPM approval is authorized by Approved
+ADR-0044. Sachin Salgar approved it as Project Owner on 2026-12-02; no
+Architecture Review Board approval or unanimity is claimed. Tenant
+Administrators control workflow-configuration permission assignments through
+tenant RBAC, as amended in ADR-0043. The current worktree registers the
+`HR_PAYSLIP_RELEASE` Workflow profile, adds a validation-only callback and
+pending-release gate, and adds migration
+`0035_workflow_config_tenant_authorization`; recovery metadata verification
+passes. Backend local checks and focused Flutter tests pass, but PostgreSQL
+integration is blocked by the missing `TEST_DATABASE_URL` and exact-commit CI
+evidence is pending. Implementation and validation remain in progress; do not
+treat the feature as complete until PostgreSQL and CI evidence is recorded.
+Review remains open in
 [#65](https://github.com/Sachin-Salgar/ERP/issues/65). Do not treat this
 feature as complete or CI-proven.
 

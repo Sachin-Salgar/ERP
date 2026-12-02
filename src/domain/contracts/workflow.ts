@@ -13,6 +13,7 @@ export const WORKFLOW_DOCUMENT_SOURCE_MODULES = {
   HR_EMPLOYEE_REQUEST: 'hr',
   HR_PAYROLL_REIMBURSEMENT: 'hr',
   HR_PAYROLL_LOAN: 'hr',
+  HR_PAYSLIP_RELEASE: 'hr',
   SALES_QUOTATION: 'sales',
   SALES_ORDER: 'sales',
   SALES_RETURN: 'sales',
@@ -81,8 +82,8 @@ export interface WorkflowModuleAccessPort {
 
 export interface WorkflowRepository {
   createDefinition(input: WorkflowDefinitionInput & { createdBy: string }): Promise<WorkflowDefinition>;
-  validateDefinition(tenantId: string, versionId: string, actorUserId: string): Promise<WorkflowDefinition | null>;
-  activateDefinition(tenantId: string, versionId: string, actorUserId: string): Promise<WorkflowDefinition | null>;
+  validateDefinition(tenantId: string, branchId: string, versionId: string, actorUserId: string): Promise<WorkflowDefinition | null>;
+  activateDefinition(tenantId: string, branchId: string, versionId: string, actorUserId: string): Promise<WorkflowDefinition | null>;
   listDefinitions(tenantId: string, branchId: string, page: number, pageSize: number): Promise<{ items: WorkflowDefinition[]; total: number }>;
   getActiveDefinition(tenantId: string, branchId: string, sourceModule: WorkflowSourceModule, documentType: string): Promise<WorkflowDefinition | null>;
   createInstance(

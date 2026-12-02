@@ -423,6 +423,7 @@ describe('HR and Workflow submission transaction contract', () => {
       state.value.app.authorizationService,
       state.value.app.moduleAccessService,
       interruptedRunner,
+      { record: async () => undefined },
       state.value.app.workflowService,
     );
 
@@ -439,6 +440,7 @@ describe('HR and Workflow submission transaction contract', () => {
       state.value.app.authorizationService,
       state.value.app.moduleAccessService,
       new UnitOfWork(state.value.pool),
+      { record: async () => undefined },
       state.value.app.workflowService,
     );
     await restartedService.submitForApproval(state.context, 'leaveRequests', documentId);

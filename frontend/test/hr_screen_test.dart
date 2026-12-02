@@ -209,6 +209,106 @@ void main() {
     expect(find.text('Submit Approval'), findsNothing);
   });
 
+  testWidgets('requires release permission for batch payslip release', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const ['hr.payroll_run.read'],
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'items': [
+              {'id': 'payroll-run-1', 'status': 'CLOSED'},
+            ],
+            'total': 1,
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.payroll),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Release Branch Payslips'), findsNothing);
+  });
+
+  testWidgets('releases branch batch only after explicit confirmation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    http.Request? releaseRequest;
+    await _registerHr(
+      permissions: const ['hr.payroll_run.read', 'hr.payroll.payslip.release'],
+      client: MockClient((request) async {
+        if (request.method == 'POST') {
+          releaseRequest = request;
+          return http.Response(
+            jsonEncode({
+              'payslips': [
+                {
+                  'id': 'payslip-1',
+                  'status': 'FINALIZED',
+                  'releaseStatus': 'PENDING_APPROVAL',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {'id': 'payroll-run-1', 'status': 'CLOSED'},
+            ],
+            'total': 1,
+          }),
+          200,
+        );
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.payroll),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Release Branch Payslips'), findsOneWidget);
+
+    await tester.tap(find.text('Release Branch Payslips'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('all-or-nothing'), findsOneWidget);
+    expect(releaseRequest, isNull);
+    await tester.tap(find.text('Release'));
+    await tester.pumpAndSettle();
+
+    expect(
+      releaseRequest?.url.path,
+      '/api/v1/hr/payroll-runs/payroll-run-1/payslips/release',
+    );
+    expect(jsonDecode(releaseRequest!.body), isEmpty);
+    expect(
+      find.text(
+        'Workflow approval is pending; no additional payslips were released.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('validates required fields on employee creation form', (
     tester,
   ) async {

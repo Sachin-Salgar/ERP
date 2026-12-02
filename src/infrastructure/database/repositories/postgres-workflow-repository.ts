@@ -49,19 +49,19 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
     });
   }
 
-  async validateDefinition(tenantId: string, versionId: string, actorUserId: string) {
-    return this.changeStatus(tenantId, versionId, actorUserId, 'VALIDATED');
+  async validateDefinition(tenantId: string, branchId: string, versionId: string, actorUserId: string) {
+    return this.changeStatus(tenantId, branchId, versionId, actorUserId, 'VALIDATED');
   }
 
-  async activateDefinition(tenantId: string, versionId: string, actorUserId: string) {
+  async activateDefinition(tenantId: string, branchId: string, versionId: string, actorUserId: string) {
     return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (db) => {
       const version = (await db.query(
         `SELECT v.*, d.branch_id, d.document_type, d.name
            FROM workflow_definition_versions v JOIN workflow_definitions d ON d.id=v.workflow_definition_id
            JOIN modules m ON m.code=v.source_module
            JOIN tenant_modules tm ON tm.module_id=m.id AND tm.tenant_id=v.tenant_id AND tm.enabled=true
-          WHERE v.id=$1 AND v.tenant_id=$2 AND v.status='VALIDATED' FOR UPDATE OF v`,
-        [versionId, tenantId],
+          WHERE v.id=$1 AND v.tenant_id=$2 AND d.branch_id=$3 AND v.status='VALIDATED' FOR UPDATE OF v`,
+        [versionId, tenantId, branchId],
       )).rows[0];
       if (!version) return null;
       await db.query(
@@ -339,16 +339,23 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
     )).rowCount === 1);
   }
 
-  private async changeStatus(tenantId: string, versionId: string, actorUserId: string, status: 'VALIDATED') {
+  private async changeStatus(
+    tenantId: string,
+    branchId: string,
+    versionId: string,
+    actorUserId: string,
+    status: 'VALIDATED',
+  ) {
     return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (db) => {
       const row = (await db.query(
-        `UPDATE workflow_definition_versions v SET status=$3,updated_by=$4,updated_at=now()
+        `UPDATE workflow_definition_versions v SET status=$4,updated_by=$5,updated_at=now()
           FROM workflow_definitions d
           JOIN modules m ON m.code=d.source_module
           JOIN tenant_modules tm ON tm.module_id=m.id AND tm.tenant_id=d.tenant_id AND tm.enabled=true
-         WHERE d.id=v.workflow_definition_id AND v.id=$1 AND v.tenant_id=$2 AND v.status='DRAFT'
-         RETURNING v.*`,
-        [versionId, tenantId, status, actorUserId],
+         WHERE d.id=v.workflow_definition_id AND v.id=$1 AND v.tenant_id=$2
+           AND d.branch_id=$3 AND v.status='DRAFT'
+         RETURNING v.*,d.branch_id,d.document_type,d.name`,
+        [versionId, tenantId, branchId, status, actorUserId],
       )).rows[0];
       return row ? this.map(row) : null;
     });

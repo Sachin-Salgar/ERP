@@ -1,8 +1,20 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { requireAuth, requirePermission, requirePlatformContext } from '../middleware/auth.js';
+import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { parsePaginationQuery } from '../pagination.js';
 import { requestParam } from '../request-input.js';
 import { ValidationError } from '../../../domain/errors.js';
+import { WORKFLOW_CONFIGURATION_PERMISSION } from '../../../domain/contracts/workflow.js';
+import type { WorkflowLevelInput } from '../../../domain/contracts/workflow.js';
+
+interface CreateWorkflowDefinitionBody {
+  documentType?: string;
+  name?: string;
+  approvalRequired?: boolean;
+  allowCorrection?: boolean;
+  allowDelegation?: boolean;
+  escalationAfterMinutes?: number | null;
+  levels?: WorkflowLevelInput[];
+}
 
 function context(request: FastifyRequest) {
   if (!request.tenantId || !request.user?.branchId || !request.user.financialYearId)
@@ -11,37 +23,33 @@ function context(request: FastifyRequest) {
 }
 
 const workflowRoutes: FastifyPluginAsync = async (fastify) => {
-  fastify.post('/platform/workflows', { preHandler: requirePlatformContext('workflow.configuration.manage') }, async (request, reply) => {
-    const body = request.body as Record<string, any>;
-    if (!body.tenantId || !body.branchId) throw new ValidationError('Tenant and branch are required.');
-    const result = await fastify.workflowService.createDefinition(
-      { tenantId: body.tenantId, branchId: body.branchId, financialYearId: body.financialYearId ?? body.branchId, userId: request.identityId ?? '' },
-      {
-        documentType: String(body.documentType ?? 'PURCHASE_ORDER'),
-        name: String(body.name ?? ''),
-        approvalRequired: Boolean(body.approvalRequired),
-        allowCorrection: Boolean(body.allowCorrection),
-        allowDelegation: Boolean(body.allowDelegation),
-        escalationAfterMinutes: body.escalationAfterMinutes ?? null,
-        levels: Array.isArray(body.levels) ? body.levels : [],
-      },
-    );
+  fastify.post<{ Body: CreateWorkflowDefinitionBody }>('/workflow/definitions', { preHandler: [requireAuth, requirePermission(WORKFLOW_CONFIGURATION_PERMISSION)] }, async (request, reply) => {
+    const body = request.body ?? {};
+    const result = await fastify.workflowService.createDefinition(context(request), {
+      documentType: String(body.documentType ?? 'PURCHASE_ORDER'),
+      name: String(body.name ?? ''),
+      approvalRequired: Boolean(body.approvalRequired),
+      allowCorrection: Boolean(body.allowCorrection),
+      allowDelegation: Boolean(body.allowDelegation),
+      escalationAfterMinutes: body.escalationAfterMinutes ?? null,
+      levels: Array.isArray(body.levels) ? body.levels : [],
+    });
     return reply.code(201).send({ success: true, workflow: result });
   });
-  fastify.post('/platform/workflows/:versionId/validate', { preHandler: requirePlatformContext('workflow.configuration.manage') }, async (request) => {
-    const body = request.body as Record<string, any>;
-    return { success: true, workflow: await fastify.workflowService.validateDefinition(
-      { tenantId: String(body.tenantId), branchId: String(body.branchId), financialYearId: String(body.financialYearId ?? body.branchId), userId: request.identityId ?? '' },
+  fastify.post('/workflow/definitions/:versionId/validate', { preHandler: [requireAuth, requirePermission(WORKFLOW_CONFIGURATION_PERMISSION)] }, async (request) => ({
+    success: true,
+    workflow: await fastify.workflowService.validateDefinition(
+      context(request),
       requestParam(request.params, 'versionId') ?? '',
-    ) };
-  });
-  fastify.post('/platform/workflows/:versionId/activate', { preHandler: requirePlatformContext('workflow.configuration.manage') }, async (request) => {
-    const body = request.body as Record<string, any>;
-    return { success: true, workflow: await fastify.workflowService.activateDefinition(
-      { tenantId: String(body.tenantId), branchId: String(body.branchId), financialYearId: String(body.financialYearId ?? body.branchId), userId: request.identityId ?? '' },
+    ),
+  }));
+  fastify.post('/workflow/definitions/:versionId/activate', { preHandler: [requireAuth, requirePermission(WORKFLOW_CONFIGURATION_PERMISSION)] }, async (request) => ({
+    success: true,
+    workflow: await fastify.workflowService.activateDefinition(
+      context(request),
       requestParam(request.params, 'versionId') ?? '',
-    ) };
-  });
+    ),
+  }));
   fastify.get('/workflow/definitions', { preHandler: [requireAuth, requirePermission('workflow.definition.read')] }, async (request) => {
     const pagination = parsePaginationQuery(request.query);
     return { success: true, ...(await fastify.workflowService.listDefinitions(context(request), pagination.page, pagination.pageSize)) };

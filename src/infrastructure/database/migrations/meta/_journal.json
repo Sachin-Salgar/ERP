@@ -232,6 +232,27 @@
       "when": 1796180000000,
       "tag": "0032_workflow_source_module",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796180000001,
+      "tag": "0033_hr_ess_authorization",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796180000002,
+      "tag": "0034_hr_payslip_release",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796180000003,
+      "tag": "0035_workflow_config_tenant_authorization",
+      "breakpoints": true
     }
   ]
 }

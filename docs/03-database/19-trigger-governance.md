@@ -50,7 +50,7 @@ Policy
 
 Implementation Notes
 --------------------
-- Approval: Triggers for production must be approved by the Architecture Review Board or delegated authority.
+- Approval: Production trigger changes require relevant technical review and Project Owner approval.
 - Exceptions: Any exception to this governance must be documented and approved via ADR.
 
 Related Documents

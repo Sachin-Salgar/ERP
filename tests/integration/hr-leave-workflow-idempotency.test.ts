@@ -107,6 +107,7 @@ describe('HR leave workflow decision idempotency', () => {
       },
       { isModuleEnabled: vi.fn(async () => true) },
       transactionRunner,
+      { record: vi.fn(async () => undefined) },
       workflow,
     );
 

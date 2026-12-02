@@ -165,6 +165,21 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds immutable source-module ownership to Workflow definitions, versions, and instances and gates access by tenant entitlement. Existing records are preserved; unknown legacy document types fail migration closed until mapped."
+    },
+    "0033_hr_ess_authorization": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds separate ESS and manager-scope permissions plus employee field-category permissions. It does not grant any permission to existing roles; recovery preserves the least-privilege catalog entries."
+    },
+    "0034_hr_payslip_release": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds explicit payslip release policy, branch-scoped release/withdraw permissions, immutable release history, and payroll actor references. Existing calculated payslips are normalized to the hidden DRAFT state; recovery preserves release history and permission boundaries."
+    },
+    "0035_workflow_config_tenant_authorization": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Registers workflow.configuration.manage as a tenant-scoped permission. Legacy platform permission records are retained, but platform workflow-configuration routes and new platform grants are removed; tenant routes require tenant context and tenant RBAC. Recovery is forward-only or restore from backup."
     }
   }
 }

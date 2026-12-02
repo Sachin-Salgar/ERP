@@ -12,7 +12,7 @@ The ERP contains multiple business documents and processes that may require appr
 
 ## Decision
 
-The ERP will provide a generic, configurable, branch-specific Workflow/BPM engine. It can be attached to supported ERP business document types. Individual modules determine which document types expose workflow configuration; the workflow platform remains generic. Workflow configuration is managed by the Global Administrator and is branch-specific.
+The ERP will provide a generic, configurable, branch-specific Workflow/BPM engine. It can be attached to supported ERP business document types. Individual modules determine which document types expose workflow configuration; the workflow platform remains generic. Workflow configuration is managed by tenant-authorized users with the `workflow.configuration.manage` permission and is branch-specific. The Tenant Administrator controls assignment and revocation of this permission through the existing tenant RBAC contract.
 
 The approved integrations are Purchase Order in Procurement, configured HR
 approval-bearing records, and configured Sales approval-bearing records.
@@ -56,8 +56,8 @@ versions use `DRAFT -> VALIDATED -> ACTIVE -> SUPERSEDED/RETIRED`; invalid
 versions cannot activate, only one active version applies to a branch/document
 combination, and existing instances remain pinned to their starting version.
 Activation and effective dating reuse the Enterprise Configuration Framework.
-The platform permission `workflow.configuration.manage` is required for
-configuration administration.
+The tenant permission `workflow.configuration.manage` is required for
+configuration administration and is managed through existing tenant RBAC.
 
 The bounded Purchase Order profile uses `approval_required`, parallel approval
 levels, and `ALL` or `ANY` completion policies. A submitted Purchase Order with
@@ -114,7 +114,14 @@ Workflow configurations are versioned. New documents use the newly active config
 
 ## Configuration Ownership
 
-Workflow configuration is controlled by the Global Administrator. Branch-specific configurations are centrally administered but apply specifically to their configured branch. Ordinary users cannot modify workflow definitions unless a future approved decision expands that authority.
+The Tenant Administrator controls which tenant users and roles receive
+`workflow.configuration.manage` through existing tenant RBAC grants and
+revocations. Assignment and revocation are audited. Workflow definition
+versions retain their existing effective dating and branch-specific scope;
+configuration changes do not alter in-flight workflow instances. A user may
+administer only the branch configuration available in their authenticated
+tenant and branch context. Ordinary users without the permission cannot modify
+workflow definitions.
 
 ## Branch Scope
 
@@ -203,8 +210,9 @@ Individual modules must define their document-specific workflow configuration an
 24. Purchase Order submission starts a branch-specific workflow, and every
     resubmission starts a new historical instance.
 25. Workflow does not directly mutate Procurement private tables.
-26. Configuration administration requires `workflow.configuration.manage` in a
-    platform-authenticated context.
+26. Configuration administration requires `workflow.configuration.manage` in
+    an authenticated tenant context and is scoped to the user's authorized
+    branch.
 27. Delegation, escalation, notification intents, audit, idempotency, and
     concurrency use the existing platform contracts.
 
@@ -219,6 +227,12 @@ module's ownership and the existing platform contracts. Manufacturing and future
 Quality/Asset integrations require separate implementation evidence and, if they
 introduce a new document profile or business callback, an explicit ADR scope
 extension.
+
+**Approved amendment (2026-12-02):** The Project Owner approved the Tenant
+Administrator-controlled assignment and revocation of
+`workflow.configuration.manage`. This supersedes the former Global
+Administrator/platform-context configuration ownership rule; all other
+decisions in this ADR remain unchanged.
 
 ## Current Implementation Status (reconciled 2026-12-02)
 

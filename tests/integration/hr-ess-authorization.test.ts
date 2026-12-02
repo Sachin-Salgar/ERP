@@ -1,0 +1,881 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import { v7 as uuidV7 } from 'uuid';
+import { HR_PERMISSION_INVENTORY } from '../../src/application/services/hr-service.js';
+import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
+import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
+import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
+import {
+  closeFixture,
+  enableTenantModulesForFixture,
+  fixture,
+  headers,
+  login,
+  seed,
+} from './authorization-proof-fixtures.js';
+
+const hrPermissions = HR_PERMISSION_INVENTORY.flatMap((entry) =>
+  entry.split('.').length === 3 ? [entry] : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
+);
+const payslipReleasePermissions = [
+  'hr.payroll.payslip.release',
+  'hr.payroll.payslip.withdraw',
+  'hr.payroll.payslip.release_policy.read',
+  'hr.payroll.payslip.release_policy.update',
+];
+
+describe('HR ESS authorization proof', () => {
+  let value: Awaited<ReturnType<typeof fixture>>;
+
+  afterAll(async () => {
+    if (value) await closeFixture(value);
+  });
+
+  it('limits ESS to the linked employee and enforces manager and entitlement scope', async () => {
+    value = await fixture();
+    const bootstrap = new TenantBootstrapService(
+      new PostgresPlatformRepository(value.pool),
+      new BcryptPasswordHasher(),
+    );
+    const tenantSeed = seed('HR ESS Authorization', [
+      ...hrPermissions,
+      ...payslipReleasePermissions,
+      'hr.employee.grant_access',
+      'branch.read',
+      'user.create',
+      'workflow.configuration.manage',
+      'role_permission.grant',
+      'role_permission.revoke',
+    ]);
+    const tenant = await bootstrap.bootstrapTenant(tenantSeed);
+    await enableTenantModulesForFixture(value.pool, tenant.tenantId, ['hr', 'workflow']);
+    const adminToken = await login(value.app, tenantSeed, tenant.tenantId);
+    const tenantHeaders = headers(adminToken, tenant.tenantId);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me',
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(403);
+    const permissionScopes = await value.adminPool.query<{ permission_key: string; scope: string }>(
+      `SELECT permission_key,scope FROM permissions
+        WHERE permission_key IN ('ess.profile.read','ess.employee_request.create','hr.manager_employee.read')
+        ORDER BY permission_key`,
+    );
+    expect(permissionScopes.rows).toEqual([
+      { permission_key: 'ess.employee_request.create', scope: 'own' },
+      { permission_key: 'ess.profile.read', scope: 'own' },
+      { permission_key: 'hr.manager_employee.read', scope: 'branch' },
+    ]);
+
+    const createEmployee = async (employeeNo: string, firstName: string) => {
+      const response = await value.app.inject({
+        method: 'POST',
+        url: '/api/v1/hr/employees',
+        headers: tenantHeaders,
+        payload: {
+          employee_no: employeeNo,
+          first_name: firstName,
+          last_name: 'ESS',
+          joining_date: '2026-04-01',
+          employment_status: 'ACTIVE',
+          employment_type: 'PERMANENT',
+          branch_id: tenant.branchId,
+        },
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json().record.id as string;
+    };
+
+    const employeeAId = await createEmployee('ESS-A', 'EmployeeA');
+    const employeeBId = await createEmployee('ESS-B', 'EmployeeB');
+    const managerEmployeeId = await createEmployee('ESS-M', 'Manager');
+
+    const grantAccess = async (employeeId: string, username: string) => {
+      const response = await value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/employees/${employeeId}/grant-access`,
+        headers: tenantHeaders,
+        payload: {
+          username,
+          email: `${username}@example.com`,
+          password: 'EmployeePassword123!',
+        },
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json().user.id as string;
+    };
+
+    const userAId = await grantAccess(employeeAId, `ess-a-${uuidV7().slice(0, 8)}`);
+    const userBId = await grantAccess(employeeBId, `ess-b-${uuidV7().slice(0, 8)}`);
+    const managerUserId = await grantAccess(managerEmployeeId, `ess-m-${uuidV7().slice(0, 8)}`);
+    const unlinkedUsername = `ess-unlinked-${uuidV7().slice(0, 8)}`;
+    const unlinkedPassword = 'UnlinkedPassword123!';
+    const unlinkedRegistration = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      headers: tenantHeaders,
+      payload: {
+        username: unlinkedUsername,
+        email: `${unlinkedUsername}@example.com`,
+        password: unlinkedPassword,
+      },
+    });
+    expect(unlinkedRegistration.statusCode).toBe(201);
+    const unlinkedUserId = unlinkedRegistration.json().user.id as string;
+
+    const essPermissionKeys = [
+      'ess.profile.read',
+      'ess.payslip.read',
+      'ess.employee_request.read',
+      'ess.employee_request.create',
+      'ess.employee_request.submit',
+    ];
+    for (const userId of [userAId, userBId, managerUserId, unlinkedUserId]) {
+      await value.adminPool.query(
+        `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
+         SELECT $1,$2,id FROM permissions WHERE permission_key = ANY($3::text[])`,
+        [tenant.tenantId, userId, essPermissionKeys],
+      );
+    }
+    await value.adminPool.query(
+      `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
+       SELECT $1,$2,id FROM permissions
+        WHERE permission_key = ANY($3::text[])`,
+      [tenant.tenantId, userAId, ['ess.profile.bank.read', 'ess.profile.government_id.read']],
+    );
+    await value.adminPool.query(
+      `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
+       SELECT $1,$2,id FROM permissions WHERE permission_key='hr.manager_employee.read'`,
+      [tenant.tenantId, managerUserId],
+    );
+    await value.adminPool.query(
+      `UPDATE hr_employees
+          SET manager_employee_id=$1,
+              bank_details=$2::jsonb,
+              statutory_details=$3::jsonb
+        WHERE tenant_id=$4 AND id=$5`,
+      [
+        managerEmployeeId,
+        JSON.stringify({ account_number: '123456789012' }),
+        JSON.stringify({ pan: 'ABCDE1234F' }),
+        tenant.tenantId,
+        employeeAId,
+      ],
+    );
+    await value.adminPool.query(
+      `UPDATE hr_employees SET bank_details=$1::jsonb,statutory_details=$2::jsonb
+        WHERE tenant_id=$3 AND id=$4`,
+      [
+        JSON.stringify({ account_number: '999988887777' }),
+        JSON.stringify({ aadhaar: '123456789012' }),
+        tenant.tenantId,
+        employeeBId,
+      ],
+    );
+
+    const tokenForUser = async (username: string, password: string) =>
+      login(
+        value.app,
+        {
+          ...tenantSeed,
+          administrator: { ...tenantSeed.administrator, username, password },
+        },
+        tenant.tenantId,
+      );
+    const tokenA = await tokenForUser(
+      (await value.adminPool.query<{ username: string }>('SELECT username FROM users WHERE id=$1', [userAId])).rows[0]
+        .username,
+      'EmployeePassword123!',
+    );
+    const tokenB = await tokenForUser(
+      (await value.adminPool.query<{ username: string }>('SELECT username FROM users WHERE id=$1', [userBId])).rows[0]
+        .username,
+      'EmployeePassword123!',
+    );
+    const managerToken = await tokenForUser(
+      (await value.adminPool.query<{ username: string }>('SELECT username FROM users WHERE id=$1', [managerUserId]))
+        .rows[0].username,
+      'EmployeePassword123!',
+    );
+    const unlinkedToken = await tokenForUser(unlinkedUsername, unlinkedPassword);
+    const adminUserId = (
+      await value.adminPool.query<{ id: string }>('SELECT id FROM users WHERE username=$1', [
+        tenantSeed.administrator.username,
+      ])
+    ).rows[0].id;
+
+    const createClosedRunWithPayslip = async (
+      employeeId: string,
+      code: string,
+      preparedBy: string,
+      finalizedBy: string,
+    ) => {
+      const periodId = uuidV7();
+      const runId = uuidV7();
+      const payslipId = uuidV7();
+      await value.adminPool.query(
+        `INSERT INTO hr_payroll_periods(id,tenant_id,code,period_start,period_end,status,currency)
+         VALUES($1,$2,$3,'2026-10-01','2026-10-31','CLOSED','INR')`,
+        [periodId, tenant.tenantId, code],
+      );
+      await value.adminPool.query(
+        `INSERT INTO hr_payroll_runs
+           (id,tenant_id,payroll_period_id,status,approved_at,closed_at,prepared_by,finalized_by)
+         VALUES($1,$2,$3,'CLOSED',NOW(),NOW(),$4,$5)`,
+        [runId, tenant.tenantId, periodId, preparedBy, finalizedBy],
+      );
+      await value.adminPool.query(
+        `INSERT INTO hr_payslips
+           (id,tenant_id,payroll_run_id,employee_id,gross,deductions,net,status)
+         VALUES($1,$2,$3,$4,5000,500,4500,'FINALIZED')`,
+        [payslipId, tenant.tenantId, runId, employeeId],
+      );
+      return { periodId, runId, payslipId };
+    };
+    const initialPayslipA = await createClosedRunWithPayslip(
+      employeeAId,
+      `ESS-RELEASE-A-${uuidV7().slice(0, 8)}`,
+      userBId,
+      userBId,
+    );
+    const initialPayslipB = await createClosedRunWithPayslip(
+      employeeBId,
+      `ESS-RELEASE-B-${uuidV7().slice(0, 8)}`,
+      userAId,
+      userAId,
+    );
+    await value.adminPool.query(
+      'UPDATE hr_payslips SET payroll_run_id=$1 WHERE tenant_id=$2 AND id=$3',
+      [initialPayslipA.runId, tenant.tenantId, initialPayslipB.payslipId],
+    );
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/release`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(400);
+    const configuredPolicy = await value.app.inject({
+      method: 'PUT',
+      url: '/api/v1/hr/payroll/payslip-release-policy',
+      headers: tenantHeaders,
+      payload: { separationOfDutiesEnabled: false },
+    });
+    expect(configuredPolicy.statusCode).toBe(200);
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/release`,
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    const crossTenantRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/release`,
+      headers: headers(tokenA, value.tenantB.tenantId),
+    });
+    expect([401, 403]).toContain(crossTenantRelease.statusCode);
+    const unapprovedPayslip = await createClosedRunWithPayslip(
+      employeeAId,
+      `ESS-RELEASE-UNAPPROVED-${uuidV7().slice(0, 8)}`,
+      userBId,
+      userBId,
+    );
+    await value.adminPool.query(
+      `UPDATE hr_payroll_runs SET status='SUBMITTED',approved_at=NULL,closed_at=NULL
+        WHERE tenant_id=$1 AND id=$2`,
+      [tenant.tenantId, unapprovedPayslip.runId],
+    );
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${unapprovedPayslip.payslipId}/release`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(400);
+    const unclosedPayslip = await createClosedRunWithPayslip(
+      employeeAId,
+      `ESS-RELEASE-UNCLOSED-${uuidV7().slice(0, 8)}`,
+      userBId,
+      userBId,
+    );
+    await value.adminPool.query(
+      `UPDATE hr_payroll_runs SET status='APPROVED',closed_at=NULL
+        WHERE tenant_id=$1 AND id=$2`,
+      [tenant.tenantId, unclosedPayslip.runId],
+    );
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${unclosedPayslip.payslipId}/release`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(400);
+    const batchRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payroll-runs/${initialPayslipA.runId}/payslips/release`,
+      headers: tenantHeaders,
+      payload: { payslipIds: [initialPayslipA.payslipId, initialPayslipB.payslipId] },
+    });
+    expect(batchRelease.statusCode).toBe(200);
+    expect(batchRelease.json().payslips).toHaveLength(2);
+    expect(batchRelease.json().payslips[0].status).toBe('RELEASED');
+    expect(batchRelease.json().payslips[0].releaseVersion).toBe(1);
+    const duplicateRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/release`,
+      headers: tenantHeaders,
+    });
+    expect(duplicateRelease.statusCode).toBe(200);
+    expect(duplicateRelease.json().payslip.idempotent).toBe(true);
+    const releasedProfile = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(releasedProfile.json().payslips.map((slip: { id: string }) => slip.id)).toContain(
+      initialPayslipA.payslipId,
+    );
+    const releasedProfileB = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenB, tenant.tenantId),
+    });
+    expect(releasedProfileB.json().payslips.map((slip: { id: string }) => slip.id)).toContain(
+      initialPayslipB.payslipId,
+    );
+    expect(
+      (
+        await value.adminPool.query(
+          `SELECT 1 FROM audit_events WHERE tenant_id=$1 AND actor_user_id=$2
+            AND resource_id=$3 AND action='ess.payslip.list.read'`,
+          [tenant.tenantId, userAId, employeeAId],
+        )
+      ).rowCount,
+    ).toBeGreaterThan(0);
+    const withdrawResponse = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/withdraw`,
+      headers: tenantHeaders,
+    });
+    expect(withdrawResponse.statusCode).toBe(200);
+    const withdrawnProfile = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(withdrawnProfile.json().payslips.map((slip: { id: string }) => slip.id)).not.toContain(
+      initialPayslipA.payslipId,
+    );
+    expect(
+      (
+        await value.adminPool.query<{ event_type: string; release_version: number; net: string }>(
+          `SELECT event_type,release_version,snapshot->>'net' AS net FROM hr_payslip_release_history
+            WHERE tenant_id=$1 AND payslip_id=$2 ORDER BY created_at`,
+          [tenant.tenantId, initialPayslipA.payslipId],
+        )
+      ).rows,
+    ).toEqual([
+      { event_type: 'RELEASED', release_version: 1, net: '4500.00' },
+      { event_type: 'WITHDRAWN', release_version: 1, net: '4500.00' },
+    ]);
+    await expect(
+      value.adminPool.query(
+        'UPDATE hr_payslip_release_history SET event_type=$1 WHERE tenant_id=$2 AND payslip_id=$3',
+        ['RELEASED', tenant.tenantId, initialPayslipA.payslipId],
+      ),
+    ).rejects.toThrow('append-only');
+
+    const separationPayslip = await createClosedRunWithPayslip(
+      employeeAId,
+      `ESS-RELEASE-SOD-${uuidV7().slice(0, 8)}`,
+      adminUserId,
+      adminUserId,
+    );
+    const enabledSod = await value.app.inject({
+      method: 'PUT',
+      url: '/api/v1/hr/payroll/payslip-release-policy',
+      headers: tenantHeaders,
+      payload: { separationOfDutiesEnabled: true },
+    });
+    expect(enabledSod.statusCode).toBe(200);
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/release`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(403);
+    await value.adminPool.query(
+      'UPDATE hr_payroll_runs SET prepared_by=$1,finalized_by=$1 WHERE tenant_id=$2 AND id=$3',
+      [userBId, tenant.tenantId, separationPayslip.runId],
+    );
+    const separatedRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/release`,
+      headers: tenantHeaders,
+    });
+    expect(separatedRelease.statusCode).toBe(200);
+    expect(
+      (
+        await value.adminPool.query(
+          `SELECT 1 FROM audit_events WHERE tenant_id=$1 AND actor_user_id=$2
+            AND resource_id=$3 AND action='hr.payslip.released'`,
+          [tenant.tenantId, adminUserId, separationPayslip.payslipId],
+        )
+      ).rowCount,
+    ).toBeGreaterThan(0);
+
+    await value.adminPool.query(
+      `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
+       SELECT $1,$2,id FROM permissions
+        WHERE permission_key = ANY($3::text[])
+       ON CONFLICT DO NOTHING`,
+      [tenant.tenantId, userBId, ['workflow.task.read', 'workflow.task.decide']],
+    );
+    const workflowDefinition = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/workflow/definitions',
+      headers: tenantHeaders,
+      payload: {
+        documentType: 'HR_PAYSLIP_RELEASE',
+        name: `Payslip release approval ${uuidV7()}`,
+        approvalRequired: true,
+        allowCorrection: false,
+        allowDelegation: false,
+        levels: [
+          {
+            levelNumber: 1,
+            completionPolicy: 'ANY',
+            approverUserIds: [userBId],
+          },
+        ],
+      },
+    });
+    expect(workflowDefinition.statusCode).toBe(201);
+    const workflowVersionId = workflowDefinition.json().workflow.versionId as string;
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/workflow/definitions/${workflowVersionId}/validate`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/workflow/definitions/${workflowVersionId}/activate`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    const approvalPayslip = await createClosedRunWithPayslip(
+      employeeAId,
+      `ESS-RELEASE-WF-${uuidV7().slice(0, 8)}`,
+      userBId,
+      userBId,
+    );
+    const pendingRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${approvalPayslip.payslipId}/release`,
+      headers: tenantHeaders,
+    });
+    expect(pendingRelease.statusCode).toBe(200);
+    expect(pendingRelease.json().payslip).toMatchObject({
+      status: 'FINALIZED',
+      releaseStatus: 'PENDING_APPROVAL',
+    });
+    const pendingReleaseReplay = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${approvalPayslip.payslipId}/release`,
+      headers: tenantHeaders,
+    });
+    expect(pendingReleaseReplay.statusCode).toBe(200);
+    expect(pendingReleaseReplay.json().payslip.releaseStatus).toBe('PENDING_APPROVAL');
+    const changedWorkflow = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/workflow/definitions',
+      headers: tenantHeaders,
+      payload: {
+        documentType: 'HR_PAYSLIP_RELEASE',
+        name: `No-approval replacement policy ${uuidV7()}`,
+        approvalRequired: false,
+        allowCorrection: false,
+        allowDelegation: false,
+        levels: [],
+      },
+    });
+    expect(changedWorkflow.statusCode).toBe(201);
+    const changedWorkflowVersionId = changedWorkflow.json().workflow.versionId as string;
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/workflow/definitions/${changedWorkflowVersionId}/validate`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/workflow/definitions/${changedWorkflowVersionId}/activate`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const remainsPending = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${approvalPayslip.payslipId}/release`,
+      headers: tenantHeaders,
+    });
+    expect(remainsPending.json().payslip.releaseStatus).toBe('PENDING_APPROVAL');
+    const beforeApprovalProfile = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(beforeApprovalProfile.json().payslips.map((slip: { id: string }) => slip.id)).not.toContain(
+      approvalPayslip.payslipId,
+    );
+    const workflowInstance = (
+      await value.adminPool.query<{
+        id: string;
+        task_id: string;
+        definition_version_id: string;
+      }>(
+        `SELECT i.id,t.id AS task_id,i.definition_version_id
+           FROM workflow_instances i
+           JOIN workflow_tasks t ON t.tenant_id=i.tenant_id AND t.workflow_instance_id=i.id
+          WHERE i.tenant_id=$1 AND i.document_type='HR_PAYSLIP_RELEASE'
+            AND i.document_id=$2 AND t.assigned_user_id=$3`,
+        [tenant.tenantId, approvalPayslip.payslipId, userBId],
+      )
+    ).rows[0];
+    expect(workflowInstance).toBeDefined();
+    expect(workflowInstance.definition_version_id).toBe(workflowVersionId);
+    const approvalOperationKey = `payslip-release-approval-${uuidV7()}`;
+    const reviewerApproval = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${workflowInstance.id}/tasks/${workflowInstance.task_id}/decision`,
+      headers: headers(tokenB, tenant.tenantId),
+      payload: {
+        decision: 'APPROVE',
+        expectedVersion: 1,
+        operationKey: approvalOperationKey,
+      },
+    });
+    expect(reviewerApproval.statusCode).toBe(200);
+    const approvalReplay = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${workflowInstance.id}/tasks/${workflowInstance.task_id}/decision`,
+      headers: headers(tokenB, tenant.tenantId),
+      payload: {
+        decision: 'APPROVE',
+        expectedVersion: 1,
+        operationKey: approvalOperationKey,
+      },
+    });
+    expect(approvalReplay.statusCode).toBe(200);
+    expect(approvalReplay.json().result.alreadyApplied).toBe(true);
+    expect(
+      (
+        await value.adminPool.query<{ status: string }>(
+          'SELECT status FROM hr_payslips WHERE tenant_id=$1 AND id=$2',
+          [tenant.tenantId, approvalPayslip.payslipId],
+        )
+      ).rows[0].status,
+    ).toBe('FINALIZED');
+    const grantReleaseToEmployee = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/rbac/users/${userAId}/permissions`,
+      headers: tenantHeaders,
+      payload: { permissionKeys: ['hr.payroll.payslip.release'] },
+    });
+    expect(grantReleaseToEmployee.statusCode).toBe(200);
+    const userAUsername = (
+      await value.adminPool.query<{ username: string }>(
+        'SELECT username FROM users WHERE id=$1',
+        [userAId],
+      )
+    ).rows[0].username;
+    const tokenGrantedRelease = await tokenForUser(
+      userAUsername,
+      'EmployeePassword123!',
+    );
+    const revokeReleaseFromEmployee = await value.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/rbac/users/${userAId}/permissions`,
+      headers: tenantHeaders,
+      payload: { permissionKeys: ['hr.payroll.payslip.release'] },
+    });
+    expect(revokeReleaseFromEmployee.statusCode).toBe(200);
+    const revokedReleaserCannotPublish = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${approvalPayslip.payslipId}/release`,
+      headers: headers(tokenGrantedRelease, tenant.tenantId),
+    });
+    expect(revokedReleaserCannotPublish.statusCode).toBe(403);
+    const approverCannotRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${approvalPayslip.payslipId}/release`,
+      headers: headers(tokenB, tenant.tenantId),
+    });
+    expect(approverCannotRelease.statusCode).toBe(403);
+    const explicitReleases = await Promise.all([
+      value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/payslips/${approvalPayslip.payslipId}/release`,
+        headers: tenantHeaders,
+      }),
+      value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/payslips/${approvalPayslip.payslipId}/release`,
+        headers: tenantHeaders,
+      }),
+    ]);
+    expect(explicitReleases.every((response) => response.statusCode === 200)).toBe(true);
+    expect(
+      explicitReleases.every((response) => response.json().payslip.status === 'RELEASED'),
+    ).toBe(true);
+    expect(
+      (
+        await value.adminPool.query(
+          `SELECT 1 FROM hr_payslip_release_history
+            WHERE tenant_id=$1 AND payslip_id=$2 AND event_type='RELEASED'`,
+          [tenant.tenantId, approvalPayslip.payslipId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    const afterApprovalProfile = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(afterApprovalProfile.json().payslips.map((slip: { id: string }) => slip.id)).toContain(
+      approvalPayslip.payslipId,
+    );
+
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me',
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(200);
+    const ownProfile = await value.app.inject({
+      method: 'GET',
+      url: `/api/v1/ess/me?employeeId=${employeeBId}`,
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(ownProfile.statusCode).toBe(200);
+    expect(ownProfile.json().employee.employee_no).toBe('ESS-A');
+    expect(ownProfile.json().employee.bank_details.account_number).toBe('********9012');
+    expect(ownProfile.json().employee).not.toHaveProperty('statutory_details');
+    expect(ownProfile.json().employee.government_identifiers.pan).toBe('******234F');
+    expect(ownProfile.json().employee).not.toHaveProperty('user_id');
+    expect(ownProfile.json().employee).not.toHaveProperty('identity_id');
+    expect(ownProfile.json().employee).not.toHaveProperty('address');
+    expect(
+      (
+        await value.adminPool.query<{ action: string }>(
+          `SELECT action FROM audit_events WHERE tenant_id=$1 AND actor_user_id=$2
+            AND resource_id=$3 AND action='ess.profile.read'`,
+          [tenant.tenantId, userAId, employeeAId],
+        )
+      ).rowCount,
+    ).toBeGreaterThan(0);
+    const hrEmployeeRead = await value.app.inject({
+      method: 'GET',
+      url: `/api/v1/hr/employees/${employeeAId}`,
+      headers: tenantHeaders,
+    });
+    expect(hrEmployeeRead.statusCode).toBe(200);
+    expect(hrEmployeeRead.json().record).not.toHaveProperty('bank_details');
+    expect(hrEmployeeRead.json().record).not.toHaveProperty('statutory_details');
+
+    const submittedRequest = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/ess/me/requests',
+      headers: headers(tokenA, tenant.tenantId),
+      payload: {
+        requestType: 'PROFILE_UPDATE',
+        payload: { notes: 'Update contact details', employee_id: employeeBId },
+      },
+    });
+    expect(submittedRequest.statusCode).toBe(200);
+    const createdRequestId = submittedRequest.json().request.id as string;
+    const requestOwner = await value.adminPool.query<{ employee_id: string }>(
+      'SELECT employee_id FROM hr_employee_requests WHERE id=$1 AND tenant_id=$2',
+      [createdRequestId, tenant.tenantId],
+    );
+    expect(requestOwner.rows[0].employee_id).toBe(employeeAId);
+    expect(
+      (
+        await value.adminPool.query(
+          `SELECT 1 FROM audit_events WHERE tenant_id=$1 AND actor_user_id=$2
+            AND resource_id=$3 AND action='ess.employee_request.created'`,
+          [tenant.tenantId, userAId, createdRequestId],
+        )
+      ).rowCount,
+    ).toBeGreaterThan(0);
+
+    const ownRequests = await value.app.inject({
+      method: 'GET',
+      url: `/api/v1/ess/me/requests?employeeId=${employeeBId}`,
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(ownRequests.statusCode).toBe(200);
+    expect(ownRequests.json().items.map((item: { id: string }) => item.id)).toContain(createdRequestId);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/employees',
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'PATCH',
+          url: `/api/v1/hr/employees/${employeeBId}`,
+          headers: headers(tokenA, tenant.tenantId),
+          payload: { first_name: 'Substituted' },
+        })
+      ).statusCode,
+    ).toBe(403);
+
+    const managerList = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/hr/manager/employees',
+      headers: headers(managerToken, tenant.tenantId),
+    });
+    expect(managerList.statusCode).toBe(200);
+    expect(managerList.json().items.map((item: { id: string }) => item.id)).toEqual([employeeAId]);
+    expect(managerList.json().items[0]).not.toHaveProperty('bank_details');
+    expect(managerList.json().items[0]).not.toHaveProperty('statutory_details');
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: `/api/v1/hr/manager/employees/${employeeBId}`,
+          headers: headers(managerToken, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me',
+          headers: headers(unlinkedToken, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect((await value.app.inject({ method: 'GET', url: '/api/v1/ess/me' })).statusCode).toBe(401);
+
+    await value.adminPool.query(
+      `UPDATE tenant_modules tm SET enabled=false,disabled_at=NOW()
+         FROM modules m WHERE tm.module_id=m.id AND tm.tenant_id=$1 AND m.code='hr'`,
+      [tenant.tenantId],
+    );
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${initialPayslipB.payslipId}/withdraw`,
+          headers: tenantHeaders,
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me',
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.adminPool.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM workflow_instances
+            WHERE tenant_id=$1 AND id=$2`,
+          [tenant.tenantId, workflowInstance.id],
+        )
+      ).rows[0].count,
+    ).toBe('1');
+    expect(
+      (
+        await value.adminPool.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM hr_payslip_release_history
+            WHERE tenant_id=$1 AND payslip_id=$2`,
+          [tenant.tenantId, approvalPayslip.payslipId],
+        )
+      ).rows[0].count,
+    ).toBe('1');
+    await value.adminPool.query(
+      `UPDATE tenant_modules tm SET enabled=true,disabled_at=NULL
+         FROM modules m WHERE tm.module_id=m.id AND tm.tenant_id=$1 AND m.code='hr'`,
+      [tenant.tenantId],
+    );
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me',
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    await value.adminPool.query(
+      `DELETE FROM user_permissions up USING permissions p
+        WHERE up.permission_id=p.id AND up.tenant_id=$1 AND up.user_id=$2
+          AND p.permission_key='ess.profile.read'`,
+      [tenant.tenantId, userAId],
+    );
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me',
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me',
+          headers: headers(tokenB, tenant.tenantId),
+        })
+      ).json().employee.employee_no,
+    ).toBe('ESS-B');
+  });
+});

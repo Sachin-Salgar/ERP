@@ -608,7 +608,6 @@ export class PostgresPlatformRepository
       ['platform', 'security', '*', 'platform.security.manage', 'Manage platform security'],
       ['platform', 'audit', 'read', 'platform.audit.read', 'Read platform audit'],
       ['platform', 'audit', 'export', 'platform.audit.export', 'Export platform audit'],
-      ['workflow', 'configuration', 'manage', 'workflow.configuration.manage', 'Manage workflow configuration'],
     ] as const;
     for (const [moduleCode, resource, action, permissionKey, displayName] of permissions) {
       await this.pool.query(
@@ -629,6 +628,7 @@ export class PostgresPlatformRepository
        SELECT r.id, p.id
        FROM platform_roles r CROSS JOIN platform_permissions p
        WHERE r.code = 'platform_owner' AND r.is_system = true
+         AND p.permission_key <> 'workflow.configuration.manage'
        ON CONFLICT DO NOTHING`,
     );
   }
@@ -1248,6 +1248,78 @@ export class PostgresPlatformRepository
     }
 
     return result.count;
+  }
+
+  async assignPermissionsToUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number> {
+    const normalized = Array.from(new Set(permissionKeys.filter(Boolean))).map((key) => key.trim());
+    if (normalized.length === 0) return 0;
+
+    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+      const user = await client.query(
+        'SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1',
+        [tenantId, userId],
+      );
+      if (!user.rowCount) throw new NotFoundError('User not found.');
+
+      const permissions = await client.query(
+        `SELECT id,permission_key AS "permissionKey",scope
+           FROM permissions
+          WHERE permission_key = ANY($1)`,
+        [normalized],
+      );
+      const unknownKeys = normalized.filter(
+        (key) => !permissions.rows.some((permission: { permissionKey: string }) => permission.permissionKey === key),
+      );
+      if (unknownKeys.length > 0) throw new ValidationError(`Unknown permission key(s): ${unknownKeys.join(', ')}`);
+      const globalKeys = permissions.rows
+        .filter((permission: { scope: string }) => permission.scope === 'global')
+        .map((permission: { permissionKey: string }) => permission.permissionKey);
+      if (globalKeys.length > 0) {
+        throw new ForbiddenError(`Global permissions cannot be assigned to tenant users: ${globalKeys.join(', ')}`);
+      }
+
+      let assigned = 0;
+      for (const permission of permissions.rows) {
+        const result = await client.query(
+          `INSERT INTO user_permissions(tenant_id,user_id,permission_id,allow)
+           VALUES($1,$2,$3,true)
+           ON CONFLICT(user_id,permission_id,tenant_id)
+           DO UPDATE SET allow=true WHERE user_permissions.allow=false`,
+          [tenantId, userId, permission.id],
+        );
+        assigned += result.rowCount ?? 0;
+      }
+      return assigned;
+    });
+  }
+
+  async removePermissionsFromUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number> {
+    const normalized = Array.from(new Set(permissionKeys.filter(Boolean))).map((key) => key.trim());
+    if (normalized.length === 0) return 0;
+
+    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+      const user = await client.query(
+        'SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1',
+        [tenantId, userId],
+      );
+      if (!user.rowCount) throw new NotFoundError('User not found.');
+
+      const permissions = await client.query(
+        `SELECT id,permission_key AS "permissionKey" FROM permissions WHERE permission_key = ANY($1)`,
+        [normalized],
+      );
+      const unknownKeys = normalized.filter(
+        (key) => !permissions.rows.some((permission: { permissionKey: string }) => permission.permissionKey === key),
+      );
+      if (unknownKeys.length > 0) throw new ValidationError(`Unknown permission key(s): ${unknownKeys.join(', ')}`);
+
+      const result = await client.query(
+        `DELETE FROM user_permissions
+          WHERE tenant_id=$1 AND user_id=$2 AND permission_id=ANY($3::uuid[])`,
+        [tenantId, userId, permissions.rows.map((permission: { id: string }) => permission.id)],
+      );
+      return result.rowCount ?? 0;
+    });
   }
 
   async getPermissionsForRole(tenantId: string, roleId: string): Promise<PermissionDescriptor[]> {

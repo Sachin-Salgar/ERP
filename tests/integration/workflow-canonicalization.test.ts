@@ -74,10 +74,10 @@ describe('Canonical Workflow/BPM enforcement', () => {
       }],
       createdBy: context.userId,
     });
-    const validated = await repository.validateDefinition(context.tenantId, draft.versionId, context.userId);
+    const validated = await repository.validateDefinition(context.tenantId, context.branchId, draft.versionId, context.userId);
     expect(validated).not.toBeNull();
     if (!validated) throw new Error('Workflow test definition was not validated.');
-    const active = await repository.activateDefinition(context.tenantId, validated.versionId, context.userId);
+    const active = await repository.activateDefinition(context.tenantId, context.branchId, validated.versionId, context.userId);
     expect(active).not.toBeNull();
     if (!active) throw new Error('Workflow test definition was not activated.');
     expect(active.sourceModule).toBe('hr');

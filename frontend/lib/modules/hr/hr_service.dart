@@ -422,7 +422,7 @@ class HrService extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final response = await apiClient.get('/api/v1/hr/ess/me');
+      final response = await apiClient.get('/api/v1/ess/me');
       essProfile = _decodeJson(response);
     } catch (e) {
       error = e.toString().replaceFirst('Exception: ', '');
@@ -430,6 +430,32 @@ class HrService extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> createEssEmployeeRequest({
+    required String requestType,
+    required String notes,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/ess/me/requests',
+      body: {
+        'requestType': requestType,
+        'payload': {'notes': notes},
+      },
+    );
+    final decoded = _decodeJson(response);
+    final request = decoded['request'];
+    if (request is! Map || request['id'] is! String) {
+      throw const FormatException('The ESS request response is invalid.');
+    }
+    final id = request['id'] as String;
+    _decodeJson(
+      await apiClient.post(
+        '/api/v1/ess/me/requests/$id/submit',
+        body: const {},
+      ),
+    );
+    await loadEss();
   }
 
   // Stage D: Recruitment
@@ -523,6 +549,97 @@ class HrService extends ChangeNotifier {
     );
     _decodeJson(response);
     await load('payrollRuns');
+  }
+
+  String? _payslipReleaseStatus(Object? payload) {
+    if (payload is! Map) {
+      throw const FormatException('The payslip release response is invalid.');
+    }
+    final status = payload['releaseStatus'];
+    if (status == null) return null;
+    if (status == 'PENDING_APPROVAL' || status == 'APPROVAL_BLOCKED') {
+      return status as String;
+    }
+    throw const FormatException('The payslip release status is invalid.');
+  }
+
+  Future<String?> releasePayslip(
+    String payslipId, {
+    String? payrollRunId,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/release',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    await load('payslips', payrollRunId: payrollRunId);
+    return _payslipReleaseStatus(decoded['payslip']);
+  }
+
+  Future<void> withdrawPayslip(String payslipId, {String? payrollRunId}) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/withdraw',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('payslips', payrollRunId: payrollRunId);
+  }
+
+  Future<String?> releasePayrollRunPayslips(
+    String payrollRunId, {
+    List<String>? payslipIds,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$payrollRunId/payslips/release',
+      body: {if (payslipIds != null) 'payslipIds': payslipIds},
+    );
+    final decoded = _decodeJson(response);
+    await load('payrollRuns');
+    final payslips = decoded['payslips'];
+    if (payslips is! List || payslips.isEmpty) {
+      throw const FormatException(
+        'The payroll payslip release response is invalid.',
+      );
+    }
+    final statuses = payslips.map(_payslipReleaseStatus).toList();
+    if (statuses.contains('APPROVAL_BLOCKED')) {
+      return 'APPROVAL_BLOCKED';
+    }
+    if (statuses.contains('PENDING_APPROVAL')) {
+      return 'PENDING_APPROVAL';
+    }
+    return null;
+  }
+
+  Future<void> withdrawPayrollRunPayslips(
+    String payrollRunId, {
+    List<String>? payslipIds,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$payrollRunId/payslips/withdraw',
+      body: {if (payslipIds != null) 'payslipIds': payslipIds},
+    );
+    _decodeJson(response);
+    await load('payrollRuns');
+  }
+
+  Future<Map<String, dynamic>?> getPayslipReleasePolicy() async {
+    final response = await apiClient.get(
+      '/api/v1/hr/payroll/payslip-release-policy',
+    );
+    final decoded = _decodeJson(response);
+    final policy = decoded['policy'];
+    return policy is Map ? Map<String, dynamic>.from(policy) : null;
+  }
+
+  Future<void> updatePayslipReleasePolicy(
+    bool separationOfDutiesEnabled,
+  ) async {
+    final response = await apiClient.put(
+      '/api/v1/hr/payroll/payslip-release-policy',
+      body: {'separationOfDutiesEnabled': separationOfDutiesEnabled},
+    );
+    _decodeJson(response);
   }
 
   Future<void> postPayrollToFinance(String runId) async {

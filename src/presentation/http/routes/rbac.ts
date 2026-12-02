@@ -244,7 +244,7 @@ const rbacRoutes: FastifyPluginAsync = async (fastify) => {
         resourceType: 'role',
         resourceId: roleId,
         outcome: 'success',
-        metadata: { permissionCount: permissionKeys.length },
+        metadata: { permissionCount: permissionKeys.length, permissionKeys: permissionKeys.join(',') },
       });
       return { success: true, replaced: count };
     },
@@ -267,7 +267,7 @@ const rbacRoutes: FastifyPluginAsync = async (fastify) => {
         resourceType: 'role',
         resourceId: roleId,
         outcome: 'success',
-        metadata: { permissionCount: permissionKeys.length },
+        metadata: { permissionCount: permissionKeys.length, permissionKeys: permissionKeys.join(',') },
       });
       return { success: true, assigned: count };
     },
@@ -294,7 +294,7 @@ const rbacRoutes: FastifyPluginAsync = async (fastify) => {
         resourceType: 'role',
         resourceId: roleId,
         outcome: 'success',
-        metadata: { permissionCount: permissionKeys.length },
+        metadata: { permissionCount: permissionKeys.length, permissionKeys: permissionKeys.join(',') },
       });
       return { success: true, removed: count };
     },
@@ -320,6 +320,15 @@ const rbacRoutes: FastifyPluginAsync = async (fastify) => {
       const roleId = request.body.roleId?.trim() ?? '';
       if (!roleId) throw new ValidationError('Role ID is required.');
       const assigned = await request.server.authorizationService.assignRoleToUser(tenantId, userId, roleId);
+      await recordSecurityEvent(request, {
+        tenantId,
+        actorUserId: request.user?.id,
+        action: 'user_role.assign',
+        resourceType: 'user',
+        resourceId: userId,
+        outcome: 'success',
+        metadata: { roleId },
+      });
       return { success: true, assigned };
     },
   );
@@ -334,7 +343,72 @@ const rbacRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.userId.trim(),
         request.params.roleId.trim(),
       );
+      await recordSecurityEvent(request, {
+        tenantId,
+        actorUserId: request.user?.id,
+        action: 'user_role.revoke',
+        resourceType: 'user',
+        resourceId: request.params.userId.trim(),
+        outcome: 'success',
+        metadata: { roleId: request.params.roleId.trim() },
+      });
       return { success: true, revoked };
+    },
+  );
+  fastify.post<{ Params: UserIdParams; Body: PermissionAssignmentBody }>(
+    '/rbac/users/:userId/permissions',
+    { preHandler: [requireAuth, requirePermission('role_permission.grant')] },
+    async (request) => {
+      const tenantId = request.tenantId ?? getTenantIdFromRequest(request);
+      if (!tenantId) throw new ValidationError('Tenant context is required.');
+      const userId = request.params.userId.trim();
+      const permissionKeys = normalizePermissionKeys(
+        request.body.permissionKeys ?? request.body.permissionKey ?? request.body.permissions,
+      );
+      if (permissionKeys.length === 0) throw new ValidationError('At least one permission key is required.');
+      const assigned = await request.server.authorizationService.assignPermissionsToUser(
+        tenantId,
+        userId,
+        permissionKeys,
+      );
+      await recordSecurityEvent(request, {
+        tenantId,
+        actorUserId: request.user?.id,
+        action: 'user_permission.grant',
+        resourceType: 'user',
+        resourceId: userId,
+        outcome: 'success',
+        metadata: { permissionKeys: permissionKeys.join(',') },
+      });
+      return { success: true, assigned };
+    },
+  );
+  fastify.delete<{ Params: UserIdParams; Body: PermissionAssignmentBody }>(
+    '/rbac/users/:userId/permissions',
+    { preHandler: [requireAuth, requirePermission('role_permission.revoke')] },
+    async (request) => {
+      const tenantId = request.tenantId ?? getTenantIdFromRequest(request);
+      if (!tenantId) throw new ValidationError('Tenant context is required.');
+      const userId = request.params.userId.trim();
+      const permissionKeys = normalizePermissionKeys(
+        request.body.permissionKeys ?? request.body.permissionKey ?? request.body.permissions,
+      );
+      if (permissionKeys.length === 0) throw new ValidationError('At least one permission key is required.');
+      const removed = await request.server.authorizationService.removePermissionsFromUser(
+        tenantId,
+        userId,
+        permissionKeys,
+      );
+      await recordSecurityEvent(request, {
+        tenantId,
+        actorUserId: request.user?.id,
+        action: 'user_permission.revoke',
+        resourceType: 'user',
+        resourceId: userId,
+        outcome: 'success',
+        metadata: { permissionKeys: permissionKeys.join(',') },
+      });
+      return { success: true, removed };
     },
   );
   fastify.get<{ Params: UserIdParams }>(

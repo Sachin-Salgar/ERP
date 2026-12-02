@@ -52,6 +52,28 @@ class _HrPayrollViewState extends State<HrPayrollView> {
     }
   }
 
+  Future<void> _runRelease(Future<String?> Function() fn, String ok) async {
+    try {
+      final releaseStatus = await fn();
+      if (!mounted) return;
+      final message = switch (releaseStatus) {
+        'PENDING_APPROVAL' =>
+          'Workflow approval is pending; no additional payslips were released.',
+        'APPROVAL_BLOCKED' => 'The Workflow decision blocks release; no additional payslips were released.',
+        _ => ok,
+      };
+      showHrSnackBar(context, message);
+    } catch (e) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+    }
+  }
+
   Future<void> _createCurrent() async {
     if (_section == 'payrollPeriods') {
       final values = await showHrFormDialog(
@@ -304,6 +326,152 @@ class _HrPayrollViewState extends State<HrPayrollView> {
     );
   }
 
+  Future<void> _configurePayslipReleasePolicy() async {
+    bool? selected;
+    if (widget.auth.hasPermission('hr.payroll.payslip.release_policy.read')) {
+      try {
+        final policy = await widget.service.getPayslipReleasePolicy();
+        selected = policy?['separation_of_duties_enabled'] as bool?;
+      } catch (e) {
+        if (mounted) {
+          showHrSnackBar(
+            context,
+            e.toString().replaceFirst('Exception: ', ''),
+            isError: true,
+          );
+        }
+        return;
+      }
+    }
+
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Payslip Release Policy'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment<bool>(
+                      value: true,
+                      label: Text('Require SoD'),
+                    ),
+                    ButtonSegment<bool>(value: false, label: Text('No SoD')),
+                  ],
+                  selected: selected == null ? const {} : {selected!},
+                  emptySelectionAllowed: true,
+                  onSelectionChanged: (values) =>
+                      setDialogState(() => selected = values.single),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  selected == null
+                      ? 'Choose a setting before saving.'
+                      : selected!
+                      ? 'The releaser must differ from the payroll preparer and finalizer.'
+                      : 'Payroll preparers and finalizers may also release payslips.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: selected == null
+                  ? null
+                  : () => Navigator.pop(dialogContext, selected),
+              child: const Text('Save Policy'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+    await _run(
+      () => widget.service.updatePayslipReleasePolicy(choice),
+      'Payslip release policy updated',
+    );
+  }
+
+  Future<void> _confirmPayslipTransition(
+    String payslipId,
+    String operation,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${operation} Payslip?'),
+        content: Text(
+          operation == 'Release'
+              ? 'A configured Workflow may require approval first. Approval does not publish the payslip; a separate authorized release action is still required.'
+              : 'The payslip will no longer be visible to the employee; its release history will be retained.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(operation),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (operation == 'Release') {
+      await _runRelease(
+        () => widget.service.releasePayslip(
+          payslipId,
+          payrollRunId: _selectedRunId,
+        ),
+        'Payslip released',
+      );
+    } else {
+      await _run(
+        () => widget.service.withdrawPayslip(
+          payslipId,
+          payrollRunId: _selectedRunId,
+        ),
+        'Payslip withdrawn',
+      );
+    }
+  }
+
+  Future<void> _confirmBatchRelease(String payrollRunId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Release Branch Payslips?'),
+        content: const Text(
+          'Finalized payslips will be released when no Workflow approval is required. If approval is required, this action only requests approval; a separate authorized release action is still required. The batch is all-or-nothing.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Release'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _runRelease(
+      () => widget.service.releasePayrollRunPayslips(payrollRunId),
+      'Branch payslips released',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = widget.service.data[_section] ?? const [];
@@ -331,6 +499,15 @@ class _HrPayrollViewState extends State<HrPayrollView> {
                 onPressed: _createCurrent,
                 icon: const Icon(Icons.add),
                 label: const Text('New Entry'),
+              ),
+            if (_section == 'payslips' &&
+                widget.auth.hasPermission(
+                  'hr.payroll.payslip.release_policy.update',
+                ))
+              OutlinedButton.icon(
+                onPressed: _configurePayslipReleasePolicy,
+                icon: const Icon(Icons.policy_outlined),
+                label: const Text('Release Policy'),
               ),
             IconButton(
               onPressed: () =>
@@ -451,6 +628,12 @@ class _HrPayrollViewState extends State<HrPayrollView> {
                       child: const Text('Reverse'),
                     ),
                   ],
+                  if (status == 'CLOSED' &&
+                      widget.auth.hasPermission('hr.payroll.payslip.release'))
+                    OutlinedButton(
+                      onPressed: () => _confirmBatchRelease(id),
+                      child: const Text('Release Branch Payslips'),
+                    ),
                   TextButton(
                     onPressed: () {
                       setState(() {
@@ -476,7 +659,25 @@ class _HrPayrollViewState extends State<HrPayrollView> {
           subtitle: Text(
             'Gross: ${row['gross'] ?? 0} • Deductions: ${row['deductions'] ?? 0} • Net: ${row['net'] ?? 0}',
           ),
-          trailing: HrStatusBadge(status: status),
+          trailing: Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              HrStatusBadge(status: status),
+              if (status == 'FINALIZED' &&
+                  widget.auth.hasPermission('hr.payroll.payslip.release'))
+                OutlinedButton(
+                  onPressed: () => _confirmPayslipTransition(id, 'Release'),
+                  child: const Text('Release'),
+                ),
+              if (status == 'RELEASED' &&
+                  widget.auth.hasPermission('hr.payroll.payslip.withdraw'))
+                OutlinedButton(
+                  onPressed: () => _confirmPayslipTransition(id, 'Withdraw'),
+                  child: const Text('Withdraw'),
+                ),
+            ],
+          ),
         ),
       );
     }

@@ -56,6 +56,71 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
     }),
   );
 
+  fastify.get(
+    '/hr/manager/employees',
+    { preHandler: [requireAuth] },
+    async (request) => {
+      const pagination = parsePaginationQuery(request.query);
+      const query = request.query as { search?: string };
+      const result = await fastify.hrService.listManagerEmployees(
+        context(request),
+        pagination.page,
+        pagination.pageSize,
+        query.search,
+      );
+      return { success: true, ...result };
+    },
+  );
+
+  fastify.get(
+    '/hr/manager/employees/:id',
+    { preHandler: [requireAuth] },
+    async (request) => ({
+      success: true,
+      employee: await fastify.hrService.getManagerEmployee(
+        context(request),
+        requestParam(request.params, 'id') ?? '',
+      ),
+    }),
+  );
+
+  fastify.get('/ess/me', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    ...await fastify.hrService.ess(context(request)),
+  }));
+
+  fastify.get('/ess/me/requests', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    items: await fastify.hrService.listEssEmployeeRequests(context(request)),
+  }));
+
+  fastify.post('/ess/me/requests', { preHandler: [requireAuth] }, async (request) => {
+    const body = request.body as { requestType?: unknown; payload?: unknown };
+    if (
+      typeof body?.requestType !== 'string' ||
+      !body.payload ||
+      typeof body.payload !== 'object' ||
+      Array.isArray(body.payload)
+    ) {
+      throw new ValidationError('A requestType and object payload are required.');
+    }
+    return {
+      success: true,
+      request: await fastify.hrService.createEssEmployeeRequest(context(request), {
+        requestType: body.requestType,
+        payload: body.payload as Record<string, unknown>,
+      }),
+    };
+  });
+
+  fastify.post('/ess/me/requests/:id/submit', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    workflow: await fastify.hrService.submitOwnEmployeeRequest(
+      context(request),
+      requestParam(request.params, 'id') ?? '',
+    ),
+  }));
+
   fastify.post(
     '/hr/:resource',
     { preHandler: [requireAuth] },
@@ -272,6 +337,71 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
       ),
     }),
   );
+  fastify.get('/hr/payroll/payslip-release-policy', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    policy: await fastify.hrService.getPayslipReleasePolicy(context(request)),
+  }));
+  fastify.put('/hr/payroll/payslip-release-policy', { preHandler: [requireAuth] }, async (request) => {
+    const body = request.body as { separationOfDutiesEnabled?: unknown };
+    if (typeof body?.separationOfDutiesEnabled !== 'boolean') {
+      throw new ValidationError('separationOfDutiesEnabled must be a boolean.');
+    }
+    return {
+      success: true,
+      policy: await fastify.hrService.updatePayslipReleasePolicy(
+        context(request),
+        body.separationOfDutiesEnabled,
+      ),
+    };
+  });
+  fastify.post('/hr/payroll-runs/:id/payslips/release', { preHandler: [requireAuth] }, async (request) => {
+    const body = (request.body ?? {}) as { payslipIds?: unknown };
+    if (
+      body.payslipIds !== undefined &&
+      (!Array.isArray(body.payslipIds) || body.payslipIds.some((id) => typeof id !== 'string'))
+    ) {
+      throw new ValidationError('payslipIds must be an array of identifiers.');
+    }
+    return {
+      success: true,
+      payslips: await fastify.hrService.releasePayrollRunPayslips(
+        context(request),
+        requestParam(request.params, 'id') ?? '',
+        body.payslipIds as string[] | undefined,
+      ),
+    };
+  });
+  fastify.post('/hr/payroll-runs/:id/payslips/withdraw', { preHandler: [requireAuth] }, async (request) => {
+    const body = (request.body ?? {}) as { payslipIds?: unknown };
+    if (
+      body.payslipIds !== undefined &&
+      (!Array.isArray(body.payslipIds) || body.payslipIds.some((id) => typeof id !== 'string'))
+    ) {
+      throw new ValidationError('payslipIds must be an array of identifiers.');
+    }
+    return {
+      success: true,
+      payslips: await fastify.hrService.withdrawPayrollRunPayslips(
+        context(request),
+        requestParam(request.params, 'id') ?? '',
+        body.payslipIds as string[] | undefined,
+      ),
+    };
+  });
+  fastify.post('/hr/payslips/:id/release', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    payslip: (await fastify.hrService.releasePayslip(
+      context(request),
+      requestParam(request.params, 'id') ?? '',
+    ))[0],
+  }));
+  fastify.post('/hr/payslips/:id/withdraw', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    payslip: (await fastify.hrService.withdrawPayslip(
+      context(request),
+      requestParam(request.params, 'id') ?? '',
+    ))[0],
+  }));
   fastify.post('/hr/payroll-runs/:id/close',{preHandler:[requireAuth]},async request=>({success:true,payrollRun:await fastify.hrService.closePayroll(context(request),requestParam(request.params,'id')??'')}));
   fastify.post('/hr/attendance/:id/finalize',{preHandler:[requireAuth]},async request=>({success:true,attendance:await fastify.hrService.finalizeAttendance(context(request),requestParam(request.params,'id')??'')}));
   fastify.post('/hr/employees/:id/exit',{preHandler:[requireAuth]},async request=>{const body=request.body as Record<string,unknown>;return{success:true,employee:await fastify.hrService.employeeExit(context(request),requestParam(request.params,'id')??'',String(body.exitDate??''),typeof body.reason==='string'?body.reason:undefined,typeof body.exitType==='string'?body.exitType:'EXIT')};});
@@ -326,7 +456,6 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/hr/employees/:id/access',{preHandler:[requireAuth]},async request=>{const b=request.body as any;return{success:true,result:await fastify.hrService.updateAccess(context(request),requestParam(request.params,'id')??'',String(b.action) as any,typeof b.reason==='string'?b.reason:undefined)}});
   fastify.post('/hr/job-offers/:id/onboard',{preHandler:[requireAuth]},async request=>({success:true,result:await fastify.hrService.onboardingFromOffer(context(request),requestParam(request.params,'id')??'')}));
-  fastify.get('/hr/ess/me',{preHandler:[requireAuth]},async request=>({success:true,...await fastify.hrService.ess(context(request))}));
   fastify.post('/hr/compliance/sweep',{preHandler:[requireAuth]},async request=>{const b=request.body as any;return{success:true,result:await fastify.hrService.complianceSweep(context(request),Number(b.days??30))}});
   fastify.post('/hr/leave-requests/:id/cancel',{preHandler:[requireAuth]},async request=>{const b=request.body as any;return{success:true,cancellation:await fastify.hrService.cancelLeave(context(request),requestParam(request.params,'id')??'',String(b.reason??''))}});
 

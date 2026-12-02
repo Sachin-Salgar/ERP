@@ -121,8 +121,8 @@ branch has been deleted; references to it below are historical provenance only.
   canonical statuses and explicit scopes. ADR-0032's `Approved` status was
   confirmed by the repository owner; its 2026-09-05 date is supported by the
   original feature/ADR commit, and its scope is taken from the decision text.
-  ADR-0043 is indexed; Proposed ADR-0044 is now indexed and ADR-0045 is the next
-  available identifier.
+  ADR-0043 and Approved ADR-0044 are indexed; ADR-0045 is the next available
+  identifier.
 - `npx vitest run tests/integration/authentication-flow.test.ts tests/integration/rbac-role-permissions.test.ts --reporter=basic` → exit code 0 on the current `main` branch.
 - ADR-0041 defines the branch working-context and authorization model. The
   historical feature-branch implementation passed unit, typecheck, lint, build,
@@ -290,39 +290,47 @@ configured; no post-change CI run exists. Do not mark the feature complete:
 correction/reissue versioning, configured reporting scopes, employee-visible
 document access/download, and complete negative/API coverage remain to be
 implemented or verified. Optional release-specific Workflow/BPM approval is
-the subject of Proposed ADR-0044, submitted in
-[#65](https://github.com/Sachin-Salgar/ERP/issues/65), pending unanimous
-Architecture Review Board approval. Until approval is documented, ADR-0043
-remains unchanged and `HR_PAYSLIP_RELEASE` must not be registered or activated.
+authorized by Approved ADR-0044. Sachin Salgar approved it as Project Owner on
+2026-12-02; no Architecture Review Board approval or unanimity is asserted.
+ADR-0043's workflow-configuration ownership was amended to Tenant
+Administrator-controlled tenant RBAC. The profile, authorization path, and
+release gate still require implementation and exact-commit PostgreSQL/CI proof.
+The discussion remains tracked in
+[#65](https://github.com/Sachin-Salgar/ERP/issues/65).
 HR-E2E-09 recruitment approval policy/task UX, Finance posting, compliance
 recurrence, and other HR policy gaps also remain open; HR remains PARTIAL.
 
-**ADR-0044 Project Owner approval:** Sachin Salgar approved ADR-0044 as Project
-Owner on 2026-12-02. Repository governance requires unanimous Architecture
-Review Board approval before it becomes authoritative or implementation
-proceeds. No Board decision is present in issue #65, so the ADR remains
-Proposed.
+**ADR-0044 approval:** Approved by Sachin Salgar — Project Owner on
+2026-12-02. The Project Owner is the final approval authority under current
+project governance; no Board approval or unanimity is claimed.
 
 **ADR-0044 implementation checklist (audited 2026-12-02):**
 
 | ADR-0044 criterion | Status | Evidence and remaining work |
 |---|---|---|
-| 1. Governance approval before integration | **BLOCKED** | Project Owner approval is recorded; unanimous Architecture Review Board approval is not evidenced. |
-| 2. No additional approval by default; optional branch workflow | **PARTIAL** | Direct release exists in the worktree; no `HR_PAYSLIP_RELEASE` profile or configured approval path exists. PostgreSQL/CI validation is pending. |
+| 1. Governance approval before integration | **APPROVED** | ADR-0044 is Approved by the Project Owner. |
+| 2. No additional approval by default; optional branch workflow | **IMPLEMENTED — VALIDATION PENDING** | `HR_PAYSLIP_RELEASE` is registered through the shared Workflow profile map. Tenant/branch configuration uses authenticated routes and tenant RBAC permission `workflow.configuration.manage`; the release gate starts approval only when the active branch definition requires it. PostgreSQL and exact-commit CI validation are pending. |
 | 3. Payroll approval and closure prerequisites | **IMPLEMENTED — VALIDATION PENDING** | Payroll run Workflow sets APPROVED; close requires APPROVED and sets CLOSED; release checks approved/closed run. Current release tests have not run against PostgreSQL. |
-| 4. Separate release action and permission | **PARTIAL** | `hr.payroll.payslip.release` protects direct release; it is not yet gated by Workflow approval. |
+| 4. Separate release action and permission | **IMPLEMENTED — VALIDATION PENDING** | `hr.payroll.payslip.release` remains mandatory; Workflow callbacks validate eligibility without publishing. A separate release action rechecks authorization, entitlement, branch, payroll state, separation of duties, and the pinned document version before disclosure. |
 | 5. Separate withdrawal authorization/history | **IMPLEMENTED — VALIDATION PENDING** | Dedicated withdrawal permission and append-only history exist in the dirty worktree; PostgreSQL proof is pending. |
 | 6. Version-specific correction/reissue release | **NOT IMPLEMENTED / POLICY DEPENDENCY** | No correction/reissue version lifecycle exists. HR policy Q29 correction modes remain unselected; each replacement version cannot yet be tested. |
-| 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **PARTIAL** | Existing Workflow provides tenant/branch scope, module entitlement, idempotency and `document_version`. HR release rechecks permission, entitlement, branch, run state and separation of duties. No release callback exists, and the registered HR callback currently drops the Workflow document version. |
-| 8. Required security, replay, concurrency and PostgreSQL tests | **PARTIAL — VALIDATION BLOCKED** | Direct release tests cover permissions, cross-tenant attempt, sequential duplicate, withdrawal, ESS visibility and separation of duties. No Workflow pending/direct-bypass or callback replay/concurrency tests exist; `TEST_DATABASE_URL` is unset and no CI run covers the worktree. |
-| 9. Additive migration, recovery and rollback | **PARTIAL — VALIDATION PENDING** | Migration `0034_hr_payslip_release` is present and registered in the dirty worktree. No Workflow profile migration is currently shown necessary; PostgreSQL migration/recovery and rollback proof for this worktree is pending. |
+| 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **IMPLEMENTED — VALIDATION PENDING** | The HR callback receives and validates Workflow `document_version`; instances are pinned to the current payslip document version. Existing UnitOfWork, tenant/branch scope, module entitlement, idempotency, explicit release authorization, audit, payroll-state, and separation-of-duties checks are reused. PostgreSQL evidence is pending. |
+| 8. Required security, replay, concurrency and PostgreSQL tests | **PARTIAL — VALIDATION BLOCKED** | Integration coverage now exercises optional approval, callback replay, explicit release after approval, an approver without release permission, concurrent release, ESS visibility, default release, cross-tenant attempts, withdrawal history, and separation of duties. The integration suite could not start locally because `TEST_DATABASE_URL` is unset; disabled-entitlement, permission-revocation, cross-branch, and replacement-version cases still need PostgreSQL evidence. |
+| 9. Additive migration, recovery and rollback | **IMPLEMENTED — VALIDATION PENDING** | Additive migration `0035_workflow_config_tenant_authorization` registers the tenant-scoped configuration permission; no document-profile migration is needed. `pnpm run db:verify-recovery` passes. PostgreSQL migration application and rollback/recovery evidence for this worktree are pending. |
 
-**Additional authority conflict:** ADR-0043 assigns workflow configuration
-management to the Global Administrator through the platform permission
-`workflow.configuration.manage`. The requested tenant/branch-administrator
-configuration would change that approved authority boundary. Preserve the
-existing Global Administrator model unless a separately governed change is
-approved. No change to ADR-0043 is made here.
+**Local validation evidence (2026-12-02):** Backend typecheck, lint, build,
+unit tests (254 tests), migration recovery metadata verification, and the
+focused Flutter HR screen tests pass. PostgreSQL integration tests were
+attempted but could not start because `TEST_DATABASE_URL` is not configured;
+no local database was created or substituted. Exact-commit GitHub Actions
+evidence remains pending.
+
+**Configuration authority:** The Project Owner approved and ADR-0043 was
+amended on 2026-12-02 so Tenant Administrators control grants and revocations
+of `workflow.configuration.manage` through tenant RBAC. Implementation must
+use existing tenant permission assignment, branch context, audit, and
+effective-dated Workflow definition versions; it must not retain
+platform-only configuration routing.
 
 **Entitlement policy selected:** only catalog modules marked `is_core=true`
 are enabled by default for newly bootstrapped tenants. Non-core modules require
@@ -537,14 +545,11 @@ Audit findings:
   `/ess/me` routes now resolve the authenticated employee and scope own
   profile/request operations; generic `/hr/*` routes retain HR permissions.
   The Flutter route is separate. A separate tenant-configured release/withdraw
-  lifecycle now filters ESS payslips and records immutable snapshots. Complete
-  correction/reissue versioning, configured organizational scope,
-  shared-document behavior, remaining security coverage, PostgreSQL tests and
-  exact-commit CI before marking complete. Release-specific optional approval
-  remains gated by Proposed ADR-0044
-  ([#65](https://github.com/Sachin-Salgar/ERP/issues/65)); ADR-0043 does not
-  currently list `HR_PAYSLIP_RELEASE`, and no implementation or active profile
-  is authorized before unanimous Board approval.
+  lifecycle now filters ESS payslips and records immutable snapshots. Approved
+  ADR-0044 authorizes optional release-specific Workflow approval; implementation
+  remains in progress. Complete correction/reissue versioning, configured
+  organizational scope, shared-document behavior, remaining security coverage,
+  PostgreSQL tests and exact-commit CI before marking HR-ESS-01 complete.
 - **HR-BIZ-01 (P2, partial):** performance, learning, compliance, ESS, and
   broader lifecycle/review workflows have varying code surfaces but lack
   complete business acceptance. Continue with authoritative, independently

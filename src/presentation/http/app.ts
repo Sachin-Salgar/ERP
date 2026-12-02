@@ -207,6 +207,17 @@ export async function createApplication(
       'provider',
       'tokenPurpose',
       'operation',
+      'fieldCategories',
+      'employeeId',
+      'payrollRunId',
+      'periodId',
+      'releaseVersion',
+      'policyVersion',
+      'authorizationContext',
+      'separationOfDutiesEnabled',
+      'permissionKeys',
+      'permissionCount',
+      'roleId',
     ],
   });
   const repository = new IdentityAwarePostgresPlatformRepository(pool, config.TENANT_CONTEXT_KEY, platformAuthorizationPool);
@@ -507,11 +518,12 @@ export async function createApplication(
     authorizationService,
     moduleAccessService,
     transactionRunner,
+    auditLogger,
     workflowService,
   );
-  for (const documentType of ['HR_LEAVE_REQUEST','HR_RECRUITMENT_REQUISITION','HR_PAYROLL_RUN','HR_ATTENDANCE_CORRECTION','HR_EMPLOYEE_REQUEST','HR_PAYROLL_REIMBURSEMENT','HR_PAYROLL_LOAN']) {
-    workflowService.registerDocumentHandler(documentType, (context, documentId, status) =>
-      hrService.applyWorkflowDecision(context, documentType, documentId, status),
+  for (const documentType of ['HR_LEAVE_REQUEST','HR_RECRUITMENT_REQUISITION','HR_PAYROLL_RUN','HR_ATTENDANCE_CORRECTION','HR_EMPLOYEE_REQUEST','HR_PAYROLL_REIMBURSEMENT','HR_PAYROLL_LOAN','HR_PAYSLIP_RELEASE']) {
+    workflowService.registerDocumentHandler(documentType, (context, documentId, status, expectedVersion) =>
+      hrService.applyWorkflowDecision(context, documentType, documentId, status, expectedVersion),
     );
   }
   salesReturnWorkflowRef.current = workflowService;

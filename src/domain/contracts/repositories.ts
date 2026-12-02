@@ -1308,6 +1308,8 @@ export interface AuthorizationRepository {
   assignPermissionsToRole(tenantId: string, roleId: string, permissionKeys: string[]): Promise<number>;
   removePermissionsFromRole(tenantId: string, roleId: string, permissionKeys: string[]): Promise<number>;
   replacePermissionsForRole(tenantId: string, roleId: string, permissionKeys: string[]): Promise<number>;
+  assignPermissionsToUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number>;
+  removePermissionsFromUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number>;
   getPermissionsForRole(tenantId: string, roleId: string): Promise<PermissionDescriptor[]>;
   assignRoleToUser(tenantId: string, userId: string, roleId: string): Promise<boolean>;
   revokeRoleFromUser(tenantId: string, userId: string, roleId: string): Promise<boolean>;
