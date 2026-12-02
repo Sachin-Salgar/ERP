@@ -293,8 +293,10 @@ correction operation remains unimplemented because no authorized payroll
 adjustment create/approval workflow exists. The existing adjustment table is
 only consumed by payroll calculation. Explicit cross-branch grant/revoke audit,
 PostgreSQL integration coverage, and migration
-`0036_user_branch_access_multi_branch` are implemented in the worktree and await
-exact-commit PostgreSQL CI. Workflow cancellation and platform-default configuration
+`0036_user_branch_access_multi_branch` passed Backend CI
+[46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)
+on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`, including
+PostgreSQL integration and Browser E2E. Workflow cancellation and platform-default configuration
 remain outstanding; see the roadmap checklist for evidence and blockers.
 
 ## Related Documents

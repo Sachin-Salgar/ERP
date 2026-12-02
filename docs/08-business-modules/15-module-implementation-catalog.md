@@ -74,8 +74,10 @@ correction/reissue operation remains blocked: `hr_payroll_adjustments` is only
 consumed by payroll calculation and has no authorized create/approval path.
 Employee-visible document access/download and configured reporting scopes
 remain open. Cross-branch release grant/revocation auditing, PostgreSQL
-integration coverage, and migration `0036_user_branch_access_multi_branch`
-have been added in the worktree and await exact-commit PostgreSQL CI. Sachin
+integration coverage and migration `0036_user_branch_access_multi_branch`
+passed Backend CI
+[46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)
+on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`. Sachin
 Salgar approved ADR-0044 as Project Owner on 2026-12-02; no
 Architecture Review Board approval or unanimity is claimed. Tenant
 Administrators control workflow-configuration permission assignments through
