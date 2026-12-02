@@ -160,6 +160,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Classifies HR as optional for future tenant bootstrap without changing existing tenant_modules grants. Recovery must preserve the HR optional-module classification."
+    },
+    "0032_workflow_source_module": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds immutable source-module ownership to Workflow definitions, versions, and instances and gates access by tenant entitlement. Existing records are preserved; unknown legacy document types fail migration closed until mapped."
     }
   }
 }

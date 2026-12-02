@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 import { PostgresWorkflowRepository } from '../../src/infrastructure/database/repositories/postgres-workflow-repository.js';
-import { closeFixture, fixture, headers, login } from './authorization-proof-fixtures.js';
+import { closeFixture, enableTenantModulesForFixture, fixture, headers, login } from './authorization-proof-fixtures.js';
 
 describe('Canonical Workflow/BPM enforcement', () => {
   let value: Awaited<ReturnType<typeof fixture>>;
@@ -50,6 +50,7 @@ describe('Canonical Workflow/BPM enforcement', () => {
 
   it('creates one workflow instance when concurrent submissions reuse an idempotency key', async () => {
     value = value ?? await fixture();
+    await enableTenantModulesForFixture(value.pool, value.tenantA.tenantId, ['hr']);
     const repository = new PostgresWorkflowRepository(value.applicationPool);
     const context = {
       tenantId: value.tenantA.tenantId,
@@ -60,6 +61,7 @@ describe('Canonical Workflow/BPM enforcement', () => {
     const draft = await repository.createDefinition({
       tenantId: context.tenantId,
       branchId: context.branchId,
+      sourceModule: 'hr',
       documentType: 'HR_LEAVE_REQUEST',
       name: 'Concurrent HR submission proof',
       approvalRequired: true,
@@ -78,6 +80,7 @@ describe('Canonical Workflow/BPM enforcement', () => {
     const active = await repository.activateDefinition(context.tenantId, validated.versionId, context.userId);
     expect(active).not.toBeNull();
     if (!active) throw new Error('Workflow test definition was not activated.');
+    expect(active.sourceModule).toBe('hr');
 
     const documentId = uuidV7();
     const operationKey = `hr-concurrency-${uuidV7()}`;
@@ -91,16 +94,17 @@ describe('Canonical Workflow/BPM enforcement', () => {
       repository.createInstance(context, active, 'HR_LEAVE_REQUEST', uuidV7(), 1, operationKey),
     ).rejects.toThrow('already associated with a different submission payload');
 
-    const counts = await value.adminPool.query<{ instances: string; levels: string; tasks: string }>(
+    const counts = await value.adminPool.query<{ instances: string; levels: string; tasks: string; sourceModule: string | null }>(
       `SELECT count(DISTINCT i.id)::text AS instances,
               count(DISTINCT l.id)::text AS levels,
-              count(DISTINCT t.id)::text AS tasks
+              count(DISTINCT t.id)::text AS tasks,
+              min(i.source_module) AS "sourceModule"
          FROM workflow_instances i
          LEFT JOIN workflow_levels l ON l.workflow_instance_id=i.id
          LEFT JOIN workflow_tasks t ON t.workflow_instance_id=i.id
         WHERE i.tenant_id=$1 AND i.operation_key=$2`,
       [context.tenantId, operationKey],
     );
-    expect(counts.rows[0]).toEqual({ instances: '1', levels: '1', tasks: '1' });
+    expect(counts.rows[0]).toEqual({ instances: '1', levels: '1', tasks: '1', sourceModule: 'hr' });
   });
 });

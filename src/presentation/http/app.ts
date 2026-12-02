@@ -497,6 +497,7 @@ export async function createApplication(
       transitionPurchaseOrderFromWorkflow: (context, input) =>
         procurementService.transitionPurchaseOrderFromWorkflow(context, input),
     },
+    moduleAccessService,
     notificationService,
     schedulerService,
   );

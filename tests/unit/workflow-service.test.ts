@@ -10,15 +10,18 @@ const context = {
   userId: randomUUID(),
 };
 
-function service(repository: WorkflowRepository, transition = vi.fn()) {
+function service(repository: WorkflowRepository, transition = vi.fn(), moduleEnabled = true) {
+  const moduleAccess = { isModuleEnabled: vi.fn().mockResolvedValue(moduleEnabled) };
   return {
     service: new WorkflowService(
       repository,
       { record: vi.fn() },
       { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
       { transitionPurchaseOrder: transition },
+      moduleAccess,
     ),
     transition,
+    moduleAccess,
   };
 }
 
@@ -57,6 +60,7 @@ describe('WorkflowService generic document integration', () => {
     const { service: workflow } = service({
       decide: vi.fn().mockResolvedValue({
         status: 'APPROVED',
+        sourceModule: 'sales',
         documentType: 'SALES_ORDER',
         documentId: 'order',
         documentVersion: 7,
@@ -77,6 +81,7 @@ describe('WorkflowService generic document integration', () => {
       versionId: randomUUID(),
       tenantId: context.tenantId,
       branchId: context.branchId,
+      sourceModule: 'purchase' as const,
       documentType: 'PROCUREMENT.PURCHASE_ORDER' as const,
       name: 'PO approval',
       version: 1,
@@ -117,6 +122,7 @@ describe('WorkflowService generic document integration', () => {
       getActiveDefinition: vi.fn().mockResolvedValue({
         tenantId: context.tenantId,
         branchId: context.branchId,
+        sourceModule: 'purchase' as const,
         documentType: 'PROCUREMENT.PURCHASE_ORDER',
         name: 'No approval',
         id: randomUUID(),
@@ -142,6 +148,7 @@ describe('WorkflowService generic document integration', () => {
     const { service: workflow } = service({
       decide: vi.fn().mockResolvedValue({
         status: 'REJECTED',
+        sourceModule: 'purchase',
         documentType: 'PROCUREMENT.PURCHASE_ORDER',
         documentId: 'po',
         documentVersion: 3,
@@ -158,6 +165,7 @@ describe('WorkflowService generic document integration', () => {
     const { service: workflow } = service({
       decide: vi.fn().mockResolvedValue({
         status: 'REJECTED',
+        sourceModule: 'sales',
         documentType: 'UNSUPPORTED_DOCUMENT',
         documentId: 'document',
         documentVersion: 3,
@@ -168,5 +176,30 @@ describe('WorkflowService generic document integration', () => {
     await expect(workflow.decideDocument(context, 'instance', 'task', 'REJECT', 1, 'decision-key'))
       .rejects.toThrow('Workflow integration is not configured for UNSUPPORTED_DOCUMENT.');
     expect(transition).not.toHaveBeenCalled();
+  });
+
+  it('rejects submissions when the document-owning module is not entitled', async () => {
+    const repository = {
+      getActiveDefinition: vi.fn(),
+    } as unknown as WorkflowRepository;
+    const { service: workflow, moduleAccess } = service(repository, vi.fn(), false);
+
+    await expect(workflow.onDocumentSubmitted(context, 'HR_LEAVE_REQUEST', 'leave', 1, 'submit-key'))
+      .rejects.toThrow('The source module is not enabled for this tenant.');
+    expect(moduleAccess.isModuleEnabled).toHaveBeenCalledWith(context.tenantId, 'hr');
+    expect(repository.getActiveDefinition).not.toHaveBeenCalled();
+  });
+
+  it('rejects unsupported document types before persistence', async () => {
+    const repository = {
+      getActiveDefinition: vi.fn(),
+    } as unknown as WorkflowRepository;
+    const { service: workflow } = service(repository);
+
+    await expect(workflow.onDocumentSubmitted(context, 'UNSUPPORTED_DOCUMENT', 'document', 1, 'submit-key'))
+      .rejects.toThrow('Workflow integration is not configured for UNSUPPORTED_DOCUMENT.');
+    await expect(workflow.onDocumentSubmitted(context, 'toString', 'document', 1, 'submit-key'))
+      .rejects.toThrow('Workflow integration is not configured for toString.');
+    expect(repository.getActiveDefinition).not.toHaveBeenCalled();
   });
 });

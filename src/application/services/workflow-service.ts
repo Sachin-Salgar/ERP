@@ -1,8 +1,11 @@
-import { NotFoundError, ValidationError } from '../../domain/errors.js';
+import { ForbiddenError, NotFoundError, ValidationError } from '../../domain/errors.js';
 import {
+  type WorkflowModuleAccessPort,
   type ProcurementWorkflowPort,
+  type WorkflowSourceModule,
   type WorkflowDefinitionInput,
   type WorkflowRepository,
+  workflowSourceModuleForDocumentType,
 } from '../../domain/contracts/workflow.js';
 import type { AuditLogger } from '../contracts/audit.js';
 import type { NotificationServicePort, SchedulerServicePort } from '../contracts/operational-services.js';
@@ -20,21 +23,38 @@ export class WorkflowService implements ProcurementWorkflowPort {
         input: { id: string; status: 'APPROVED' | 'REJECTED' | 'DRAFT'; expectedVersion: number },
       ) => Promise<unknown>;
     },
+    private readonly moduleAccess: WorkflowModuleAccessPort,
     private readonly notifications?: NotificationServicePort,
     private readonly scheduler?: SchedulerServicePort,
   ) {
     this.documentHandlers = new Map();
   }
 
-  private readonly documentHandlers: Map<string, (context: ProcurementContext, documentId: string, status: 'APPROVED' | 'REJECTED' | 'CORRECTION', expectedVersion: number) => Promise<unknown>>;
+  private readonly documentHandlers: Map<
+    string,
+    {
+      sourceModule: WorkflowSourceModule;
+      handler: (context: ProcurementContext, documentId: string, status: 'APPROVED' | 'REJECTED' | 'CORRECTION', expectedVersion: number) => Promise<unknown>;
+    }
+  >;
 
   registerDocumentHandler(documentType: string, handler: (context: ProcurementContext, documentId: string, status: 'APPROVED' | 'REJECTED' | 'CORRECTION', expectedVersion: number) => Promise<unknown>) {
-    this.documentHandlers.set(documentType, handler);
+    const sourceModule = workflowSourceModuleForDocumentType(documentType);
+    if (!sourceModule) throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
+    this.documentHandlers.set(documentType, { sourceModule, handler });
   }
 
-  async createDefinition(context: ProcurementContext, input: Omit<WorkflowDefinitionInput, 'tenantId' | 'branchId'>) {
+  async createDefinition(context: ProcurementContext, input: Omit<WorkflowDefinitionInput, 'tenantId' | 'branchId' | 'sourceModule'>) {
     if (input.approvalRequired && input.levels.length === 0) throw new ValidationError('Approval-required workflows need at least one approval level.');
-    const definition = await this.repository.createDefinition({ ...input, tenantId: context.tenantId, branchId: context.branchId, createdBy: context.userId });
+    const sourceModule = this.sourceModule(input.documentType);
+    await this.assertModuleEnabled(context.tenantId, sourceModule);
+    const definition = await this.repository.createDefinition({
+      ...input,
+      tenantId: context.tenantId,
+      branchId: context.branchId,
+      sourceModule,
+      createdBy: context.userId,
+    });
     await this.audit.record({ tenantId: context.tenantId, actorUserId: context.userId, action: 'workflow.definition.created', resourceType: 'workflow_definition', resourceId: definition.id, outcome: 'success' });
     return definition;
   }
@@ -63,15 +83,19 @@ export class WorkflowService implements ProcurementWorkflowPort {
     expectedVersion: number,
     operationKey: string,
   ) {
-    const definition = await this.repository.getActiveDefinition(context.tenantId, context.branchId, documentType);
+    const sourceModule = this.sourceModule(documentType);
+    await this.assertModuleEnabled(context.tenantId, sourceModule);
+    const definition = await this.repository.getActiveDefinition(context.tenantId, context.branchId, sourceModule, documentType);
     if (!definition) {
-      await this.applyDocumentStatus(context, documentType, documentId, 'APPROVED', expectedVersion);
+      await this.applyDocumentStatus(context, sourceModule, documentType, documentId, 'APPROVED', expectedVersion);
       return { status: 'APPROVED' };
     }
     if (!definition.approvalRequired) {
-      await this.applyDocumentStatus(context, documentType, documentId, 'APPROVED', expectedVersion);
+      await this.applyDocumentStatus(context, sourceModule, documentType, documentId, 'APPROVED', expectedVersion);
       return { status: 'APPROVED' };
     }
+    if (definition.sourceModule !== sourceModule)
+      throw new ValidationError(`Workflow source module does not match ${documentType}.`);
     if (!this.documentHandlers.has(documentType) && !this.isPurchaseOrderDocument(documentType))
       throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
     const instance = await this.repository.createInstance(context, definition, documentType, documentId, expectedVersion, operationKey);
@@ -79,7 +103,7 @@ export class WorkflowService implements ProcurementWorkflowPort {
       await this.scheduler.schedule({
         tenantId: context.tenantId,
         jobType: 'workflow.escalation',
-        payload: { workflowInstanceId: instance.id, branchId: context.branchId, documentType, documentId },
+        payload: { workflowInstanceId: instance.id, branchId: context.branchId, sourceModule, documentType, documentId },
         scheduleKind: 'once',
         nextRunAt: new Date(Date.now() + definition.escalationAfterMinutes * 60_000),
         maxAttempts: 5,
@@ -118,8 +142,12 @@ export class WorkflowService implements ProcurementWorkflowPort {
     const result = await this.tx.runInTransaction(async () => {
       const decisionResult = await this.repository.decide(context, instanceId, taskId, decision, expectedVersion, operationKey);
       if (decisionResult.documentStatus && decisionResult.documentId && decisionResult.documentVersion) {
+        const sourceModule = decisionResult.sourceModule;
+        if (!sourceModule || sourceModule !== this.sourceModule(decisionResult.documentType ?? ''))
+          throw new ValidationError('Workflow source module does not match its document type.');
         await this.applyDocumentStatus(
           context,
+          sourceModule,
           decisionResult.documentType ?? '',
           decisionResult.documentId,
           decisionResult.documentStatus as 'APPROVED' | 'REJECTED' | 'CORRECTION',
@@ -156,20 +184,36 @@ export class WorkflowService implements ProcurementWorkflowPort {
         : Promise.reject(new ValidationError('Workflow procurement transition is not configured.'));
   }
 
+  private sourceModule(documentType: string): WorkflowSourceModule {
+    const sourceModule = workflowSourceModuleForDocumentType(documentType);
+    if (!sourceModule) throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
+    return sourceModule;
+  }
+
+  private async assertModuleEnabled(tenantId: string, sourceModule: WorkflowSourceModule) {
+    if (!(await this.moduleAccess.isModuleEnabled(tenantId, sourceModule)))
+      throw new ForbiddenError('The source module is not enabled for this tenant.');
+  }
+
   private isPurchaseOrderDocument(documentType: string) {
-    return documentType === 'PURCHASE_ORDER' || documentType === 'PROCUREMENT.PURCHASE_ORDER';
+    return this.sourceModule(documentType) === 'purchase';
   }
 
   private async applyDocumentStatus(
     context: ProcurementContext,
+    sourceModule: WorkflowSourceModule,
     documentType: string,
     documentId: string,
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
     expectedVersion: number,
   ) {
-    const handler = this.documentHandlers.get(documentType);
-    if (handler) {
-      await handler(context, documentId, status, expectedVersion);
+    if (this.sourceModule(documentType) !== sourceModule)
+      throw new ValidationError(`Workflow source module does not match ${documentType}.`);
+    const integration = this.documentHandlers.get(documentType);
+    if (integration) {
+      if (integration.sourceModule !== sourceModule)
+        throw new ValidationError(`Workflow integration is not configured for ${documentType}.`);
+      await integration.handler(context, documentId, status, expectedVersion);
       return;
     }
     if (!this.isPurchaseOrderDocument(documentType)) {
