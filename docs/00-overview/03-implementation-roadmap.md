@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-02 (core-only tenant module defaults, Workflow permission grouping, and HR Browser E2E repeatability; CI pending)
+**Last reconciled:** 2026-12-02 (core-only entitlement policy, Workflow permission grouping, HR Browser E2E repeatability, and OpenSSL image remediation; CI pending)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -56,18 +56,25 @@ seed path now follow this policy. Migration 0030 changes future bootstrap
 behavior only; existing tenant grants remain untouched. HR remains defaulted
 on because its catalog row is core, while Workflow remains opt-in. HR Browser
 E2E test data uses run-specific keys and assertions scoped to each test's own
-records. Local typecheck, lint, unit tests, build, migration-recovery
-verification, seed syntax, and diff checks passed; PostgreSQL integration and
-Browser E2E require the configured CI database. Backend CI
+records. ADR-0010 now explicitly establishes the selected core-only default,
+the absence of plan-derived grants, preservation of existing tenant grants,
+and policy review when `is_core` changes. A unit regression also verifies that
+ordinary module management rejects disabling a core module. Local quality,
+typecheck, 249 unit tests, build, and migration-recovery verification pass;
+local PostgreSQL integration is not configured. Backend CI
 [run 46798743959](https://github.com/Sachin-Salgar/ERP/actions/runs/46798743959)
-on `c163bdbfe1e40194899a774a5defe50fa1bd1724` passed quality, typecheck, unit
-tests, build, Docker build, and dependency audits, but failed the production
-container Trivy scan with four HIGH OpenSSL findings in Alpine 3.24.4.
-PostgreSQL integration and Browser E2E were skipped, so database-backed
-regressions remain unverified. AI Workflow Validation
+and [run 46799180587](https://github.com/Sachin-Salgar/ERP/actions/runs/46799180587)
+failed the production container scan with four HIGH findings: CVE-2026-107494
+and CVE-2026-124709 in `libcrypto3` and `libssl3` at `3.5.9-r0`. The
+`Dockerfile` now pins the previously verified builder/runtime image digests
+and the patched Alpine v3.24 runtime package versions. Local Docker Engine and
+Trivy are unavailable; a fresh production build and blocking Trivy scan are
+pending CI. PostgreSQL integration and Browser E2E were skipped in both cited
+runs and remain unverified. AI Workflow Validation
 [run 46795186891](https://github.com/Sachin-Salgar/ERP/actions/runs/46795186891)
 passed on the earlier reviewed commit. The unrelated base-image findings are
-not changed in this HR/Workflow scope. HR and Sales remain partial modules.
+not being suppressed or used to weaken CI thresholds. HR and Sales remain
+partial modules.
 
 ### Historical validation evidence captured on referenced refs
 
@@ -205,16 +212,19 @@ and subscription plans remain unmapped. Application bootstrap, trigger
 behavior, and manual tenant seeding now align. Additive migration
 `0030_core_only_tenant_module_defaults` affects future tenants only and does
 not rewrite existing entitlements. HR is currently core; Workflow is optional.
-Local typecheck, lint, 248 unit tests, build, migration-recovery verification,
-E2E seed syntax, and diff checks passed. `TEST_DATABASE_URL` is not configured
-locally, so PostgreSQL integration tests and live Browser E2E were not run.
+Local quality/lint, typecheck, 249 unit tests, build, and migration-recovery
+verification passed. `TEST_DATABASE_URL` is not configured locally, so
+PostgreSQL integration tests and live Browser E2E were not run. The added
+focused unit test confirms core modules cannot be disabled through ordinary
+tenant module management.
 Backend CI
-[run 46798743959](https://github.com/Sachin-Salgar/ERP/actions/runs/46798743959)
-on `c163bdbfe1e40194899a774a5defe50fa1bd1724` passed quality, typecheck, unit
+[run 46799180587](https://github.com/Sachin-Salgar/ERP/actions/runs/46799180587)
+on `d634af62e5f51051535a0fef4b845019d107aa2e` passed quality, typecheck, unit
 tests, build, Docker build, and dependency audits, then failed the production
-container scan on four HIGH OpenSSL findings in Alpine 3.24.4. PostgreSQL
-integration and Browser E2E were skipped; do not treat database regressions as
-verified until those jobs execute successfully.
+container scan on four HIGH OpenSSL findings. PostgreSQL integration and
+Browser E2E were skipped; do not treat database regressions as verified until
+those jobs execute successfully. The Dockerfile remediation is implemented
+but awaits a new CI image build and scan.
 
 **Entitlement policy selected:** only catalog modules marked `is_core=true`
 are enabled by default for newly bootstrapped tenants. Non-core modules require
