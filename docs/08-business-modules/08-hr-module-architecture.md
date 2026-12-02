@@ -1532,7 +1532,7 @@ The only explicit non-configurable selection is Q5-A: one sequential employee-nu
 - **Q4-D — Controlled backdating:** configure permitted backdating by change category and role. Require reason and audit evidence; protect processed/closed payroll periods through controlled adjustments rather than silent historical mutation.
 - **Q5-A — Tenant-wide sequential employee number:** use one sequence per tenant, not per branch or employee category; enforce uniqueness and concurrency safety.
 
-Employee master ownership, ESS, manager visibility, field-level access and approval safeguards remain governed by Section 22 and the preceding approval/access decision register.
+Employee master ownership, ESS, manager visibility, field-level access and approval safeguards remain governed by Section 21, the HR Business Rules and Decision Register.
 
 ### 23.3 Recruitment and onboarding
 
@@ -1567,7 +1567,7 @@ All Q18–Q23 selections are **D — configurable** per leave type, employee cat
 - **Q20:** configure whether advance/negative leave is prohibited, capped or allowed with special approval; enforce limits and recovery treatment.
 - **Q21:** configure full-day, half-day and hourly leave, increments, minimum/maximum duration and shift/calendar interaction.
 - **Q22:** configure lapse, carry-forward, encashment, caps and expiry per leave type; encashment integrates with payroll through an explicit contract.
-- **Q23:** configure leave approver chain by leave type/category/scope through Workflow/BPM, applying the Section 22 safeguards for self-approval, delegation, escalation, rejection and in-flight versions.
+- **Q23:** configure leave approver chain by leave type/category/scope through Workflow/BPM, applying the Section 21 safeguards for self-approval, delegation, escalation, rejection and in-flight versions.
 
 ### 23.6 Payroll and compensation
 
@@ -1633,7 +1633,7 @@ All Q50–Q53 selections are **D — configurable** by permission, organizationa
 
 1. Tenant isolation remains PostgreSQL RLS; branch/reporting scope remains backend-enforced. Configurable hierarchy and policy scope must never weaken either boundary.
 2. Role, organizational scope, employee relationship, document classification and field permissions are checked server-side. Frontend visibility and report filters are not security controls.
-3. All approvals reuse Workflow/BPM and the Section 22 safeguards. No parallel HR workflow engine or hard-coded job-title hierarchy.
+3. All approvals reuse Workflow/BPM and the Section 21 safeguards. No parallel HR workflow engine or hard-coded job-title hierarchy.
 4. Every policy is owned, validated, versioned and effective-dated, with audit history. Transactions retain their governing policy/workflow version unless an authorized migration is explicitly performed.
 5. Record who proposed, approved, changed, applied, overrode or corrected a policy/transaction, with reason and timestamp. Reuse the platform audit store.
 6. Finalized payroll/payslip evidence is immutable. Corrections use controlled adjustments, supplementary runs or reversals; closed-period restrictions are enforced.
