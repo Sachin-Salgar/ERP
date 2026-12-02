@@ -269,7 +269,7 @@ describe('HR and Workflow submission transaction contract', () => {
     }
 
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
-      status: 'DRAFT',
+      status: 'PENDING',
     });
     expect(await workflowInstances(documentId)).toHaveLength(0);
 
@@ -311,7 +311,7 @@ describe('HR and Workflow submission transaction contract', () => {
     expect(await auditCount(createdInstanceId)).toBe(0);
     expect(await escalationJobCount(createdInstanceId)).toBe(0);
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
-      status: 'DRAFT',
+      status: 'PENDING',
     });
 
     await state.value.app.hrService.submitForApproval(state.context, 'leaveRequests', documentId);
@@ -340,7 +340,7 @@ describe('HR and Workflow submission transaction contract', () => {
     );
 
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
-      status: 'DRAFT',
+      status: 'PENDING',
     });
     const [instance] = await workflowInstances(documentId);
     const task = await state.value.adminPool.query<{ id: string }>(
@@ -510,7 +510,7 @@ describe('HR and Workflow submission transaction contract', () => {
         ),
       ).rejects.toThrow('Workflow instance not found.');
       expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
-        status: 'DRAFT',
+        status: 'PENDING',
       });
 
       releaseSubmission();
@@ -583,7 +583,7 @@ describe('HR and Workflow submission transaction contract', () => {
       ),
     ).toHaveLength(0);
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
-      status: 'DRAFT',
+      status: 'PENDING',
     });
   });
 
@@ -612,7 +612,7 @@ describe('HR and Workflow submission transaction contract', () => {
 
     expect(await workflowInstances(documentId)).toHaveLength(0);
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
-      status: 'DRAFT',
+      status: 'PENDING',
     });
   });
 });
