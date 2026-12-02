@@ -59,11 +59,12 @@ describe('ModuleAccessService', () => {
   });
 
   it('returns null when disabling a tenant module', async () => {
-    const { service } = createService([{ rows: [moduleRow] }, { rows: [{ enabled: false }] }]);
+    const { service, query } = createService([{ rows: [moduleRow] }, { rows: [{ enabled: false }] }]);
 
     await expect(
       service.setTenantModule('tenant-1', 'sales', false, 'user-1'),
     ).resolves.toBeNull();
+    expect(query.mock.calls[1][0]).toContain('UPDATE tenant_modules');
   });
 
   it('rejects disabling a core module before writing an entitlement', async () => {
