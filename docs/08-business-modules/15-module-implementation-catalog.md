@@ -72,14 +72,18 @@ is not configured; no local database was created or substituted. The Project
 Owner has approved immutable payslip replacement under Q29. Migrations `0037`
 and `0038` and the backend display-only correction routes passed the
 PostgreSQL integration suite in Backend CI
-[run 46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581)
-on exact commit `a0579aac4f512466c2072529012ec26f3429342c` (34 files/55 tests,
+[run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825)
+on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f` (34 files/55 tests,
 including migration-role fidelity); all eight configured Browser E2E steps,
 quality/typecheck/unit/build/container checks and dependency audits passed on
-that commit as well. The local Flutter version-history, display-correction and
-explicit-release UI passes 24 focused tests and
-`flutter analyze`; it is not in that committed SHA and still needs exact-commit
-CI. Amount-changing corrections remain blocked because `hr_payroll_adjustments`
+that commit. Frontend CI
+[run 46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717)
+on the same commit passed formatting, analysis, 107 Flutter tests, and the Web
+release build. This verifies the correction and release UI unit/widget tests
+but does not provide payslip-correction-specific browser acceptance.
+The CI migration recovery-manifest check passed; a separate rollback/recovery
+rehearsal was not run.
+Amount-changing corrections remain blocked because `hr_payroll_adjustments`
 is only consumed by payroll calculation and has no authorized create/approval
 path.
 Employee-visible document access/download and configured reporting scopes
@@ -188,23 +192,28 @@ A feature appearing in an architecture document is not treated as proof that it 
 | BI & Analytics | Reporting, dashboards, KPIs, analytical storage, self-service, forecasting, enterprise reporting, AI-assisted analytics | Architecture-only; operational reporting foundations exist elsewhere | BI architecture + module reporting services |
 | Workflow/BPM | Canonical workflow definitions, versions, instances, tasks, decisions, delegation/escalation foundations | Implemented foundation; bounded integration | workflow-service, Workflow routes/repository, migrations, ADR-0043; Workflow is non-core and opt-in for new tenants. Application bootstrap and the database trigger enable only `is_core=true` modules; migration 0030 affects future tenants only. Workflow permissions are grouped under `workflow` by migration `0029_workflow_permission_module_group`. Migration `0032_workflow_source_module` derives and persists source-module ownership for approved Purchase, HR and Sales document types; reads/actions are filtered by the owning module's tenant entitlement, with retained state suspended during disablement and accessible again after re-enablement. Unknown legacy document types fail migration closed. Backend CI [run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789) passed 32 PostgreSQL integration files / 46 tests and all eight configured Browser E2E steps on `c006a51a97b319caa652ddfa41f69de13b0c615d`. |
 
-**HR-PAY-SAL-01 update (2026-12-02):** Payroll calculation now fails closed for
+**HR-PAY-SAL-01 update (2026-12-02):** Payroll calculation fails closed for
 missing, partial-period, or overlapping salary assignments before payslip
 replacement; payroll validation records blocking employee-specific issues and
-payroll close rechecks assignment validity. Typecheck, targeted lint, and the
-Flutter payroll error-display test pass. PostgreSQL verification remains
-pending: local integration setup stopped because the configured admin database
-lacks `erp_app`; no database or role provisioning was attempted. HR remains
-PARTIAL pending CI verification and all other open HR acceptance criteria.
+payroll close rechecks assignment validity. Backend CI
+[run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825)
+passed PostgreSQL integration (34 files / 55 tests), including the assignment
+validity, no-partial-write, validation, recalculation, and stale-close
+assertions, plus all eight configured Browser E2E steps on exact commit
+`56f634ecfa33ec432efc9627852fa295f5798c8f`. This bounded safeguard is verified;
+HR remains PARTIAL overall.
 
-**HR-REC-APP-01 update (2026-12-02):** HR requisition submission now fails
-closed without an active branch-specific Workflow definition; approval-disabled
-behavior requires an explicit active definition. The focused Workflow unit test
-passes. Flutter hides submission without update permission and reports missing
-configuration; focused screen tests and analysis pass. PostgreSQL verification
-and recruitment-specific approver task discovery/decision UX remain pending.
-The Workflow API has no assignee-scoped task inbox; rejection/cancellation
-policy and task-discovery contracts remain undefined. No approval hierarchy is
+**HR-REC-APP-01 update (2026-12-02):** HR requisition submission fails closed
+without an active branch-specific Workflow definition; approval-disabled
+behavior requires an explicit active definition. Flutter hides submission
+without update permission and reports missing configuration. Backend CI
+[run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825)
+passed PostgreSQL integration (34 files / 55 tests) and all eight configured
+Browser E2E steps on exact commit
+`56f634ecfa33ec432efc9627852fa295f5798c8f`. The recruitment browser flow uses
+an explicit no-approval policy; approval-required recruitment remains
+unverified. Recruitment-specific approver task discovery/decision UX, and
+rejection/cancellation policy, remain unresolved. No approval hierarchy is
 inferred.
 
 ## Core Enterprise / Identity and Access
