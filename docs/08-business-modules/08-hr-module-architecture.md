@@ -1513,3 +1513,136 @@ This is distributed ownership with controlled authority, not unrestricted distri
 
 These approved decisions close the business-policy questions listed above. They do not by themselves define every process-specific HR policy (for example, exact leave eligibility, payroll review thresholds, appraisal reviewers, recruitment panel composition or statutory applicability). Such process-specific values must be defined in the relevant HR policy/configuration before the corresponding workflow is implemented or enabled.
 
+
+## 23. Consolidated HR Functional Policy Decisions
+
+### 23.1 Decision baseline
+
+This section records the user's completed 53-question HR policy discovery. It supplements Sections 20–22 and does not replace, narrow, or delete any existing capability, requirement, acceptance criterion, implementation-status statement, or deferred-scope decision.
+
+The approved default is tenant-configurable policy wherever a configurable option exists. Configuration must remain bounded by platform security, tenant/branch isolation, authorization, audit, effective dating, versioning, and transaction integrity. Reuse the existing Workflow/BPM engine (ADR-0043), authorization, audit, document storage, notifications, and Finance integration contracts; do not create parallel HR-specific engines or stores.
+
+The only explicit non-configurable selection is Q5-A: one sequential employee-number sequence per tenant. Generation must be concurrency-safe and tenant-unique. Branch and employee category do not create separate sequences. Preserve the assigned number and audit any exceptional correction.
+
+### 23.2 Organization and employee master
+
+- **Q1-D — Configurable organization hierarchy:** tenants may enable and arrange supported organizational levels, such as company, business unit, division, branch, department, section, team and position. Validate parent-child relationships, prevent cycles, preserve historical assignments, and do not introduce multi-legal-entity employment into the initial one-employer/multiple-branches scope.
+- **Q2-D — Configurable employee creation authority:** configure permitted roles and organizational scope by employee category and lifecycle context, including recruitment/onboarding conversion. Separate creation, verification, approval and activation permissions where required.
+- **Q3-D — Configurable employee changes:** configure direct update versus request-and-approval per change category, with effective date, reason, evidence, validation, approval route and before/after history.
+- **Q4-D — Controlled backdating:** configure permitted backdating by change category and role. Require reason and audit evidence; protect processed/closed payroll periods through controlled adjustments rather than silent historical mutation.
+- **Q5-A — Tenant-wide sequential employee number:** use one sequence per tenant, not per branch or employee category; enforce uniqueness and concurrency safety.
+
+Employee master ownership, ESS, manager visibility, field-level access and approval safeguards remain governed by Section 22 and the preceding approval/access decision register.
+
+### 23.3 Recruitment and onboarding
+
+All Q6–Q11 selections are **D — configurable** by tenant policy, role, organizational scope, position/employee category and workflow template:
+
+- **Q6:** requisition-raising authority and scope; validate headcount/budget controls where enabled.
+- **Q7:** job-opening publication prerequisites, including configured requisition approvals, HR checks, budget/headcount checks, channels and publisher authority.
+- **Q8:** screening/interview panel composition, evaluation stages, reviewer permissions, recommendation rules and final decision authority; retain evidence and rationale.
+- **Q9:** offer approval by position, compensation, category, branch and recruitment policy; enforce compensation authority and separation of duties.
+- **Q10:** onboarding milestones and the configured event that activates an employee record; preserve candidate/application/offer/onboarding linkage and prevent premature or duplicate conversion.
+- **Q11:** non-joining outcome, including whether the requisition stays open, another candidate proceeds, or the requisition is reopened/closed; preserve history.
+
+No universal reviewer chain or offer authority is inferred. Each enabled recruitment process requires an explicit versioned policy and an approver task-discovery/interaction contract.
+
+### 23.4 Attendance, shifts and overtime
+
+All Q12–Q17 selections are **D — configurable** by branch, department, shift and employee category, subject to available integrations:
+
+- **Q12:** support manual, configured biometric/device, and mobile/web attendance methods; enable by branch/category and retain source, timestamps, timezone and correction provenance. Device integration is optional.
+- **Q13:** configure missing-punch detection, employee correction requests, manager/HR review, direct correction rights and unresolved-case treatment. Preserve original punch data and correction audit.
+- **Q14:** configure overtime approver and route by branch, department, shift and employee category.
+- **Q15:** configure overtime eligibility, thresholds, rates, rounding, grace, shift linkage and treatment as paid overtime, time-off compensation or disallowed.
+- **Q16:** configure attendance verification/finalization chain and create a versioned, locked payroll-input snapshot. Post-snapshot changes require controlled adjustment/recalculation.
+- **Q17:** configure cross-midnight attribution by shift/business date, including shift-start date or calendar-date split; apply consistently to attendance, leave and payroll.
+
+### 23.5 Leave and holidays
+
+All Q18–Q23 selections are **D — configurable** per leave type, employee category, grade, branch, department and effective-dated policy:
+
+- **Q18:** configure eligibility, entitlement, probation, service thresholds, location/category applicability and policy precedence.
+- **Q19:** configure upfront, monthly, quarterly or other permitted accrual; define proration, carry-forward caps, expiry and rounding.
+- **Q20:** configure whether advance/negative leave is prohibited, capped or allowed with special approval; enforce limits and recovery treatment.
+- **Q21:** configure full-day, half-day and hourly leave, increments, minimum/maximum duration and shift/calendar interaction.
+- **Q22:** configure lapse, carry-forward, encashment, caps and expiry per leave type; encashment integrates with payroll through an explicit contract.
+- **Q23:** configure leave approver chain by leave type/category/scope through Workflow/BPM, applying the Section 22 safeguards for self-approval, delegation, escalation, rejection and in-flight versions.
+
+### 23.6 Payroll and compensation
+
+All Q24–Q31 selections are **D — configurable** by employee category, grade, branch, payroll group and effective-dated tenant policy:
+
+- **Q24:** configure salary components, formulas, eligibility, frequency, statutory/tax treatment, effective dates and category/grade mappings; validate dependencies.
+- **Q25:** configure salary proposal, review and approval authority; enforce separation of preparation and approval and restrict compensation access.
+- **Q26:** configure effective dates, including permitted approved backdating; protect processed/closed periods and use controlled arrears/adjustments.
+- **Q27:** configure payroll preparation, validation, calculation, review, approval, finalization, disbursement handoff and Finance posting; mandatory controls precede finalization.
+- **Q28:** configure validation severity. Blocking errors prevent finalization; warnings require authorized acknowledgement, reason and audit.
+- **Q29:** configure correction through next-period adjustment, supplementary/off-cycle run or controlled reversal/replacement. Finalized payroll history remains immutable.
+- **Q30:** configure the Finance posting trigger within the approved HR-to-Finance contract, after required approval/finalization gates. HR must not write Finance-owned persistence directly.
+- **Q31:** configure payslip draft/approved/final visibility and publication event; label status clearly and do not expose final payslips prematurely.
+
+### 23.7 Indian statutory compliance
+
+All Q32–Q35 selections are **D — configurable, effective-dated statutory rules**. Configurability does not itself guarantee legal compliance; tenants must maintain validated rules with appropriate compliance review:
+
+- **Q32:** determine applicability using configured jurisdiction, location, establishment, employee category, wage/threshold and other legally relevant attributes; retain rule version and calculation inputs.
+- **Q33:** allow designated payroll/compliance administrators to maintain rules with validation, configured approval, effective dates, versioning, audit and restricted access.
+- **Q34:** apply changes from their legally effective dates through controlled versioning and impact analysis; identify affected employees/payrolls and never silently rewrite finalized payroll.
+- **Q35:** support configurable compliance calendar, due dates, calculations, reports, evidence, challan/return references, filing status and audit. External filing/payment remains an explicit integration.
+
+### 23.8 Performance, training and development
+
+All Q36–Q40 selections are **D — configurable** by tenant policy, employee category and organizational scope:
+
+- **Q36:** configure appraisal cycles, goals, competencies, rating scales, milestones, review windows and policy versions.
+- **Q37:** configure self, manager, department-head, peer and other authorized reviewers, including calibration where enabled; enforce scope and conflict controls.
+- **Q38:** configure whether ratings produce recommendations or a separately approved process. No salary, grade, promotion or employee-master change occurs automatically without explicit approval and an authorized transaction.
+- **Q39:** support HR assignment, manager assignment and employee training requests with configurable ownership, eligibility, approval, capacity and scheduling.
+- **Q40:** configure certification validity, expiry reminders, renewal, grace periods and compliance escalation; preserve certificate evidence and status history.
+
+### 23.9 Separation and final settlement
+
+All Q41–Q45 selections are **D — configurable** by separation type, employee category, branch, contract and applicable policy, subject to mandatory security safeguards:
+
+- **Q41:** configure whether employee, HR or authorized manager may initiate each separation type and scope; record reason, dates and evidence with restricted access.
+- **Q42:** configure resignation/separation approval chain through Workflow/BPM; preserve comments, decisions, delegation and escalation.
+- **Q43:** configure notice-period defaults and employee-specific contractual terms, waiver/buyout approvals, effective dates and payroll impact.
+- **Q44:** configure exit checklist and clearances, including department clearance, asset recovery, document return, handover and access revocation. Required security/access revocation controls cannot be disabled where applicable.
+- **Q45:** configure full-and-final preparation, payroll calculation, HR/Finance review and approval, recoveries, evidence and Finance posting. Respect Finance ownership and finalized-record immutability.
+
+### 23.10 Notifications, documents and records
+
+All Q46–Q49 selections are **D — configurable** by event, employee category, lifecycle stage, document classification and retention policy:
+
+- **Q46:** configure in-app, email and push delivery by event/category/user preference, subject to channel availability; retain delivery/failure evidence without sensitive log payloads.
+- **Q47:** configure document types, mandatory status, category/lifecycle applicability, verification authority, expiry and renewal; reuse central document storage.
+- **Q48:** enforce document-level access for HR, employee, manager and explicitly authorized reviewers, with expiry, download/export restrictions, audit and retention.
+- **Q49:** configure retention schedules for applicable legal/business requirements, legal holds and controlled anonymization/deletion after retention/hold checks. Employment exit alone is not grounds for deletion.
+
+### 23.11 Reporting and HR administration
+
+All Q50–Q53 selections are **D — configurable** by permission, organizational scope, field sensitivity, employee category and policy ownership:
+
+- **Q50:** configure report-builder permissions and scope; apply backend row/field authorization, not merely report filters.
+- **Q51:** enforce field-level permissions, masking, export/download controls and audit for salary, bank, statutory and other sensitive data. Explicit authorization is required.
+- **Q52:** configure policy owner, proposer, reviewer/approver, effective date, review cycle and scope. Version changes; use Workflow/BPM where approval is required. In-flight transactions retain their governing policy version unless explicitly migrated by an authorized action.
+- **Q53:** allow configurable employee categories and policy mappings, including permanent, probationary, contractual, temporary, apprentice and trainee. Category configuration cannot bypass statutory applicability, authorization or employment-history requirements.
+
+### 23.12 Cross-cutting invariants and acceptance
+
+1. Tenant isolation remains PostgreSQL RLS; branch/reporting scope remains backend-enforced. Configurable hierarchy and policy scope must never weaken either boundary.
+2. Role, organizational scope, employee relationship, document classification and field permissions are checked server-side. Frontend visibility and report filters are not security controls.
+3. All approvals reuse Workflow/BPM and the Section 22 safeguards. No parallel HR workflow engine or hard-coded job-title hierarchy.
+4. Every policy is owned, validated, versioned and effective-dated, with audit history. Transactions retain their governing policy/workflow version unless an authorized migration is explicitly performed.
+5. Record who proposed, approved, changed, applied, overrode or corrected a policy/transaction, with reason and timestamp. Reuse the platform audit store.
+6. Finalized payroll/payslip evidence is immutable. Corrections use controlled adjustments, supplementary runs or reversals; closed-period restrictions are enforced.
+7. Statutory rules are effective-dated and traceable to their source/review. Configurable rules alone do not establish statutory compliance.
+8. Required exit security controls, including access revocation where applicable, cannot be made optional merely by tenant preference.
+9. Reject invalid hierarchy cycles, conflicting effective dates, missing approvers, unrouteable workflows, incompatible category mappings and incomplete mandatory policies. Surface actionable configuration errors; never silently approve or skip.
+10. Do not invent rates, thresholds, reviewer chains, statutory values, training pass marks or other process parameters. If a required value/policy is missing, keep the capability in a safe unavailable/pending state and identify the missing configuration.
+11. This is an approved requirements baseline, not implementation evidence. HR remains PARTIAL until each capability has verified persistence, backend authorization, workflow, audit, negative tenant/branch/role tests and appropriate end-to-end acceptance.
+
+### 23.13 Configuration prerequisites before enabling processes
+
+Before enabling each process in production, provide validated tenant configuration for applicable rates, thresholds, leave entitlements, attendance rules, salary components, statutory parameters, appraisal scales, training pass criteria, document retention periods and approval profiles. Store these as governed configuration, not unreviewed hard-coded assumptions. Existing implementation findings and blockers in the HR implementation-status document remain open until independently verified.
