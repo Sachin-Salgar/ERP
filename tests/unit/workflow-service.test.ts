@@ -134,6 +134,21 @@ describe('WorkflowService generic document integration', () => {
     expect(transition).toHaveBeenCalledWith(context, { id: 'po', status: 'APPROVED', expectedVersion: 2 });
   });
 
+  it('requires an active Workflow definition when requested by the document owner', async () => {
+    const handler = vi.fn();
+    const { service: workflow } = service({
+      getActiveDefinition: vi.fn().mockResolvedValue(null),
+    } as unknown as WorkflowRepository);
+    workflow.registerDocumentHandler('HR_RECRUITMENT_REQUISITION', handler);
+
+    await expect(
+      workflow.onDocumentSubmitted(context, 'HR_RECRUITMENT_REQUISITION', 'requisition', 1, 'submit-key', {
+        requireActiveDefinition: true,
+      }),
+    ).rejects.toThrow('active branch-specific Workflow configuration is required for this document');
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('fails closed when an unconfigured non-Procurement document has no active workflow', async () => {
     const transition = vi.fn();
     const { service: workflow } = service({

@@ -144,7 +144,46 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       }),
     ).rejects.toThrow('APPROVED requisition');
 
-    await hrService.applyWorkflowDecision(ctx, 'HR_RECRUITMENT_REQUISITION', draftReq.id, 'APPROVED');
+    const recruitmentWorkflow = value.app.workflowService;
+    const financialYearId = (
+      await value.adminPool.query<{ id: string }>(
+        `SELECT id FROM financial_years WHERE tenant_id=$1 AND is_active=true AND is_deleted=false LIMIT 1`,
+        [tenant.tenantId],
+      )
+    ).rows[0].id;
+    const workflowContext = { ...ctx, financialYearId };
+    const unconfiguredSubmission = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/requisitions/${draftReq.id}/submit`,
+      headers: headers(token, tenant.tenantId),
+      payload: { expectedVersion: 1 },
+    });
+    expect(unconfiguredSubmission.statusCode).toBe(400);
+    expect(unconfiguredSubmission.json().error.message).toContain(
+      'active branch-specific Workflow configuration is required',
+    );
+    expect((await hrService.get(ctx, 'requisitions', draftReq.id)).status).toBe('DRAFT');
+
+    const recruitmentDefinition = await recruitmentWorkflow.createDefinition(workflowContext, {
+      documentType: 'HR_RECRUITMENT_REQUISITION',
+      name: 'Explicit no-approval recruitment policy',
+      approvalRequired: false,
+      allowCorrection: false,
+      allowDelegation: false,
+      levels: [],
+    });
+    await recruitmentWorkflow.validateDefinition(workflowContext, recruitmentDefinition.versionId);
+    await recruitmentWorkflow.activateDefinition(workflowContext, recruitmentDefinition.versionId);
+    const requisitionSubmission = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/requisitions/${draftReq.id}/submit`,
+      headers: headers(token, tenant.tenantId),
+      payload: { expectedVersion: 1 },
+    });
+    expect(requisitionSubmission.statusCode).toBe(200);
+    expect(requisitionSubmission.json().workflow.result.status).toBe('APPROVED');
+    expect((await hrService.get(ctx, 'requisitions', draftReq.id)).status).toBe('APPROVED');
+
     const app = await hrService.create(ctx, 'applications', {
       candidate_id: cand.id,
       requisition_id: draftReq.id,

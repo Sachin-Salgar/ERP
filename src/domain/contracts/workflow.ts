@@ -132,6 +132,7 @@ export interface ProcurementWorkflowPort {
     documentId: string,
     expectedVersion: number,
     operationKey: string,
+    options?: { requireActiveDefinition?: boolean },
   ): Promise<{ status: string }>;
   onPurchaseOrderSubmitted(context: ProcurementContext, purchaseOrderId: string, expectedVersion: number, operationKey: string): Promise<{ status: string }>;
   transitionPurchaseOrder(context: ProcurementContext, purchaseOrderId: string, status: 'APPROVED' | 'REJECTED' | 'DRAFT', expectedVersion: number): Promise<unknown>;

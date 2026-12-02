@@ -382,7 +382,10 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               HrStatusBadge(status: status),
-              if (const {'DRAFT', 'CORRECTION'}.contains(status))
+              if (const {'DRAFT', 'CORRECTION'}.contains(status) &&
+                  widget.auth.hasPermission(
+                    'hr.recruitment_requisition.update',
+                  ))
                 IconButton(
                   tooltip: 'Submit requisition for approval',
                   icon: const Icon(Icons.approval),

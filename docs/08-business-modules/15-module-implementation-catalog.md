@@ -197,6 +197,16 @@ pending: local integration setup stopped because the configured admin database
 lacks `erp_app`; no database or role provisioning was attempted. HR remains
 PARTIAL pending CI verification and all other open HR acceptance criteria.
 
+**HR-REC-APP-01 update (2026-12-02):** HR requisition submission now fails
+closed without an active branch-specific Workflow definition; approval-disabled
+behavior requires an explicit active definition. The focused Workflow unit test
+passes. Flutter hides submission without update permission and reports missing
+configuration; focused screen tests and analysis pass. PostgreSQL verification
+and recruitment-specific approver task discovery/decision UX remain pending.
+The Workflow API has no assignee-scoped task inbox; rejection/cancellation
+policy and task-discovery contracts remain undefined. No approval hierarchy is
+inferred.
+
 ## Core Enterprise / Identity and Access
 
 Core Enterprise owns the platform security and tenant boundary:

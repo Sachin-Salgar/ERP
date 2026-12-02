@@ -90,11 +90,15 @@ export class WorkflowService implements ProcurementWorkflowPort {
     documentId: string,
     expectedVersion: number,
     operationKey: string,
+    options: { requireActiveDefinition?: boolean } = {},
   ) {
     const sourceModule = this.sourceModule(documentType);
     await this.assertModuleEnabled(context.tenantId, sourceModule);
     const definition = await this.repository.getActiveDefinition(context.tenantId, context.branchId, sourceModule, documentType);
     if (!definition) {
+      if (options.requireActiveDefinition) {
+        throw new ValidationError('An active branch-specific Workflow configuration is required for this document.');
+      }
       await this.applyDocumentStatus(context, sourceModule, documentType, documentId, 'APPROVED', expectedVersion);
       return { status: 'APPROVED' };
     }

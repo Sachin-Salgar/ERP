@@ -504,6 +504,92 @@ void main() {
     expect(find.text('Payroll calculated'), findsNothing);
   });
 
+  testWidgets('hides requisition submission without update permission', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const ['hr.recruitment_requisition.read'],
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'items': [
+              {'id': 'requisition-1', 'status': 'DRAFT'},
+            ],
+            'total': 1,
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.recruitment),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Submit requisition for approval'), findsNothing);
+  });
+
+  testWidgets('shows missing recruitment Workflow configuration errors', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const [
+        'hr.recruitment_requisition.read',
+        'hr.recruitment_requisition.update',
+      ],
+      client: MockClient((request) async {
+        if (request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'An active branch-specific Workflow configuration is required for this document.',
+              },
+            }),
+            400,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {'id': 'requisition-1', 'status': 'DRAFT'},
+            ],
+            'total': 1,
+          }),
+          200,
+        );
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.recruitment),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Submit requisition for approval'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('active branch-specific Workflow configuration'),
+      findsOneWidget,
+    );
+    expect(find.text('Requisition submitted for approval'), findsNothing);
+  });
+
   testWidgets('requires release permission for batch payslip release', (
     tester,
   ) async {

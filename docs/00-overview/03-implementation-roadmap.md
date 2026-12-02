@@ -226,6 +226,19 @@ unverified until the PostgreSQL integration test passes in the isolated CI
 environment. Next work remains CI verification of this task, followed by the
 independent HR gaps below.
 
+**HR-REC-APP-01 update — 2026-12-02 (implementation in progress):** The
+shared Workflow engine now rejects HR recruitment requisition submission when
+no active branch-specific definition exists; an explicitly approval-disabled
+definition remains the opt-in path to proceed without human approval. A
+focused Workflow unit test passes. Flutter now hides submission without
+requisition-update permission and displays the configuration error; focused
+screen tests and analysis pass. PostgreSQL verification and the
+recruitment-specific approver task discovery/decision UX remain pending. The
+Workflow API exposes instances by document filter and decisions by known IDs,
+but no assignee-scoped task inbox; do not substitute a broad instance list.
+Rejection/cancellation policy and task-discovery contracts need definition; no
+approval hierarchy or policy has been invented.
+
 **Current branch update — 2026-12-02 (CI validated):**
 Workflow permission grouping is aligned with the separate `workflow` catalog
 module through the seed correction, additive migration

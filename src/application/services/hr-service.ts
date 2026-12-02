@@ -1087,7 +1087,14 @@ export class HrService {
         throw new ValidationError('Submitted HR record has no active workflow instance.');
       }
       const operationKey = `hr:${workflowType}:${id}:submission:${instances.length + 1}`;
-      const result = await workflow.onDocumentSubmitted(c as any, workflowType, id, expectedVersion, operationKey);
+      const result = await workflow.onDocumentSubmitted(
+        c as any,
+        workflowType,
+        id,
+        expectedVersion,
+        operationKey,
+        kind === 'requisitions' ? { requireActiveDefinition: true } : undefined,
+      );
       if (result.status !== 'APPROVED') {
         await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
           client.query(`UPDATE public.${meta.table} SET status=$1 WHERE id=$2 AND tenant_id=$3`, [
