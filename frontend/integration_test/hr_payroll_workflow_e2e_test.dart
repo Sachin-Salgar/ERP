@@ -262,7 +262,7 @@ void main() {
         (row) => row['employee_id'] == employeeId,
       );
       expect(payslip['payroll_run_id'], equals(runId));
-      expect(payslip['status'], equals('CALCULATED'));
+      expect(payslip['status'], equals('DRAFT'));
       expect(num.parse(payslip['gross'].toString()), equals(5000));
       expect(num.parse(payslip['deductions'].toString()), equals(0));
       expect(num.parse(payslip['net'].toString()), equals(5000));
