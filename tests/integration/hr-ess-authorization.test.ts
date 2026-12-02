@@ -26,6 +26,7 @@ const payslipReleasePermissions = [
 
 describe('HR ESS authorization proof', () => {
   let value: Awaited<ReturnType<typeof fixture>>;
+  const batchReleaseErrors: Array<{ requestId: string; error: unknown }> = [];
 
   afterAll(async () => {
     if (value) await closeFixture(value);
@@ -33,6 +34,11 @@ describe('HR ESS authorization proof', () => {
 
   it('limits ESS to the linked employee and enforces manager and entitlement scope', async () => {
     value = await fixture();
+    value.app.addHook('onError', async (request, _reply, error) => {
+      if (/^\/api\/v1\/hr\/payroll-runs\/[^/]+\/payslips\/release$/.test(request.url)) {
+        batchReleaseErrors.push({ requestId: request.id, error });
+      }
+    });
     const bootstrap = new TenantBootstrapService(
       new PostgresPlatformRepository(value.pool),
       new BcryptPasswordHasher(),
@@ -324,6 +330,87 @@ describe('HR ESS authorization proof', () => {
         })
       ).statusCode,
     ).toBe(400);
+
+    const batchPayslipIds = [initialPayslipA.payslipId, initialPayslipB.payslipId].sort();
+    const triggerSuffix = uuidV7().replace(/-/g, '');
+    const triggerFunction = `public.test_fail_hr_payslip_release_${triggerSuffix}`;
+    const triggerName = `test_fail_hr_payslip_release_${triggerSuffix}`;
+    const failedPayslipId = batchPayslipIds[1];
+    let failedBatchRelease: Awaited<ReturnType<typeof value.app.inject>> | undefined;
+    try {
+      await value.adminPool.query(`
+          CREATE FUNCTION ${triggerFunction}() RETURNS trigger
+          LANGUAGE plpgsql AS $$
+          BEGIN
+            IF NEW.payslip_id = '${failedPayslipId}'::uuid THEN
+              RAISE EXCEPTION 'Injected payslip release history failure.'
+                USING ERRCODE = 'P0001';
+            END IF;
+            RETURN NEW;
+          END;
+          $$`);
+      await value.adminPool.query(`
+          CREATE TRIGGER ${triggerName}
+          BEFORE INSERT ON public.hr_payslip_release_history
+          FOR EACH ROW EXECUTE FUNCTION ${triggerFunction}()`);
+      failedBatchRelease = await value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/payroll-runs/${initialPayslipA.runId}/payslips/release`,
+        headers: tenantHeaders,
+        payload: { payslipIds: [initialPayslipA.payslipId, initialPayslipB.payslipId] },
+      });
+      expect(failedBatchRelease.statusCode).toBe(500);
+      const errorResponse = failedBatchRelease.json();
+      expect(errorResponse.error).toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal Server Error',
+      });
+      expect(JSON.stringify(errorResponse)).not.toContain('Injected payslip release history failure.');
+      expect(JSON.stringify(errorResponse)).not.toContain('P0001');
+      expect(JSON.stringify(errorResponse)).not.toContain(initialPayslipA.payslipId);
+      expect(JSON.stringify(errorResponse)).not.toContain(initialPayslipB.payslipId);
+      const observedFailure = batchReleaseErrors[batchReleaseErrors.length - 1];
+      expect(observedFailure?.requestId).toBe(errorResponse.error.requestId);
+      expect(observedFailure?.error).toBeInstanceOf(AggregateError);
+      if (!(observedFailure?.error instanceof AggregateError)) {
+        throw new Error('Expected the batch release failure to retain its callback and cleanup errors.');
+      }
+      expect(observedFailure.error.errors[0]).toMatchObject({
+        message: 'Injected payslip release history failure.',
+        code: 'P0001',
+      });
+      expect(observedFailure.error.errors[1]).toMatchObject({
+        message: expect.stringContaining('current transaction is aborted'),
+      });
+      const failedReleaseState = await value.adminPool.query<{
+        id: string;
+        status: string;
+        releaseVersion: number;
+      }>(
+        `SELECT id,status,release_version AS "releaseVersion"
+             FROM hr_payslips WHERE tenant_id=$1 AND id=ANY($2::uuid[]) ORDER BY id`,
+        [tenant.tenantId, batchPayslipIds],
+      );
+      expect(failedReleaseState.rows).toEqual(
+        batchPayslipIds.map((id) => ({ id, status: 'FINALIZED', releaseVersion: 0 })),
+      );
+      const failedHistory = await value.adminPool.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM hr_payslip_release_history
+            WHERE tenant_id=$1 AND payslip_id=ANY($2::uuid[])`,
+        [tenant.tenantId, batchPayslipIds],
+      );
+      expect(failedHistory.rows[0]?.count).toBe(0);
+      const failedAudit = await value.adminPool.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_events
+            WHERE tenant_id=$1 AND action='hr.payslip.released' AND resource_id=ANY($2::varchar[])`,
+        [tenant.tenantId, batchPayslipIds],
+      );
+      expect(failedAudit.rows[0]?.count).toBe(0);
+    } finally {
+      await value.adminPool.query(`DROP TRIGGER IF EXISTS ${triggerName} ON public.hr_payslip_release_history`);
+      await value.adminPool.query(`DROP FUNCTION IF EXISTS ${triggerFunction}()`);
+    }
+
     const batchRelease = await value.app.inject({
       method: 'POST',
       url: `/api/v1/hr/payroll-runs/${initialPayslipA.runId}/payslips/release`,

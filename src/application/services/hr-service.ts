@@ -2140,7 +2140,7 @@ export class HrService {
             `INSERT INTO public.hr_payslip_release_history
                (id,tenant_id,payslip_id,payroll_run_id,payroll_period_id,employee_id,event_type,
                 release_version,document_version,actor_user_id,policy_version,authorization_context,snapshot)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb)`,
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb)`,
             [
               uuidV7(),
               c.tenantId,
