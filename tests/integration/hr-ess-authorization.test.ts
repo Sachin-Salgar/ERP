@@ -522,7 +522,14 @@ describe('HR ESS authorization proof', () => {
       url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/versions/2/release`,
       headers: tenantHeaders,
     });
-    expect(correctedRelease.statusCode).toBe(200);
+    expect(
+      correctedRelease.statusCode,
+      JSON.stringify({
+        code: correctedRelease.json().error?.code,
+        message: correctedRelease.json().error?.message,
+        requestId: correctedRelease.json().error?.requestId,
+      }),
+    ).toBe(200);
     expect(correctedRelease.json().payslip).toMatchObject({
       status: 'RELEASED',
       documentVersion: 2,
