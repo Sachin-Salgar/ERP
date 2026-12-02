@@ -209,6 +209,23 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
+**Current branch update — 2026-12-02 (HR-PAY-SAL-01 implemented; PostgreSQL verification pending):**
+Payroll calculation now rejects an active employee unless exactly one salary
+assignment covers the complete payroll period. Missing, partial-period, and
+overlapping assignments are reported before existing payslips are replaced;
+payroll validation records blocking employee-specific issues and close
+rechecks assignments. No proration or zero-pay policy is inferred. Regression
+coverage includes the API validation response, invalid assignment cases,
+unchanged draft payroll state, validation failure, and stale-assignment close
+rejection. Backend typecheck and targeted ESLint pass; the HR Flutter screen
+test passes with a clear calculation-error assertion. The focused PostgreSQL
+integration command did not reach the test: setup stopped while applying
+migrations because the configured admin database lacks role `erp_app`. No role
+or database provisioning was attempted. Keep HR-PAY-SAL-01 IMPLEMENTED but
+unverified until the PostgreSQL integration test passes in the isolated CI
+environment. Next work remains CI verification of this task, followed by the
+independent HR gaps below.
+
 **Current branch update — 2026-12-02 (CI validated):**
 Workflow permission grouping is aligned with the separate `workflow` catalog
 module through the seed correction, additive migration
@@ -764,19 +781,22 @@ Audit findings:
 - **Remaining:** this security invariant does not establish approval-required
   recruitment acceptance or complete HR workflow UX. HR-E2E-09 remains next.
 
-### Payroll audit finding HR-PAY-01 — Active employees without salary
+### HR-PAY-SAL-01 — Active employees without a valid salary assignment
 
-- **Priority / state:** P1 — business rule unresolved; no behavior change made.
-- **Evidence:** `HrService.calculatePayroll` uses a left join to effective
-  salary assignments, substitutes zero when none exists, and creates a payslip
-  for every active employee in the tenant.
-- **Risk / decision required:** a payroll run can contain zero-gross payslips
-  for active employees without an effective salary. The authoritative HR
-  architecture does not specify whether those employees should be excluded,
-  block the run, or receive a zero-valued payslip.
-- **Acceptance:** obtain the product owner's rule, then add a focused
-  PostgreSQL regression case for the selected behavior. HR-E2E-06 isolates a
-  properly salaried employee and does not claim to verify this policy.
+- **Priority / state:** P1 — IMPLEMENTED; PostgreSQL verification pending.
+- **Decision:** calculation fails closed for an active employee without
+  exactly one salary assignment covering the entire payroll period. Partial
+  coverage and overlapping assignments also block calculation; no proration
+  or zero-pay policy is inferred.
+- **Implementation:** validation occurs before existing payslips are replaced
+  and identifies affected employee numbers. API, missing/partial/overlap, and
+  unchanged-draft-state regression assertions have been added.
+- **Local verification:** backend typecheck, targeted ESLint, and Flutter
+  payroll error-display tests pass. The focused PostgreSQL integration command
+  stopped during setup because the configured admin database lacks the
+  `erp_app` role; the test body did not execute and no role/database changes
+  were attempted. The exact-commit CI PostgreSQL result is still required
+  before this item can be marked verified.
 
 Audit Query is not a pending implementation unit: the bounded API and the
 Security Administration UI filters and pagination are implemented. The

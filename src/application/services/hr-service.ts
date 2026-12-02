@@ -32,6 +32,14 @@ export interface HrContext {
 }
 type HrRecord = Record<string, unknown> & { id: string };
 type HrEmployeeFieldAccess = { personal: boolean; bank: boolean; government: boolean };
+type PayrollEmployeeSalary = {
+  id: string;
+  employee_no: string;
+  assignment_count: number | string;
+  covering_assignment_count: number | string;
+  gross: number | string | null;
+  component_values: Record<string, unknown>;
+};
 export const HR_PERMISSION_INVENTORY = [
   'hr.employee',
   'hr.department',
@@ -318,6 +326,60 @@ export class HrService {
     private audit: AuditLogger,
     private workflow?: Pick<WorkflowService, 'onDocumentSubmitted' | 'listInstances'>,
   ) {}
+
+  private async payrollEmployeeSalaryAssignments(
+    client: PoolClient,
+    tenantId: string,
+    periodStart: string | Date,
+    periodEnd: string | Date,
+  ): Promise<PayrollEmployeeSalary[]> {
+    const result = await client.query<PayrollEmployeeSalary>(
+      `SELECT e.id,e.employee_no,
+              COALESCE(es.assignment_count,0)::int AS assignment_count,
+              COALESCE(es.covering_assignment_count,0)::int AS covering_assignment_count,
+              es.gross_monthly AS gross,
+              COALESCE(es.component_values,'{}'::jsonb) AS component_values
+         FROM public.hr_employees e
+         LEFT JOIN LATERAL(
+           SELECT COUNT(*) AS assignment_count,
+                  COUNT(*) FILTER (
+                    WHERE x.effective_from <= $1
+                      AND (x.effective_to IS NULL OR x.effective_to >= $2)
+                  ) AS covering_assignment_count,
+                  MAX(x.gross_monthly) FILTER (
+                    WHERE x.effective_from <= $1
+                      AND (x.effective_to IS NULL OR x.effective_to >= $2)
+                  ) AS gross_monthly,
+                  (ARRAY_AGG(x.component_values ORDER BY x.effective_from DESC) FILTER (
+                    WHERE x.effective_from <= $1
+                      AND (x.effective_to IS NULL OR x.effective_to >= $2)
+                  ))[1] AS component_values
+             FROM public.hr_employee_salary x
+            WHERE x.employee_id=e.id AND x.tenant_id=e.tenant_id
+              AND x.effective_from <= $2 AND (x.effective_to IS NULL OR x.effective_to >= $1)
+         ) es ON true
+        WHERE e.tenant_id=$3 AND e.is_deleted=false AND e.employment_status='ACTIVE'`,
+      [periodStart, periodEnd, tenantId],
+    );
+    return result.rows;
+  }
+
+  private invalidPayrollSalaryAssignments(employees: PayrollEmployeeSalary[]) {
+    return employees.filter(
+      (employee) => Number(employee.assignment_count) !== 1 || Number(employee.covering_assignment_count) !== 1,
+    );
+  }
+
+  private payrollSalaryAssignmentError(employees: PayrollEmployeeSalary[], operation = 'calculation') {
+    const employeeNumbers = employees.slice(0, 10).map((employee) => employee.employee_no);
+    const remaining = employees.length > employeeNumbers.length ? ', and others' : '';
+    return new ValidationError(
+      `Payroll ${operation} blocked: each active employee must have exactly one salary assignment covering the entire payroll period. Review salary assignments for: ` +
+        employeeNumbers.join(', ') +
+        remaining +
+        '.',
+    );
+  }
 
   private async authPermission(c: HrContext, permissionKey: string, requireBranch = false) {
     if (!isUuid(c.tenantId) || !isUuid(c.userId)) {
@@ -1293,21 +1355,11 @@ export class HrService {
       if (['SUBMITTED', 'APPROVED', 'CLOSED', 'REVERSED'].includes(run.status)) {
         throw new ValidationError('Submitted, approved, closed, or reversed payroll cannot be recalculated.');
       }
-      const emps = (
-        await client.query(
-          `SELECT e.id, COALESCE(es.gross_monthly,0) gross, COALESCE(es.component_values,'{}') component_values
-             FROM public.hr_employees e
-             LEFT JOIN LATERAL(
-               SELECT gross_monthly, component_values
-                 FROM public.hr_employee_salary x
-                WHERE x.employee_id=e.id AND x.tenant_id=e.tenant_id
-                  AND x.effective_from <= $2 AND (x.effective_to IS NULL OR x.effective_to >= $1)
-                ORDER BY x.effective_from DESC LIMIT 1
-             ) es ON true
-            WHERE e.tenant_id=$3 AND e.is_deleted=false AND e.employment_status='ACTIVE'`,
-          [run.period_start, run.period_end, c.tenantId],
-        )
-      ).rows;
+      const emps = await this.payrollEmployeeSalaryAssignments(client, c.tenantId, run.period_start, run.period_end);
+      const invalidSalaryAssignments = this.invalidPayrollSalaryAssignments(emps);
+      if (invalidSalaryAssignments.length > 0) {
+        throw this.payrollSalaryAssignmentError(invalidSalaryAssignments);
+      }
       await client.query('DELETE FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
         runId,
         c.tenantId,
@@ -2194,13 +2246,27 @@ export class HrService {
     if (!isUuid(runId)) throw new ValidationError('Invalid payroll run id.');
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const existingRun = (
-        await client.query('SELECT * FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [
-          runId,
-          c.tenantId,
-        ])
+        await client.query(
+          `SELECT r.*,p.period_start,p.period_end
+             FROM public.hr_payroll_runs r
+             JOIN public.hr_payroll_periods p ON p.id=r.payroll_period_id AND p.tenant_id=r.tenant_id
+            WHERE r.id=$1 AND r.tenant_id=$2 FOR UPDATE OF r`,
+          [runId, c.tenantId],
+        )
       ).rows[0];
       if (!existingRun || existingRun.status !== 'APPROVED') {
         throw new ValidationError('Payroll run must be APPROVED before closing.');
+      }
+      const invalidSalaryAssignments = this.invalidPayrollSalaryAssignments(
+        await this.payrollEmployeeSalaryAssignments(
+          client,
+          c.tenantId,
+          existingRun.period_start,
+          existingRun.period_end,
+        ),
+      );
+      if (invalidSalaryAssignments.length > 0) {
+        throw this.payrollSalaryAssignmentError(invalidSalaryAssignments, 'closing');
       }
       if (existingRun.validation_status === 'FAILED') {
         throw new ValidationError('Payroll run failed validation and cannot be closed.');
@@ -3141,15 +3207,32 @@ export class HrService {
     await this.auth(c, 'payroll', 'calculate');
     if (!isUuid(runId)) throw new ValidationError('Invalid payroll run id.');
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const run = (
+        await client.query(
+          `SELECT r.*,p.period_start,p.period_end
+             FROM public.hr_payroll_runs r
+             JOIN public.hr_payroll_periods p ON p.id=r.payroll_period_id AND p.tenant_id=r.tenant_id
+            WHERE r.id=$1 AND r.tenant_id=$2`,
+          [runId, c.tenantId],
+        )
+      ).rows[0];
+      if (!run) throw new NotFoundError('Payroll run not found.');
+      const invalidSalaryAssignments = this.invalidPayrollSalaryAssignments(
+        await this.payrollEmployeeSalaryAssignments(client, c.tenantId, run.period_start, run.period_end),
+      );
       await client.query('DELETE FROM public.hr_payroll_validation_results WHERE payroll_run_id=$1 AND tenant_id=$2', [
         runId,
         c.tenantId,
       ]);
       const issues: Array<[string, string, string, string | null]> = [];
-      const run = (
-        await client.query('SELECT * FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2', [runId, c.tenantId])
-      ).rows[0];
-      if (!run) throw new NotFoundError('Payroll run not found.');
+      for (const employee of invalidSalaryAssignments) {
+        issues.push([
+          'ERROR',
+          'SALARY_ASSIGNMENT_INVALID',
+          `Exactly one salary assignment must cover the entire payroll period for ${employee.employee_no}.`,
+          employee.id,
+        ]);
+      }
       if (Number(run.net_total) < 0) {
         issues.push(['ERROR', 'NEGATIVE_NET', 'Payroll net total cannot be negative', null]);
       }

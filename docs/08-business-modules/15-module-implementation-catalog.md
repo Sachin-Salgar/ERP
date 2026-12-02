@@ -188,6 +188,15 @@ A feature appearing in an architecture document is not treated as proof that it 
 | BI & Analytics | Reporting, dashboards, KPIs, analytical storage, self-service, forecasting, enterprise reporting, AI-assisted analytics | Architecture-only; operational reporting foundations exist elsewhere | BI architecture + module reporting services |
 | Workflow/BPM | Canonical workflow definitions, versions, instances, tasks, decisions, delegation/escalation foundations | Implemented foundation; bounded integration | workflow-service, Workflow routes/repository, migrations, ADR-0043; Workflow is non-core and opt-in for new tenants. Application bootstrap and the database trigger enable only `is_core=true` modules; migration 0030 affects future tenants only. Workflow permissions are grouped under `workflow` by migration `0029_workflow_permission_module_group`. Migration `0032_workflow_source_module` derives and persists source-module ownership for approved Purchase, HR and Sales document types; reads/actions are filtered by the owning module's tenant entitlement, with retained state suspended during disablement and accessible again after re-enablement. Unknown legacy document types fail migration closed. Backend CI [run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789) passed 32 PostgreSQL integration files / 46 tests and all eight configured Browser E2E steps on `c006a51a97b319caa652ddfa41f69de13b0c615d`. |
 
+**HR-PAY-SAL-01 update (2026-12-02):** Payroll calculation now fails closed for
+missing, partial-period, or overlapping salary assignments before payslip
+replacement; payroll validation records blocking employee-specific issues and
+payroll close rechecks assignment validity. Typecheck, targeted lint, and the
+Flutter payroll error-display test pass. PostgreSQL verification remains
+pending: local integration setup stopped because the configured admin database
+lacks `erp_app`; no database or role provisioning was attempted. HR remains
+PARTIAL pending CI verification and all other open HR acceptance criteria.
+
 ## Core Enterprise / Identity and Access
 
 Core Enterprise owns the platform security and tenant boundary:

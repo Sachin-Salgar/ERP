@@ -458,6 +458,52 @@ void main() {
     expect(find.text('Submit Approval'), findsNothing);
   });
 
+  testWidgets('shows payroll salary-assignment validation failures', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      client: MockClient((request) async {
+        if (request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'Payroll calculation blocked: each active employee must have exactly one salary assignment covering the entire payroll period. Review salary assignments for: EMP-001.',
+              },
+            }),
+            400,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {'id': 'payroll-run-1', 'status': 'DRAFT'},
+            ],
+            'total': 1,
+          }),
+          200,
+        );
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.payroll),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calculate'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Payroll calculation blocked:'), findsOneWidget);
+    expect(find.text('Payroll calculated'), findsNothing);
+  });
+
   testWidgets('requires release permission for batch payslip release', (
     tester,
   ) async {

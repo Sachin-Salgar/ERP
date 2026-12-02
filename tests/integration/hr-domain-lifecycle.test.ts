@@ -206,5 +206,126 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     });
     expect(statusRes.statusCode).toBe(200);
     expect(statusRes.json().employee.employment_status).toBe('SUSPENDED');
+
+    const employeeWithoutSalary = await hrService.create(ctx, 'employees', {
+      employee_no: 'EMP-DOM-NOSAL',
+      first_name: 'Missing',
+      last_name: 'Salary',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: tenant.branchId,
+    });
+    const validationPeriod = await hrService.create(ctx, 'payrollPeriods', {
+      code: '2026-10-DOM',
+      period_start: '2026-10-01',
+      period_end: '2026-10-31',
+    });
+    const validationRun = await hrService.create(ctx, 'payrollRuns', {
+      payroll_period_id: validationPeriod.id,
+    });
+    const blockedCalculation = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payroll-runs/${validationRun.id}/calculate`,
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(blockedCalculation.statusCode).toBe(400);
+    expect(blockedCalculation.json().error.message).toContain('EMP-DOM-NOSAL');
+    expect(blockedCalculation.json().error.message).toContain('covering the entire payroll period');
+
+    const salaryValidation = await hrService.validatePayroll(ctx, validationRun.id);
+    expect(salaryValidation.status).toBe('FAILED');
+    expect(salaryValidation.issues).toContainEqual(
+      expect.arrayContaining(['ERROR', 'SALARY_ASSIGNMENT_INVALID', expect.stringContaining('EMP-DOM-NOSAL')]),
+    );
+
+    await hrService.create(ctx, 'employeeSalary', {
+      employee_id: employeeWithoutSalary.id,
+      salary_structure_id: structure.id,
+      effective_from: '2026-10-15',
+      gross_monthly: 25000,
+    });
+    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow(
+      'covering the entire payroll period',
+    );
+
+    await hrService.create(ctx, 'employeeSalary', {
+      employee_id: employeeWithoutSalary.id,
+      salary_structure_id: structure.id,
+      effective_from: '2026-10-01',
+      effective_to: '2026-10-20',
+      gross_monthly: 24000,
+    });
+    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow('exactly one salary assignment');
+
+    const payrollState = await value.adminPool.query<{ status: string; payslips: number }>(
+      `SELECT r.status,
+              (SELECT count(*)::int
+                 FROM public.hr_payslips p
+                WHERE p.payroll_run_id=r.id AND p.tenant_id=r.tenant_id) AS payslips
+         FROM public.hr_payroll_runs r
+        WHERE r.id=$1 AND r.tenant_id=$2`,
+      [validationRun.id, tenant.tenantId],
+    );
+    expect(payrollState.rows[0]).toEqual({ status: 'DRAFT', payslips: 0 });
+
+    await value.adminPool.query('DELETE FROM public.hr_employee_salary WHERE tenant_id=$1 AND employee_id=$2', [
+      tenant.tenantId,
+      employeeWithoutSalary.id,
+    ]);
+    await hrService.create(ctx, 'employeeSalary', {
+      employee_id: employeeWithoutSalary.id,
+      salary_structure_id: structure.id,
+      effective_from: '2026-10-01',
+      gross_monthly: 25000,
+    });
+    await hrService.calculatePayroll(ctx, validationRun.id);
+    await value.adminPool.query(
+      `UPDATE public.hr_employee_salary
+          SET effective_to='2026-10-15'
+        WHERE tenant_id=$1 AND employee_id=$2`,
+      [tenant.tenantId, employeeWithoutSalary.id],
+    );
+    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow(
+      'covering the entire payroll period',
+    );
+    const recalculationState = await value.adminPool.query<{
+      status: string;
+      payslips: number;
+    }>(
+      `SELECT r.status,
+              (SELECT count(*)::int
+                 FROM public.hr_payslips p
+                WHERE p.payroll_run_id=r.id AND p.tenant_id=r.tenant_id) AS payslips
+         FROM public.hr_payroll_runs r
+        WHERE r.id=$1 AND r.tenant_id=$2`,
+      [validationRun.id, tenant.tenantId],
+    );
+    expect(recalculationState.rows[0]).toEqual({
+      status: 'CALCULATED',
+      payslips: 1,
+    });
+    await value.adminPool.query(
+      `UPDATE public.hr_employee_salary
+          SET effective_to=NULL
+        WHERE tenant_id=$1 AND employee_id=$2`,
+      [tenant.tenantId, employeeWithoutSalary.id],
+    );
+    await hrService.calculatePayroll(ctx, validationRun.id);
+    await hrService.validatePayroll(ctx, validationRun.id);
+    await hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_RUN', validationRun.id, 'APPROVED');
+    await value.adminPool.query(
+      `UPDATE public.hr_employee_salary
+          SET effective_to='2026-10-15'
+        WHERE tenant_id=$1 AND employee_id=$2`,
+      [tenant.tenantId, employeeWithoutSalary.id],
+    );
+    await expect(hrService.closePayroll(ctx, validationRun.id)).rejects.toThrow('Payroll closing blocked');
+
+    const unclosedRun = await value.adminPool.query<{ status: string }>(
+      'SELECT status FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2',
+      [validationRun.id, tenant.tenantId],
+    );
+    expect(unclosedRun.rows[0].status).toBe('APPROVED');
   });
 });
