@@ -57,7 +57,10 @@ behavior only; existing tenant grants remain untouched. The approved HR
 architecture requires HR to be optional. Migration 0031 corrects HR's catalog
 classification without changing existing grants; future tenants therefore
 receive core modules only, while HR and Workflow require explicit tenant
-entitlement. This implementation slice is awaiting PostgreSQL CI validation.
+entitlement. Backend CI run
+[46820029261](https://github.com/Sachin-Salgar/ERP/actions/runs/46820029261)
+passed the new PostgreSQL entitlement proof and all configured Browser E2E
+steps on commit `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`.
 HR Browser
 E2E test data uses run-specific keys and assertions scoped to each test's own
 records. ADR-0010 now explicitly establishes the selected core-only default,
@@ -220,17 +223,22 @@ behavior, and manual tenant seeding now align. Additive migration
 not rewrite existing entitlements. HR and Workflow are non-core; HR became
 optional through migration `0031_hr_optional_module`, which changes only the
 catalog flag and preserves existing grants. The CI E2E fixture explicitly
-grants HR while leaving its catalog classification optional. This branch's
-new PostgreSQL proof covers bootstrap exclusion, employee-independent ERP
-registration/login, access to other entitled modules, Finance posting replay,
-and HR enable/disable/data retention/re-enable; the local database test is
-blocked because `TEST_DATABASE_URL` is not configured. The earlier Backend CI
-run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
-validates prior core-only and Workflow changes only, not migration 0031.
-Migration recovery verification, typecheck, lint, unit tests, and build pass
-locally. Full Finance, Projects, and Assets workflows remain unavailable in
-the current application surface, and source-module access to HR Workflow
-instances remains to be verified.
+grants HR while leaving its catalog classification optional. Backend CI
+[run 46820029261](https://github.com/Sachin-Salgar/ERP/actions/runs/46820029261)
+passed on `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`: 31 PostgreSQL
+integration files / 45 tests, all eight configured Browser E2E steps, and the
+quality/typecheck/unit/build/Docker/security-audit jobs. The new proof covers
+bootstrap exclusion, employee-independent ERP registration/login, access to
+other entitled modules, Finance posting replay, and HR enable/disable/data
+retention/re-enable. Local PostgreSQL execution was unavailable because
+`TEST_DATABASE_URL` is not configured. Migration recovery verification,
+typecheck, lint, unit tests, and build pass locally. Full Finance, Projects,
+and Assets workflows remain unavailable in the current application surface.
+Workflow list/detail APIs still need source-module entitlement checks for
+HR-originated instances; the current Workflow schema has no source-module
+ownership field, so the mapping and migration contract need an authoritative
+decision. In-flight HR Workflow behavior when HR is disabled remains
+unresolved.
 
 **Next decision gate:** HR-E2E-09 remains blocked on an authoritative
 recruitment approval policy and approver-task UX contract. Payroll approval

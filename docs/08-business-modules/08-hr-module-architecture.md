@@ -569,14 +569,16 @@ receive HR automatically. Explicit tenant module management remains the path
 to enable or disable HR. The new PostgreSQL regression covers fresh bootstrap,
 ERP registration/login without an employee, disabled HR API denial, non-HR
 module operations, explicit enablement, non-destructive disablement, and
-re-enablement. Local typecheck, lint, unit, build, and migration-recovery
-checks pass; local PostgreSQL integration is pending because
-`TEST_DATABASE_URL` is not configured. This change follows the approved
-optional-HR requirement and does not infer a subscription-plan mapping.
-Backend CI
-[run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
-is prior evidence for core-only defaults and Workflow enable/disable; it does
-not validate migration `0031` or the new HR tests.
+re-enablement. Backend CI
+[run 46820029261](https://github.com/Sachin-Salgar/ERP/actions/runs/46820029261)
+passed on commit `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`: 31 PostgreSQL
+integration files / 45 tests and all eight configured Browser E2E steps,
+including the HR workflows. Quality, typecheck, unit, build, Docker, and
+dependency-audit jobs also passed. Local typecheck, lint, 249 unit tests,
+build, and migration-recovery checks pass; local PostgreSQL integration could
+not run because `TEST_DATABASE_URL` is not configured. This change follows
+the approved optional-HR requirement and does not infer a subscription-plan
+mapping.
 Workflow definition reads require `workflow.definition.read`; workflow
 instance list/detail reads require `workflow.task.read`; decisions require
 `workflow.task.decide`. These routes are tenant/branch-context scoped. The
@@ -1794,28 +1796,63 @@ The following rules are mandatory:
 11. Disabling HR must be safe and non-destructive. It must not delete employee, payroll, compliance or audit history. Re-enabling HR must restore access to retained data and resume only explicitly configured jobs/integrations.
 12. Test module absence/disablement against at least one representative workflow in every major non-HR module, including user registration/login, Sales, Purchasing, Inventory, Manufacturing and Finance. Include tenant bootstrap, migrations, API authorization, navigation, jobs and integration failure cases.
 
-**Implementation status — validation pending:** the additive migration
+**Implementation status — IMPLEMENTED — VERIFIED (tenant-entitlement slice; overall HR remains PARTIALLY IMPLEMENTED):** the additive migration
 `0031_hr_optional_module.sql` sets only `modules.is_core=false` for HR; it does
 not alter `tenant_modules`, so existing enabled and disabled tenant grants are
 preserved. Existing core-only bootstrap, tenant module management, and HR
-service entitlement checks are reused. The CI E2E fixture still explicitly
-grants HR while correctly classifying it as optional. `hr-module-proof.test.ts`
-now covers fresh-tenant exclusion, registration/login with no HR employee,
-HR API denial while disabled, CRM/Sales/Purchasing/Inventory/Manufacturing
-operations without HR, PostgreSQL-backed Finance posting/replay, explicit
-enablement, data retention while disabled, and re-enablement. Local
-PostgreSQL-backed execution is pending the configured `TEST_DATABASE_URL`;
-GitHub Actions validation must pass before this slice is marked verified.
+service entitlement checks are reused: `TenantBootstrapService` and
+`PostgresPlatformRepository` keep core-only bootstrap, `ModuleAccessService`
+owns explicit toggles, and `HrService.auth` / `authWorkflowCallback` enforce
+HR entitlement. The CI E2E fixture in `scripts/ci/seed-e2e.js` still
+explicitly grants HR while correctly classifying it as optional.
+`tests/integration/hr-module-proof.test.ts` covers fresh-tenant exclusion,
+registration/login with no HR employee, HR API denial while disabled,
+CRM/Sales/Purchasing/Inventory/Manufacturing operations without HR,
+PostgreSQL-backed Finance posting/replay, explicit enablement, data retention
+while disabled, and re-enablement. `permission-inventory.test.ts`,
+`hr-authorization-proof.test.ts`, `hr-domain-lifecycle.test.ts`, and
+`hr-workflow-replay.test.ts` now explicitly assert or grant HR where the test
+requires HR behavior. Local
+PostgreSQL-backed execution is unavailable because `TEST_DATABASE_URL` is not
+configured. The regression and migration passed Backend CI
+[run 46820029261](https://github.com/Sachin-Salgar/ERP/actions/runs/46820029261)
+on commit `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`.
+
+The same integration proof exposed and corrected a placeholder/lookup mismatch
+in the existing `PostgresFinanceRepository.postSalesDocument` adapter; the
+test now verifies the adapter's persisted posting and idempotent replay while
+HR is disabled. This is not a claim that the full Finance module is complete.
 
 The Finance proof covers the existing Sales posting adapter only, not the
 architecture-defined full Finance application surface. Finance remains
 architecture-defined without a full Finance service/route surface in the
 module catalog. Projects and Assets likewise have no implemented application
 surface in the reviewed code, so their core workflows cannot yet be exercised
-by this acceptance test. Workflow instance APIs are shared-platform routes;
-source-module visibility for HR-originated Workflow instances remains to be
-verified before claiming all HR integration data is inaccessible when HR is
-disabled.
+by this acceptance test. HR's registered Workflow decision callbacks check HR
+entitlement through `authWorkflowCallback`; however, shared Workflow list and
+detail APIs (`GET /workflow/instances` and `GET /workflow/instances/:id`) do
+not check the originating module entitlement. The current
+`WorkflowService.listInstances` and `getInstance` paths can therefore expose
+HR-originated workflow metadata to users entitled to Workflow while HR is
+disabled. The decision API is tenant/branch scoped but does not check HR
+entitlement before applying a Workflow decision; the registered HR callback
+does check entitlement. This remains an open module-isolation gap, including
+delegation/escalation behavior. The Workflow schema stores `document_type`
+but has no source-module ownership field; document types are also supplied to
+the shared service by module callers, so a safe source-module gate cannot be
+derived from the existing schema alone. A durable owner mapping and migration
+contract must be established before changing this shared platform boundary.
+The architecture does not specify whether in-flight HR Workflow tasks should
+be suspended or remain actionable during HR disablement; retained records
+must not be deleted.
+
+The existing Flutter `AuthService.hasModule`, `AppShell._navigationItems`,
+and `_RouteAuthorizationGate.build` consume `/auth/modules` and gate HR
+navigation and direct routes. No Flutter code changed for this migration; the
+current Browser E2E fixture explicitly enables HR, so an HR-disabled Flutter
+navigation/route regression is not yet demonstrated. No HR-specific scheduled
+job registration was found; the compliance sweep remains an authorized HR
+endpoint, and Workflow callbacks enforce HR entitlement.
 
 ### 24.10 Definition of complete
 

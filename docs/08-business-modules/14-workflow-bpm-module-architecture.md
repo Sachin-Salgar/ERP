@@ -294,16 +294,18 @@ subscription-plan data do not imply an entitlement, and no plan-to-module
 mapping is defined. The application bootstrap, tenant-insert database trigger,
 and custom-tenant seed path follow this selected policy. Workflow is a separate
 non-core catalog module and is therefore not enabled by default. HR is
-currently marked core by migration `0016`, so it remains enabled by default.
-Migration `0030_core_only_tenant_module_defaults` changes future tenant
-bootstrap behavior only; existing tenant grants are not rewritten. ADR-0010
-now authoritatively defines this core-only default and requires review when a
-module's `is_core` classification changes. The regression tests cover new-tenant defaults and explicit tenant-level
-enable/disable behavior. Local PostgreSQL validation was unavailable because
-`TEST_DATABASE_URL` is not configured. Backend CI
-[run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
-passed PostgreSQL integration (31 files/45 tests) and Browser E2E; Workflow
-remains optional for new tenants.
+non-core under migration `0031_hr_optional_module`, which corrects the
+classification introduced by `0016` without rewriting existing tenant grants.
+Migration `0030_core_only_tenant_module_defaults` continues to determine
+future bootstrap behavior from the catalog's core flag. ADR-0010 defines this
+core-only default and requires review when a module's `is_core`
+classification changes. Backend CI
+[run 46820029261](https://github.com/Sachin-Salgar/ERP/actions/runs/46820029261)
+passed PostgreSQL integration (31 files/45 tests) and all configured Browser
+E2E steps on commit `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`, including the
+new HR optional-entitlement proof. Local PostgreSQL validation remains
+unavailable because `TEST_DATABASE_URL` is not configured. Workflow and HR
+are both optional for new tenants.
 
 Module-local lifecycle/state transitions are not themselves considered separate workflow engines. A module may retain domain invariants and state transition logic, but configurable approval routing, human approval tasks, decision history, and approval policy must use the canonical Workflow/BPM capability.
 
