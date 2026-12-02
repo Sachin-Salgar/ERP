@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-02 (core-only entitlements, Workflow permission grouping and source-module isolation, HR Browser E2E isolation, and OpenSSL remediation; Backend CI verified)
+**Last reconciled:** 2026-12-02 (core-only entitlements, Workflow permission grouping and source-module isolation, HR Browser E2E isolation, OpenSSL remediation, and HR-INT-WF-01 transaction/recovery; Backend CI verified)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -248,27 +248,43 @@ passed PostgreSQL integration (32 files / 46 tests) and all eight configured
 Browser E2E steps,
 along with quality/typecheck/unit/build/Docker and dependency audits, on
 `c006a51a97b319caa652ddfa41f69de13b0c615d`. Local PostgreSQL execution remains
-unavailable because `TEST_DATABASE_URL` is not configured. This bounded
-entitlement change does not resolve HR-INT-WF-01's durable cross-service
-submission/recovery contract.
+unavailable because `TEST_DATABASE_URL` is not configured. At that entitlement
+checkpoint HR-INT-WF-01 remained open; its subsequent implementation and
+validation are recorded immediately below.
 
-**Current implementation slice — HR-INT-WF-01 (user-prioritized):** HR
-submission currently performs its record update and canonical Workflow
-creation through separate transaction contexts. The existing PostgreSQL
-`UnitOfWork` can provide one atomic boundary: the Procurement submission path
-already runs the business transition and Workflow call together, and tenant
-repositories, audit writes, and scheduler writes reuse that transaction
-context. Apply this established pattern to HR submission and prove rollback,
-retry/replay, callback ordering, and tenant/source-entitlement isolation. Do
-not add a new worker or messaging contract unless validation shows the shared
-transaction cannot meet the documented guarantees. No migration is expected
-for this bounded transaction-boundary change.
+**HR-INT-WF-01 — COMPLETED (bounded HR submission path):** HR submission,
+Workflow instance/tasks, HR submitted-state update, workflow submission audit,
+and escalation scheduling now run through the established shared PostgreSQL
+`UnitOfWork`. A failed operation before commit rolls back both domains;
+post-commit retry/restart reconciles the existing operation key and pinned
+workflow version without duplicate instance, audit, escalation job, or business
+transition. Workflow decision callbacks and their HR lifecycle effects share
+the UnitOfWork; duplicate decision replay does not repeat the callback or
+notifications. Tenant, branch, and HR source-module entitlement checks remain
+enforced. No migration was required. Backend CI
+[run 46834288060](https://github.com/Sachin-Salgar/ERP/actions/runs/46834288060)
+passed on the exact implementation commit
+`a6f4cbf947a3e79b7bac4b07668623c383d6d244`: PostgreSQL integration (33 files /
+54 tests, including all 8 cases in
+`tests/integration/hr-workflow-transaction.test.ts`), all eight configured
+Browser E2E steps, quality/typecheck/unit/build/container checks, and both
+dependency audits. Local PostgreSQL execution remains unavailable because
+`TEST_DATABASE_URL` is not configured.
 
-**Next decision gate:** HR-E2E-09 remains blocked on an authoritative
-recruitment approval policy and approver-task UX contract. Payroll approval
-under an active policy and Finance posting, compliance recurrence, ESS
-authorization, and other listed HR policy gaps also remain open. Do not infer
-these rules from the verified bounded implementation; HR remains PARTIAL.
+This is atomicity within the existing shared PostgreSQL transaction, not a
+distributed transaction across independent databases/services and not a new
+outbox or background recovery worker. The guarantee depends on these operations
+continuing to use the same pool and ambient tenant-scoped UnitOfWork.
+
+**Next implementation gate — HR-ESS-01 (BLOCKED — BUSINESS DECISION):** The
+authoritative HR contract establishes identity-linked, own-employee retrieval,
+but does not resolve the employee-vs-HR permission boundary or all
+employee-visible versus HR-only fields and employee-request list scope. Do not
+implement or infer those authorization rules. Request the missing decision
+before proceeding with ESS; after it is resolved, continue the ordered HR
+backlog. HR-E2E-09 recruitment approval policy/task UX, Finance posting,
+compliance recurrence, and other listed HR policy gaps also remain open; HR
+remains PARTIAL.
 
 **Entitlement policy selected:** only catalog modules marked `is_core=true`
 are enabled by default for newly bootstrapped tenants. Non-core modules require
@@ -287,11 +303,11 @@ configured; CI ran the proof against its isolated test database. Neither slice
 defines duplicate-sweep or task-resolution semantics or claims statutory/legal
 compliance.
 
-**Next implementation gate:** complete HR-INT-WF-01 first. Then inspect the
-authoritative HR-ESS-01 contract and implement only its established
-employee-vs-HR authorization rules; stop and request the missing business
-decision if those rules remain unresolved. Continue with the remaining ordered
-HR backlog only when its required decisions are established for
+**Next implementation gate:** HR-INT-WF-01 is completed and CI-verified.
+HR-ESS-01 is the next ordered slice, but its employee-vs-HR permission and
+field-visibility decision is unresolved; request that decision before
+implementation. Continue with the remaining ordered HR backlog only when its
+required decisions are established for
 approval-required recruitment (HR-E2E-09), appraisal lifecycle (HR-PERF-01),
 training assessment and certification (HR-TRAIN-01), compliance recurrence
 (HR-COMP-01), and Finance payroll posting (HR-FIN-01). Until then, keep HR
@@ -470,10 +486,12 @@ Audit findings:
   passed on `c2adb3c09208283b2e83b13f7d7366e06e5623de`, including PostgreSQL
   integration and recruitment Browser E2E. It retains the existing `PENDING`
   default and does not infer a score scale, outcome, or status transition.
-- **HR-E2E-09 (P1, next; audit fixture first):** verify the authoritative
-  Workflow profile and deterministic CI fixture for approval-required
-  recruitment. Add browser coverage only for documented states/transitions;
-  otherwise record the missing contract/fixture as a blocker.
+- **HR-E2E-09 (P1, blocked — business contract/fixture):** verify the
+  authoritative Workflow profile and deterministic CI fixture for
+  approval-required recruitment. Add browser coverage only for documented
+  states/transitions; otherwise record the missing contract/fixture as a
+  blocker. HR-ESS-01 is the next ordered slice, subject to its own unresolved
+  employee-vs-HR authorization decision.
 - **HR-ESS-01 (P1, blocked):** resolve how employee-self-service permissions
   differ from branch-level HR access before granting `hr.employee_request.read`
   to employee users. The dedicated ESS endpoint is caller-linked, but the

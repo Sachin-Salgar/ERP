@@ -249,7 +249,31 @@ against the unique tenant/key constraint and rejects a key rebound to a
 different submission payload. HR frontend list state is observed through its
 service notifier.
 
-The following capabilities remain future or partial extensions and are not claimed as fully implemented by this ADR: parallel approval levels, general condition/rule evaluation beyond the current definition shape, dynamic approver resolution, complete delegation execution semantics, complete escalation/SLA processing, affected-level restart, cancellation policy execution, and fully atomic document/workflow state changes across independent module transaction boundaries.
+HR-INT-WF-01 is implemented for the bounded HR submission path using the
+existing shared PostgreSQL `UnitOfWork`: HR record reconciliation/state,
+canonical Workflow instance/task creation, submission audit, and scheduled
+escalation persistence commit or roll back together. Workflow decision state,
+decision audit, and the HR callback use the same transaction. A stable
+tenant-scoped operation key and pinned definition version support duplicate
+submission/restart reconciliation; idempotent decision replay avoids repeating
+the HR callback and notification side effects. The PostgreSQL regression suite
+is `tests/integration/hr-workflow-transaction.test.ts` (8 cases). Backend CI
+[run 46834288060](https://github.com/Sachin-Salgar/ERP/actions/runs/46834288060)
+passed on implementation commit
+`a6f4cbf947a3e79b7bac4b07668623c383d6d244`, including PostgreSQL integration
+(33 files / 54 tests), all eight configured Browser E2E steps, and the
+quality/typecheck/unit/build/container and dependency-audit jobs. No migration
+was required. This is a shared-database transaction/replay contract, not
+distributed atomicity or a separate recovery worker; it depends on HR and
+Workflow continuing to share the same pool and ambient tenant-scoped
+UnitOfWork.
+
+The following capabilities remain future or partial extensions and are not
+claimed as fully implemented by this ADR: parallel approval levels, general
+condition/rule evaluation beyond the current definition shape, dynamic
+approver resolution, complete delegation execution semantics, complete
+escalation/SLA processing, affected-level restart, cancellation policy
+execution, and atomicity across independent module transaction boundaries.
 
 Manufacturing Work Order Scheduling is not an approved integration under this ADR. The previous unregistered scheduling call into Workflow/BPM has been removed; Manufacturing scheduling currently uses its domain service without a configurable workflow gate. Any future Manufacturing workflow integration requires an explicit ADR scope extension and a registered, verified domain callback. Sales Return and the other Sales profiles listed above now use the canonical workflow callbacks.
 

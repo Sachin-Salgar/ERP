@@ -1715,7 +1715,7 @@ These findings must be tracked against the corresponding feature IDs in Section 
 | ID | Priority | Finding | Required resolution and proof |
 |---|---|---|---|
 | HR-INT-FIN-01 | P1 — BLOCKED — PLATFORM CONTRACT | HR stages payroll posting requests in HR-owned `hr_finance_postings`; the Finance posting adapter/contract for payroll is not established by the reviewed implementation. | Finance must define accepted payroll journal payload, account mapping ownership, idempotency key, posting/rejection response, retry, reversal and reconciliation. HR must use that contract and must not write Finance-owned tables. Test success, rejection, retry, duplicate delivery and reversal. |
-| HR-INT-WF-01 | P1 — PARTIALLY IMPLEMENTED | HR record submission and Workflow instance creation are separate service/tenant-context operations; no single durable transaction or complete recovery contract covers every partial failure. | Define and implement an outbox/recovery or other approved consistency contract. Test failure before/after workflow creation, retry, duplicate submission, callback replay and recovery without duplicate side effects. Do not claim distributed atomicity. |
+| HR-INT-WF-01 | P1 — RESOLVED FOR THE BOUNDED HR SUBMISSION PATH; CI VERIFIED | HR submission and canonical Workflow creation, decision callbacks, and their HR lifecycle effects use the existing shared PostgreSQL UnitOfWork. | Implementation and PostgreSQL proof are recorded below. This is not distributed atomicity across independent databases/services. |
 | HR-ESS-01 | P1 — BLOCKED — BUSINESS DECISION | Employee ESS and generic HR employee-request reads share permission surfaces; generic list scoping and Flutter route gates do not yet establish the intended employee-vs-HR boundary. | Define distinct employee self-scope and HR operational scope, permissions and field restrictions. Prove an employee can access only their own allowed data through direct APIs, and cannot read another employee or sensitive fields. |
 | HR-REC-APP-01 | P1 — BLOCKED — BUSINESS DECISION / PLATFORM CONTRACT | Approval-required recruitment has no complete authoritative approval profile and approver task discovery/decision UX. A fixture without an active required-approval definition reaches APPROVED. | Define tenant-configurable recruitment approval profiles and task interaction using Workflow/BPM. Test requester, approver, unauthorized actor, branch scope, delegation, rejection/resubmission and replay. |
 | HR-PAY-SAL-01 | P1 — BLOCKED — BUSINESS DECISION | Payroll calculation can include active employees without an effective salary assignment and substitute zero. Intended treatment is not established. | Define whether payroll calculation blocks the run, excludes the employee with an actionable validation, or permits an explicitly configured zero-pay case. Test each selected rule. Never silently create an unexplained zero payslip. |
@@ -1723,13 +1723,56 @@ These findings must be tracked against the corresponding feature IDs in Section 
 | HR-TRAIN-01 | P1 — BLOCKED — BUSINESS DECISION | `completeTraining` contains a hard-coded pass threshold of 50 and there is no verified complete batch/certificate workflow. | Replace hard-coded threshold with validated per-program assessment policy. Define score bounds, pass criteria, attempts, assessor, completion, certificate issuance/expiry/renewal. Test boundaries and unauthorized actions. |
 | HR-COMP-01 | P2 | Repeated compliance expiry sweeps can create duplicate tasks; source identity and completed-task recurrence behavior are not defined. | Define idempotency/source identity and whether a completed task is reopened or a new recurrence is created. Test repeated/concurrent sweeps and completed/open task behavior. |
 
+**HR-INT-WF-01 implementation and validation evidence (2026-12-02):** HR
+submission runs record lookup/reconciliation, Workflow instance/task creation,
+HR state transition, submission audit, and scheduled escalation persistence
+under one existing PostgreSQL `UnitOfWork`. Workflow decision state, its audit,
+and the registered HR callback share that transaction. Before-commit failure
+rolls back both domains; retries and restart reconciliation reuse the stable
+tenant-scoped operation key and original workflow version. Replayed decisions
+do not repeat HR business transitions or notifications. The PostgreSQL proof
+also verifies callback ordering, tenant/branch scope, and disabled HR
+entitlement behavior.
+
+The eight cases in
+`tests/integration/hr-workflow-transaction.test.ts` are:
+
+1. `commits one instance, audit entry, and escalation job for concurrent duplicate submissions and replay`
+2. `leaves the HR record unsubmitted when Workflow creation fails, then recovers on retry`
+3. `rolls back Workflow, audit, and scheduled work when interrupted after instance creation`
+4. `recovers a committed Workflow instance if the process stopped before HR reconciliation`
+5. `reconciles an ambiguous committed submission after simulated process restart without changing its route`
+6. `rejects a Workflow callback before submission commit, then accepts and replays it after recovery`
+7. `enforces tenant and branch boundaries when submitting an HR request`
+8. `does not create Workflow state while the HR source-module entitlement is disabled`
+
+Backend CI
+[run 46834288060](https://github.com/Sachin-Salgar/ERP/actions/runs/46834288060)
+passed on the exact implementation commit
+`a6f4cbf947a3e79b7bac4b07668623c383d6d244`: PostgreSQL integration (33 files /
+54 tests, including all eight cases above), all eight configured Browser E2E
+steps, quality/typecheck/unit/build/container checks, and dependency audits.
+No migration was required; the change reuses the established UnitOfWork and
+tenant-scoped workflow operation-key uniqueness. Local PostgreSQL execution
+was unavailable because `TEST_DATABASE_URL` is not configured.
+
+This contract is atomic only while HR and Workflow operations share the same
+PostgreSQL pool and ambient tenant-scoped UnitOfWork. It does not claim
+distributed atomicity, cross-database recovery, or a new outbox/worker. HR
+remains PARTIAL overall; the unrelated Finance, ESS, recruitment, and HR
+business-policy blockers below remain open.
+
 ### 24.6 Requirement-level execution order
 
 The AI agent shall work in this order unless a dependency requires an earlier task:
 
 1. **Module isolation and entitlement** — make HR truly optional and prove non-HR ERP behavior without HR.
-2. **Cross-module contracts and consistency** — Finance payroll posting, Workflow transaction/recovery, event ownership.
-3. **Security and ESS** — employee-vs-HR authorization, sensitive fields, branch/reporting scope.
+2. **Cross-module contracts and consistency** — HR-INT-WF-01 is completed for
+   the bounded submission path; Finance payroll posting and event ownership
+   remain.
+3. **Security and ESS** — HR-ESS-01 is the next slice but remains blocked on
+   the employee-vs-HR authorization and field-visibility decision; then
+   continue with sensitive fields and branch/reporting scope.
 4. **Employee master and organization** — complete configurable ownership, categories, effective dates and hierarchy.
 5. **Recruitment and onboarding** — approval-required recruitment and complete lifecycle.
 6. **Attendance, shifts and leave** — configurable operational policies and end-to-end flows.
@@ -1864,11 +1907,10 @@ jobs on commit
 `c006a51a97b319caa652ddfa41f69de13b0c615d`. Local PostgreSQL integration
 remains unavailable because `TEST_DATABASE_URL` is not configured.
 
-This entitlement-isolation slice does not resolve **HR-INT-WF-01**: HR record
-submission and Workflow instance creation still lack the complete durable
-consistency/recovery contract required for partial failures and replay. It
-also does not add Workflow profiles beyond ADR-0043 or change subscription
-plan-to-module mapping.
+The later HR-INT-WF-01 slice resolves the bounded HR submission consistency
+gap using the existing shared PostgreSQL transaction contract; its evidence
+and limits are recorded in Section 24.5. This does not add Workflow profiles
+beyond ADR-0043 or change subscription plan-to-module mapping.
 
 The existing Flutter `AuthService.hasModule`, `AppShell._navigationItems`,
 and `_RouteAuthorizationGate.build` consume `/auth/modules` and gate HR
