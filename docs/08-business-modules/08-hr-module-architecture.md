@@ -560,17 +560,23 @@ broader HR approval workflow is complete.
 
 The selected default for newly bootstrapped tenants is to enable only catalog
 modules marked `is_core=true`; non-core modules require explicit tenant-level
-entitlement. No subscription-plan mapping is inferred. HR is currently marked
-core by migration `0016`, so it remains enabled by default; Workflow is
-non-core and remains opt-in. The application bootstrap, tenant-insert trigger,
-and custom-tenant seed path follow this rule. Migration
-`0030_core_only_tenant_module_defaults` changes future tenant bootstrap only
-and does not rewrite existing tenant grants. ADR-0010 now explicitly defines
-this default, preserves existing entitlements, and treats changes to the
-`is_core` classification as entitlement-policy changes. HR-SEC-06 records the
-policy and its PostgreSQL-backed verification. Backend CI
+entitlement. No subscription-plan mapping is inferred. Migration
+`0031_hr_optional_module` corrects the catalog classification changed by
+`0016`, making HR non-core while leaving every existing `tenant_modules` grant
+untouched. Migration `0030_core_only_tenant_module_defaults` continues to
+enable only core modules during tenant bootstrap, so fresh tenants no longer
+receive HR automatically. Explicit tenant module management remains the path
+to enable or disable HR. The new PostgreSQL regression covers fresh bootstrap,
+ERP registration/login without an employee, disabled HR API denial, non-HR
+module operations, explicit enablement, non-destructive disablement, and
+re-enablement. Local typecheck, lint, unit, build, and migration-recovery
+checks pass; local PostgreSQL integration is pending because
+`TEST_DATABASE_URL` is not configured. This change follows the approved
+optional-HR requirement and does not infer a subscription-plan mapping.
+Backend CI
 [run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
-passed the core-only default and explicit Workflow enable/disable regressions.
+is prior evidence for core-only defaults and Workflow enable/disable; it does
+not validate migration `0031` or the new HR tests.
 Workflow definition reads require `workflow.definition.read`; workflow
 instance list/detail reads require `workflow.task.read`; decisions require
 `workflow.task.decide`. These routes are tenant/branch-context scoped. The
@@ -1788,7 +1794,28 @@ The following rules are mandatory:
 11. Disabling HR must be safe and non-destructive. It must not delete employee, payroll, compliance or audit history. Re-enabling HR must restore access to retained data and resume only explicitly configured jobs/integrations.
 12. Test module absence/disablement against at least one representative workflow in every major non-HR module, including user registration/login, Sales, Purchasing, Inventory, Manufacturing and Finance. Include tenant bootstrap, migrations, API authorization, navigation, jobs and integration failure cases.
 
-**Current implementation mismatch to resolve:** the reviewed implementation-status record says the HR catalog row is currently `is_core=true`, so new tenants receive HR by default and core modules cannot be disabled. This conflicts with the optional HR product requirement above. Correct the catalog/default entitlement policy and bootstrap behavior, then verify existing tenant grants are preserved. Do not merely change the documentation or remove HR from the UI.
+**Implementation status — validation pending:** the additive migration
+`0031_hr_optional_module.sql` sets only `modules.is_core=false` for HR; it does
+not alter `tenant_modules`, so existing enabled and disabled tenant grants are
+preserved. Existing core-only bootstrap, tenant module management, and HR
+service entitlement checks are reused. The CI E2E fixture still explicitly
+grants HR while correctly classifying it as optional. `hr-module-proof.test.ts`
+now covers fresh-tenant exclusion, registration/login with no HR employee,
+HR API denial while disabled, CRM/Sales/Purchasing/Inventory/Manufacturing
+operations without HR, PostgreSQL-backed Finance posting/replay, explicit
+enablement, data retention while disabled, and re-enablement. Local
+PostgreSQL-backed execution is pending the configured `TEST_DATABASE_URL`;
+GitHub Actions validation must pass before this slice is marked verified.
+
+The Finance proof covers the existing Sales posting adapter only, not the
+architecture-defined full Finance application surface. Finance remains
+architecture-defined without a full Finance service/route surface in the
+module catalog. Projects and Assets likewise have no implemented application
+surface in the reviewed code, so their core workflows cannot yet be exercised
+by this acceptance test. Workflow instance APIs are shared-platform routes;
+source-module visibility for HR-originated Workflow instances remains to be
+verified before claiming all HR integration data is inaccessible when HR is
+disabled.
 
 ### 24.10 Definition of complete
 

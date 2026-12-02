@@ -113,6 +113,7 @@ describe('machine-derived permission inventory', () => {
     expect(optionalCodes.length).toBeGreaterThan(0);
     expect(enabledCodes).toEqual(coreCodes);
     expect(result.rows.find((module) => module.code === 'workflow')).toMatchObject({ isCore: false, enabled: false });
+    expect(result.rows.find((module) => module.code === 'hr')).toMatchObject({ isCore: false, enabled: false });
   });
 });
 

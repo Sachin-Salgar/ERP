@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 import {
   closeFixture,
+  enableTenantModulesForFixture,
   fixture,
   headers,
   login,
@@ -33,6 +34,9 @@ describe('HR Authorization and Branch-Scope Proof', () => {
     const hrAdminBSeed = seed('HR Scope B', [...hrPermissions, 'branch.read', 'user.create']);
     const hrAdminA = await bootstrap.bootstrapTenant(hrAdminASeed);
     const hrAdminB = await bootstrap.bootstrapTenant(hrAdminBSeed);
+    await enableTenantModulesForFixture(value.pool, hrAdminA.tenantId, ['hr']);
+    await enableTenantModulesForFixture(value.pool, hrAdminB.tenantId, ['hr']);
+    await enableTenantModulesForFixture(value.pool, value.missing.tenantId, ['hr']);
 
     const tokenA = await login(value.app, hrAdminASeed, hrAdminA.tenantId);
     const tokenB = await login(value.app, hrAdminBSeed, hrAdminB.tenantId);

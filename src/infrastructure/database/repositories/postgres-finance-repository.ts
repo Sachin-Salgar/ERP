@@ -23,10 +23,9 @@ export class PostgresFinanceRepository implements FinancePostingPort {
       async (connection) => {
         const reference = `${documentType === 'INVOICE' ? 'AR' : 'CR'}-${documentId}`;
         const inserted = await connection.query(
-          `INSERT INTO finance_postings(tenant_id,branch_id,financial_year_id,document_type,document_id,reference,amount,idempotency_key,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (tenant_id,branch_id,financial_year_id,idempotency_key) DO NOTHING RETURNING document_type,document_id,reference,amount::float8 AS amount`,
+          `INSERT INTO finance_postings(tenant_id,branch_id,financial_year_id,document_type,document_id,reference,amount,idempotency_key,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (tenant_id,branch_id,financial_year_id,idempotency_key) DO NOTHING RETURNING document_type,document_id,reference,amount::float8 AS amount`,
           [
             c.tenantId,
-            c.branchId,
             c.branchId,
             c.financialYearId,
             documentType,
@@ -41,8 +40,8 @@ export class PostgresFinanceRepository implements FinancePostingPort {
           inserted.rows[0] ??
           (
             await connection.query(
-              `SELECT document_type,document_id,reference,amount::float8 AS amount FROM finance_postings WHERE tenant_id=$1 AND tenant_id=$2 AND branch_id=$3 AND financial_year_id=$4 AND idempotency_key=$5`,
-              [c.tenantId, c.branchId, c.branchId, c.financialYearId, idempotencyKey],
+              `SELECT document_type,document_id,reference,amount::float8 AS amount FROM finance_postings WHERE tenant_id=$1 AND branch_id=$2 AND financial_year_id=$3 AND idempotency_key=$4`,
+              [c.tenantId, c.branchId, c.financialYearId, idempotencyKey],
             )
           ).rows[0];
         if (!existing) throw new ValidationError('Finance posting could not be resolved after an idempotent write.');

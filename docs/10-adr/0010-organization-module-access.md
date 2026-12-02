@@ -50,9 +50,12 @@ must be treated as a reviewed policy change, including an explicit decision
 about any required existing-tenant migration; it is not routine catalog
 metadata maintenance.
 
-The current catalog classifies HR as core and Workflow as non-core. These are
-current classifications, not a guarantee that either classification can never
-change.
+The catalog classifies HR and Workflow as non-core. HR's classification is
+corrected by migration `0031_hr_optional_module` in accordance with the
+approved HR requirement that it be independently optional. That migration
+changes the default for future tenants only and leaves existing
+`tenant_modules` grants unchanged. These are current classifications, not a
+guarantee that either classification can never change.
 
 Core platform behavior must not create a second module boundary below Tenant.
 

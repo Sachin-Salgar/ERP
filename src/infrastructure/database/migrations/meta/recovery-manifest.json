@@ -155,6 +155,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Aligns the tenant-insert trigger with core-only entitlement defaults. Existing tenant entitlements remain unchanged; recovery must preserve the narrowed default rather than re-enable optional modules."
+    },
+    "0031_hr_optional_module": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Classifies HR as optional for future tenant bootstrap without changing existing tenant_modules grants. Recovery must preserve the HR optional-module classification."
     }
   }
 }

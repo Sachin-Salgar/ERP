@@ -26,7 +26,7 @@ const E2E_MODULES = [
   ['user-management', 'User Management', 'Administration', true, 4],
   ['tenant-configuration', 'Tenant Configuration', 'Administration', true, 5],
   ['crm', 'CRM', 'Business', false, 6],
-  ['hr', 'Human Resources', 'Business', true, 7],
+  ['hr', 'Human Resources', 'Business', false, 7],
 ];
 
 async function main() {

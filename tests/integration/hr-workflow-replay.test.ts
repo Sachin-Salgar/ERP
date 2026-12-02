@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 import {
   closeFixture,
+  enableTenantModulesForFixture,
   fixture,
   headers,
   login,
@@ -40,6 +41,7 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     const bootstrap = new TenantBootstrapService(repo, new BcryptPasswordHasher());
     const tenantSeed = seed('HR Replay', hrPermissions);
     const tenant = await bootstrap.bootstrapTenant(tenantSeed);
+    await enableTenantModulesForFixture(value.pool, tenant.tenantId, ['hr']);
     const token = await login(value.app, tenantSeed, tenant.tenantId);
     expect(await value.app.moduleAccessService.isModuleEnabled(tenant.tenantId, 'workflow')).toBe(false);
     const enabledWorkflow = await value.app.inject({

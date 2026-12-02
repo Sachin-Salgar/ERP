@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   closeFixture,
+  enableTenantModulesForFixture,
   fixture,
   headers,
   login,
@@ -31,6 +32,7 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     const bootstrap = new TenantBootstrapService(repo, new BcryptPasswordHasher());
     const tenantSeed = seed('HR Domain', hrPermissions);
     const tenant = await bootstrap.bootstrapTenant(tenantSeed);
+    await enableTenantModulesForFixture(value.pool, tenant.tenantId, ['hr']);
     const token = await login(value.app, tenantSeed, tenant.tenantId);
 
     const hrService = value.app.hrService;

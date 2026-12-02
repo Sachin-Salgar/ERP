@@ -53,8 +53,12 @@ default is to enable only catalog modules marked `is_core=true`; optional
 modules require explicit tenant entitlement, with no plan-to-module mapping
 inferred. Application bootstrap, the database trigger, and the custom-tenant
 seed path now follow this policy. Migration 0030 changes future bootstrap
-behavior only; existing tenant grants remain untouched. HR remains defaulted
-on because its catalog row is core, while Workflow remains opt-in. HR Browser
+behavior only; existing tenant grants remain untouched. The approved HR
+architecture requires HR to be optional. Migration 0031 corrects HR's catalog
+classification without changing existing grants; future tenants therefore
+receive core modules only, while HR and Workflow require explicit tenant
+entitlement. This implementation slice is awaiting PostgreSQL CI validation.
+HR Browser
 E2E test data uses run-specific keys and assertions scoped to each test's own
 records. ADR-0010 now explicitly establishes the selected core-only default,
 the absence of plan-derived grants, preservation of existing tenant grants,
@@ -213,17 +217,20 @@ catalog row has `is_core=true`; optional modules require explicit entitlement,
 and subscription plans remain unmapped. Application bootstrap, trigger
 behavior, and manual tenant seeding now align. Additive migration
 `0030_core_only_tenant_module_defaults` affects future tenants only and does
-not rewrite existing entitlements. HR is currently core; Workflow is optional.
-Local quality/lint, typecheck, 249 unit tests, build, and migration-recovery
-verification passed. `TEST_DATABASE_URL` is not configured locally, so
-PostgreSQL integration tests and live Browser E2E were not run locally. Backend
-CI [run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
-passed all jobs: PostgreSQL 18 integration ran 31 files/45 tests, and Browser
-E2E ran all eight configured test steps successfully, including HR payroll,
-business, leave, recruitment, and employee-lifecycle flows. The same run built
-and scanned the production image; patched OpenSSL packages were present and
-Trivy reported no security findings. Module entitlement API regressions,
-Workflow permission grouping, and HR test-data isolation are verified.
+not rewrite existing entitlements. HR and Workflow are non-core; HR became
+optional through migration `0031_hr_optional_module`, which changes only the
+catalog flag and preserves existing grants. The CI E2E fixture explicitly
+grants HR while leaving its catalog classification optional. This branch's
+new PostgreSQL proof covers bootstrap exclusion, employee-independent ERP
+registration/login, access to other entitled modules, Finance posting replay,
+and HR enable/disable/data retention/re-enable; the local database test is
+blocked because `TEST_DATABASE_URL` is not configured. The earlier Backend CI
+run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
+validates prior core-only and Workflow changes only, not migration 0031.
+Migration recovery verification, typecheck, lint, unit tests, and build pass
+locally. Full Finance, Projects, and Assets workflows remain unavailable in
+the current application surface, and source-module access to HR Workflow
+instances remains to be verified.
 
 **Next decision gate:** HR-E2E-09 remains blocked on an authoritative
 recruitment approval policy and approver-task UX contract. Payroll approval
