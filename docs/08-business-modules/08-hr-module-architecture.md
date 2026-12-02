@@ -1777,16 +1777,29 @@ business-policy blockers below remain open.
 **Proposed ADR-0044 — non-authoritative:** A proposal to add optional
 `HR_PAYSLIP_RELEASE` Workflow/BPM support has been prepared for unanimous
 Architecture Review Board review and submitted in
-[#65](https://github.com/Sachin-Salgar/ERP/issues/65). It preserves the
-approved default of no additional release approval, mandatory payroll
-approval/closure, and a separately permissioned release action. Until
-unanimous approval is documented,
+[#65](https://github.com/Sachin-Salgar/ERP/issues/65). Sachin Salgar approved
+it as Project Owner on 2026-12-02. It preserves the approved default of no
+additional release approval, mandatory payroll approval/closure, and a
+separately permissioned release action. Repository governance still requires
+unanimous Architecture Review Board approval before the ADR becomes
+authoritative or implementation proceeds. Until that approval is documented,
 ADR-0043 remains unchanged: the document type is unsupported, no Workflow
 profile or migration may register it, and tenant-configured release-specific
 approval is unavailable. The proposal does not resolve or implement payroll
 correction/reissue modes. See
 [ADR-0044](../10-adr/0044-hr-payslip-release-workflow.md); this proposal is not
 an authoritative HR policy or implementation authorization.
+
+**ADR-0044 implementation readiness:** The existing Workflow platform stores
+`document_version` on instances and scopes configuration by tenant, branch,
+and document type. However, the existing HR handler registration does not pass
+the callback's expected document version into HR, no release-request Workflow
+profile or callback exists, and the direct release action has no pending
+approval gate. ADR-0043 restricts workflow configuration management to the
+Global Administrator using the platform permission; the requested
+tenant/branch-administrator configuration would change that approved
+authorization boundary and is not assumed here. The exact acceptance-criteria
+checklist and remaining evidence are in the implementation roadmap.
 
 ### 24.6 Requirement-level execution order
 

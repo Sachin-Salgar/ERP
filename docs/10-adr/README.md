@@ -94,9 +94,9 @@ If an ADR conflicts with another authoritative document and the scope cannot be 
 | [0041](./0041-branch-working-context-and-authorization.md) | Branch Working Context and Authorization | Approved | 2026-09-09 | Tenant-scoped branch access, server-authoritative branch context, Financial Year compatibility, and branch-scoped operations |
 | [0042](./0042-unified-login-and-membership-based-context-selection.md) | Unified Login and Membership-Based Context Selection | Approved | 2026-09-10 | Identity, memberships, unified login, platform/tenant sessions, branch boundaries, authorization, audit, and PostgreSQL RLS |
 | [0043](./0043-workflow-bpm-engine.md) | Configurable Branch-Specific Workflow and Approval Engine | Approved | 2026-09-12 | Generic workflow foundation first integrated with Procurement Purchase Orders |
-| [0044](./0044-hr-payslip-release-workflow.md) | Optional Workflow Approval for Payslip Release | Proposed | 2026-12-02 | Proposed optional HR payslip-release approval integration; non-authoritative pending unanimous Architecture Review Board approval |
+| [0044](./0044-hr-payslip-release-workflow.md) | Optional Workflow Approval for Payslip Release | Proposed | 2026-12-02 | Project Owner approved 2026-12-02; non-authoritative pending unanimous Architecture Review Board approval |
 
-This table is the authoritative status index for the ADRs listed above. Each ADR's `Status` field must use one of the canonical statuses and agree with this table. A bounded scope belongs in the ADR's `Scope` field, not in an alternate status value.
+This table is the authoritative status index for the ADRs listed above. Each ADR's `Status` field must use one of the canonical statuses and agree with this table. ADR-0044 remains Proposed until the unanimous Architecture Review Board approval required by governance is documented; Project Owner approval is recorded but does not replace that gate. A bounded scope belongs in the ADR's `Scope` field, not in an alternate status value.
 
 ## ADR Lifecycle
 

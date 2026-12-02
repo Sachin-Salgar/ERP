@@ -121,7 +121,8 @@ branch has been deleted; references to it below are historical provenance only.
   canonical statuses and explicit scopes. ADR-0032's `Approved` status was
   confirmed by the repository owner; its 2026-09-05 date is supported by the
   original feature/ADR commit, and its scope is taken from the decision text.
-  ADR-0043 is indexed and ADR-0044 remains the next available identifier.
+  ADR-0043 is indexed; Proposed ADR-0044 is now indexed and ADR-0045 is the next
+  available identifier.
 - `npx vitest run tests/integration/authentication-flow.test.ts tests/integration/rbac-role-permissions.test.ts --reporter=basic` → exit code 0 on the current `main` branch.
 - ADR-0041 defines the branch working-context and authorization model. The
   historical feature-branch implementation passed unit, typecheck, lint, build,
@@ -295,6 +296,33 @@ Architecture Review Board approval. Until approval is documented, ADR-0043
 remains unchanged and `HR_PAYSLIP_RELEASE` must not be registered or activated.
 HR-E2E-09 recruitment approval policy/task UX, Finance posting, compliance
 recurrence, and other HR policy gaps also remain open; HR remains PARTIAL.
+
+**ADR-0044 Project Owner approval:** Sachin Salgar approved ADR-0044 as Project
+Owner on 2026-12-02. Repository governance requires unanimous Architecture
+Review Board approval before it becomes authoritative or implementation
+proceeds. No Board decision is present in issue #65, so the ADR remains
+Proposed.
+
+**ADR-0044 implementation checklist (audited 2026-12-02):**
+
+| ADR-0044 criterion | Status | Evidence and remaining work |
+|---|---|---|
+| 1. Governance approval before integration | **BLOCKED** | Project Owner approval is recorded; unanimous Architecture Review Board approval is not evidenced. |
+| 2. No additional approval by default; optional branch workflow | **PARTIAL** | Direct release exists in the worktree; no `HR_PAYSLIP_RELEASE` profile or configured approval path exists. PostgreSQL/CI validation is pending. |
+| 3. Payroll approval and closure prerequisites | **IMPLEMENTED — VALIDATION PENDING** | Payroll run Workflow sets APPROVED; close requires APPROVED and sets CLOSED; release checks approved/closed run. Current release tests have not run against PostgreSQL. |
+| 4. Separate release action and permission | **PARTIAL** | `hr.payroll.payslip.release` protects direct release; it is not yet gated by Workflow approval. |
+| 5. Separate withdrawal authorization/history | **IMPLEMENTED — VALIDATION PENDING** | Dedicated withdrawal permission and append-only history exist in the dirty worktree; PostgreSQL proof is pending. |
+| 6. Version-specific correction/reissue release | **NOT IMPLEMENTED / POLICY DEPENDENCY** | No correction/reissue version lifecycle exists. HR policy Q29 correction modes remain unselected; each replacement version cannot yet be tested. |
+| 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **PARTIAL** | Existing Workflow provides tenant/branch scope, module entitlement, idempotency and `document_version`. HR release rechecks permission, entitlement, branch, run state and separation of duties. No release callback exists, and the registered HR callback currently drops the Workflow document version. |
+| 8. Required security, replay, concurrency and PostgreSQL tests | **PARTIAL — VALIDATION BLOCKED** | Direct release tests cover permissions, cross-tenant attempt, sequential duplicate, withdrawal, ESS visibility and separation of duties. No Workflow pending/direct-bypass or callback replay/concurrency tests exist; `TEST_DATABASE_URL` is unset and no CI run covers the worktree. |
+| 9. Additive migration, recovery and rollback | **PARTIAL — VALIDATION PENDING** | Migration `0034_hr_payslip_release` is present and registered in the dirty worktree. No Workflow profile migration is currently shown necessary; PostgreSQL migration/recovery and rollback proof for this worktree is pending. |
+
+**Additional authority conflict:** ADR-0043 assigns workflow configuration
+management to the Global Administrator through the platform permission
+`workflow.configuration.manage`. The requested tenant/branch-administrator
+configuration would change that approved authority boundary. Preserve the
+existing Global Administrator model unless a separately governed change is
+approved. No change to ADR-0043 is made here.
 
 **Entitlement policy selected:** only catalog modules marked `is_core=true`
 are enabled by default for newly bootstrapped tenants. Non-core modules require

@@ -65,12 +65,13 @@ ESS visibility filtering and Flutter controls under migration
 integration is blocked because `TEST_DATABASE_URL` is not configured and no
 GitHub Actions run exists for the worktree changes. Correction/reissue
 versioning and employee-visible document access/download remain unimplemented.
-Optional release-specific Workflow/BPM approval is not supported until Proposed
-ADR-0044 is unanimously approved by the Architecture Review Board and
-implemented (review requested in
-[#65](https://github.com/Sachin-Salgar/ERP/issues/65)). ADR-0043 remains
-unchanged and does not authorize an `HR_PAYSLIP_RELEASE` document type. Do not
-treat this feature as complete or CI-proven.
+Optional release-specific Workflow/BPM approval is not supported yet. Sachin
+Salgar approved Proposed ADR-0044 as Project Owner on 2026-12-02, but unanimous
+Architecture Review Board approval is still required before implementation.
+ADR-0043 remains unchanged and does not authorize an `HR_PAYSLIP_RELEASE`
+document type. Review remains open in
+[#65](https://github.com/Sachin-Salgar/ERP/issues/65). Do not treat this
+feature as complete or CI-proven.
 
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)

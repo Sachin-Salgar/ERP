@@ -3,11 +3,12 @@
 **Date**: 2026-12-02
 **Status**: Proposed
 **Approval Date**: Pending unanimous Architecture Review Board approval
-**Approved By**: Pending
+**Project Owner Approval Date**: 2026-12-02
+**Approved By**: Sachin Salgar — Project Owner (owner approval recorded 2026-12-02; Architecture Review Board approval pending)
 **Scope**: Proposed HR integration of payslip release requests with the existing Workflow/BPM platform
 **Board Review**: [#65](https://github.com/Sachin-Salgar/ERP/issues/65) — Pending unanimous decision
 
-> **Governance notice:** This ADR is PROPOSED and is not authoritative. It does not amend ADR-0043, authorize a Workflow profile, or permit implementation. The existing approved payslip-release behavior remains in force unless and until the Architecture Review Board unanimously approves this proposal and the status is updated.
+> **Governance notice:** Sachin Salgar approved this proposal as Project Owner on 2026-12-02. Under repository governance, ADR status remains PROPOSED and non-authoritative until the Architecture Review Board's unanimous approval is documented. This proposal does not amend ADR-0043, authorize a Workflow profile, or permit implementation. Existing approved payslip-release behavior remains in force.
 
 ## Context
 
@@ -241,3 +242,16 @@ correction/reissue behavior or select a correction mode.
 - [ADR-0043: Configurable Branch-Specific Workflow and Approval Engine](./0043-workflow-bpm-engine.md)
 - [HR Module Architecture](../08-business-modules/08-hr-module-architecture.md)
 - [Implementation Roadmap](../00-overview/03-implementation-roadmap.md)
+
+## Implementation Status — 2026-12-02
+
+The Project Owner approval is recorded above. The ADR remains Proposed because
+the required unanimous Architecture Review Board decision is not present in
+the review record. No Workflow profile, callback, production behavior, or
+migration for `HR_PAYSLIP_RELEASE` has been implemented or authorized.
+
+The existing release/withdrawal code and PostgreSQL integration test are
+uncommitted in the worktree; the test has not run because `TEST_DATABASE_URL`
+is unset. No current-commit GitHub Actions run verifies those changes.
+Readiness findings and acceptance-criteria status are tracked in the HR
+implementation roadmap. ADR-0043 remains unchanged.
