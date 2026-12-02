@@ -107,7 +107,7 @@ describe('Sales order API integration', () => {
     const suffix = `${Date.now()}-${uuidV7()}`;
     const seed = buildSeed('Sales Order', suffix, salesPermissions);
     const tenant = await tenantBootstrapService.bootstrapTenant(seed);
-    await enableTenantModulesForFixture(pool, tenant.tenantId, ['sales']);
+    await enableTenantModulesForFixture(pool, tenant.tenantId, ['crm', 'sales']);
     const config = parseAppConfig({
       ...process.env,
       NODE_ENV: 'test',

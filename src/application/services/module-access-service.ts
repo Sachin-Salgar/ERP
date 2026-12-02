@@ -20,6 +20,7 @@ export class ModuleAccessService {
   constructor(
     private readonly pool: Pool,
     private readonly tenantContextKey = 'app.current_tenant_id',
+    private readonly moduleAdministrationPool: Pool = pool,
   ) {}
 
   private ensureTenant(tenantId: string): void {
@@ -65,12 +66,13 @@ export class ModuleAccessService {
     actorUserId: string,
   ): Promise<AccessibleModule | null> {
     this.ensureTenant(tenantId);
-    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+    // The tenant runtime is read-only for entitlement metadata; RLS still scopes executor writes to this tenant.
+    return withTenantContext(this.moduleAdministrationPool, this.tenantContextKey, tenantId, async (client) => {
       const moduleResult = await client.query(
         `SELECT m.id, m.code, m.name, m.module_group AS "moduleGroup", m.description,
                 m.icon, m.route, m.is_core AS "isCore", m.sort_order AS "sortOrder"
-           FROM modules m WHERE m.code = $2 LIMIT 1`,
-        [tenantId, moduleCode.trim()],
+           FROM modules m WHERE m.code = $1 LIMIT 1`,
+        [moduleCode.trim()],
       );
       const module = moduleResult.rows[0];
       if (!module) return null;

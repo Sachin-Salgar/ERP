@@ -231,7 +231,7 @@ export async function createApplication(
   );
   const authorizationService = new AuthorizationService(repository as any);
   const branchService = new BranchService(repository as any);
-  const moduleAccessService = new ModuleAccessService(pool);
+  const moduleAccessService = new ModuleAccessService(pool, config.TENANT_CONTEXT_KEY, platformAuthorizationPool);
   const transactionRunner = new UnitOfWork(pool);
   const customerService = new CustomerService(
     new PostgresCustomerRepository(pool, config.TENANT_CONTEXT_KEY),

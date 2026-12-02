@@ -45,6 +45,10 @@ consequences before any migration is considered.
 - `POST /api/v1/auth/modules/:code/disable` disables a non-core tenant module when
   authorized.
 
+Module mutations require `tenant.update` and use the dedicated database executor
+for write privileges while retaining the authenticated tenant context, so
+PostgreSQL RLS continues to scope the entitlement change to that tenant.
+
 Protected permission checks enforce the module boundary before evaluating the
 permission itself.
 

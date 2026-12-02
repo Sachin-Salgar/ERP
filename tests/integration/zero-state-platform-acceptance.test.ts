@@ -15,6 +15,7 @@ import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/
 import { PostgresAuditLogger } from '../../src/infrastructure/audit/postgres-audit-logger.js';
 import { v7 as uuidV7 } from 'uuid';
 import { resolveIntegrationAdminDatabaseUrl } from './database.js';
+import { enableTenantModulesForFixture } from './authorization-proof-fixtures.js';
 
 const execFileAsync = promisify(execFile);
 const adminUrl = resolveIntegrationAdminDatabaseUrl();
@@ -297,6 +298,8 @@ describe('fresh zero-state platform acceptance', () => {
     expect(tenantBResponse.statusCode).toBe(201);
     const tenantA = tenantAResponse.json().tenantId as string;
     const tenantB = tenantBResponse.json().tenantId as string;
+    await enableTenantModulesForFixture(setupPool!, tenantA, ['crm']);
+    await enableTenantModulesForFixture(setupPool!, tenantB, ['crm']);
 
     await app.close();
     app = await createApplication(

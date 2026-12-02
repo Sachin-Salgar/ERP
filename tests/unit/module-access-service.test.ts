@@ -46,6 +46,7 @@ describe('ModuleAccessService', () => {
       ...moduleRow,
       enabled: true,
     });
+    expect(query.mock.calls[0][1]).toEqual(['sales']);
     expect(query.mock.calls[1][0]).toContain('ON CONFLICT (tenant_id, module_id) DO UPDATE');
   });
 
