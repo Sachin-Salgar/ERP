@@ -190,6 +190,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds tenant-isolated, append-only non-financial payslip correction versions, an active document-version pointer, and document-version references on release history. Existing payslips and release history default to version 1. Application rollback preserves all versions and history; recovery is forward-only or restore from backup."
+    },
+    "0038_hr_payslip_correction_app_grants": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Grants erp_app only the correction table SELECT, required INSERT columns, and release-state UPDATE columns. Tenant RLS and append-only triggers remain enforced; recovery is forward-only or restore from backup."
     }
   }
 }
