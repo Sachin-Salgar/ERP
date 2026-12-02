@@ -144,9 +144,7 @@ export async function withTenantContext<T>(
     );
 
     await setTenantSettingsForClient(transaction.client, tenantContextKey, tenantId, context);
-    try {
-      return await callback(transaction.client);
-    } finally {
+    const restoreSettings = async () => {
       for (const settingKey of settingKeys) {
         const previousValue = previousValues.get(settingKey);
         if (previousValue === null || previousValue === undefined) {
@@ -155,7 +153,24 @@ export async function withTenantContext<T>(
           await transaction.client.query('SELECT set_config($1, $2, true)', [settingKey, previousValue]);
         }
       }
+    };
+
+    let result: T;
+    try {
+      result = await callback(transaction.client);
+    } catch (callbackError) {
+      try {
+        await restoreSettings();
+      } catch (restoreError) {
+        throw new AggregateError(
+          [callbackError, restoreError],
+          'Tenant context callback failed and tenant settings could not be restored.',
+        );
+      }
+      throw callbackError;
     }
+    await restoreSettings();
+    return result;
   }
 
   const client = await pool.connect();
