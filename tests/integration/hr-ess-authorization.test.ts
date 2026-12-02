@@ -341,6 +341,157 @@ describe('HR ESS authorization proof', () => {
     });
     expect(duplicateRelease.statusCode).toBe(200);
     expect(duplicateRelease.json().payslip.idempotent).toBe(true);
+    await value.adminPool.query(
+      `UPDATE hr_payroll_runs SET status='APPROVED',closed_at=NULL
+        WHERE tenant_id=$1 AND id=$2`,
+      [tenant.tenantId, initialPayslipA.runId],
+    );
+    const correctionForOpenRun = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/corrections`,
+      headers: tenantHeaders,
+      payload: {
+        expectedDocumentVersion: 1,
+        idempotencyKey: `payslip-open-run-correction-${uuidV7()}`,
+        reason: 'Must not change an unclosed payroll run.',
+        changes: { remarks: 'Not applied.' },
+      },
+    });
+    expect(correctionForOpenRun.statusCode).toBe(400);
+    await value.adminPool.query(
+      `UPDATE hr_payroll_runs SET status='CLOSED',closed_at=NOW()
+        WHERE tenant_id=$1 AND id=$2`,
+      [tenant.tenantId, initialPayslipA.runId],
+    );
+    const correctionPayload = {
+      expectedDocumentVersion: 1,
+      idempotencyKey: `payslip-correction-${uuidV7()}`,
+      reason: 'Correct the employee display name and remarks.',
+      changes: {
+        employeeDisplayName: 'Corrected Employee A',
+        employeeCode: 'ESS-A-CORRECTED',
+        employeeIdentificationReference: 'ID-REF-2026',
+        remarks: 'Corrected non-financial display details.',
+        presentationFormat: 'ACCESSIBLE',
+      },
+    };
+    const unauthorizedCorrection = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/corrections`,
+      headers: headers(tokenA, tenant.tenantId),
+      payload: correctionPayload,
+    });
+    expect(unauthorizedCorrection.statusCode).toBe(403);
+    const [correctionCreated, correctionReplay] = await Promise.all([
+      value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/corrections`,
+        headers: tenantHeaders,
+        payload: correctionPayload,
+      }),
+      value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/corrections`,
+        headers: tenantHeaders,
+        payload: correctionPayload,
+      }),
+    ]);
+    expect(correctionCreated.statusCode).toBe(200);
+    expect(correctionReplay.statusCode).toBe(200);
+    expect(correctionCreated.json().correction.id).toBe(correctionReplay.json().correction.id);
+    expect(
+      [correctionCreated.json().correction.idempotent, correctionReplay.json().correction.idempotent].sort(),
+    ).toEqual([false, true]);
+    expect(correctionCreated.json().correction).toMatchObject({
+      documentVersion: 2,
+      previousDocumentVersion: 1,
+      status: 'PENDING_RELEASE',
+    });
+    const financialCorrection = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/corrections`,
+      headers: tenantHeaders,
+      payload: {
+        expectedDocumentVersion: 1,
+        idempotencyKey: `payslip-financial-correction-${uuidV7()}`,
+        reason: 'Attempt to alter the net amount.',
+        changes: { net: '1.00' },
+      },
+    });
+    expect(financialCorrection.statusCode).toBe(400);
+    expect(financialCorrection.json().error.message).toContain('Financial corrections are not supported');
+    const correctionBeforeRelease = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    const oldEssPayslip = correctionBeforeRelease
+      .json()
+      .payslips.find((slip: { id: string }) => slip.id === initialPayslipA.payslipId);
+    expect(oldEssPayslip.document_version).toBe(1);
+    expect(oldEssPayslip.display_metadata).toEqual({});
+    const correctedRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/versions/2/release`,
+      headers: tenantHeaders,
+    });
+    expect(correctedRelease.statusCode).toBe(200);
+    expect(correctedRelease.json().payslip).toMatchObject({
+      status: 'RELEASED',
+      documentVersion: 2,
+      releaseVersion: 2,
+    });
+    const correctedProfile = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    const currentEssPayslip = correctedProfile
+      .json()
+      .payslips.find((slip: { id: string }) => slip.id === initialPayslipA.payslipId);
+    expect(currentEssPayslip).toMatchObject({
+      document_version: 2,
+      display_metadata: correctionPayload.changes,
+      gross: '5000.00',
+      deductions: '500.00',
+      net: '4500.00',
+    });
+    const versions = await value.app.inject({
+      method: 'GET',
+      url: `/api/v1/hr/payslips/${initialPayslipA.payslipId}/versions`,
+      headers: tenantHeaders,
+    });
+    expect(versions.statusCode).toBe(200);
+    expect(versions.json().activeDocumentVersion).toBe(2);
+    expect(versions.json().versions.map((version: { documentVersion: number }) => version.documentVersion)).toEqual([
+      1, 2,
+    ]);
+    await expect(
+      value.adminPool.query(
+        `UPDATE hr_payslip_correction_versions SET reason='mutated'
+          WHERE tenant_id=$1 AND payslip_id=$2 AND document_version=2`,
+        [tenant.tenantId, initialPayslipA.payslipId],
+      ),
+    ).rejects.toThrow('immutable');
+    expect(
+      (
+        await value.adminPool.query<{
+          gross: string;
+          deductions: string;
+          net: string;
+          active_document_version: number;
+        }>(
+          `SELECT gross,deductions,net,active_document_version FROM hr_payslips
+            WHERE tenant_id=$1 AND id=$2`,
+          [tenant.tenantId, initialPayslipA.payslipId],
+        )
+      ).rows[0],
+    ).toEqual({
+      gross: '5000.00',
+      deductions: '500.00',
+      net: '4500.00',
+      active_document_version: 2,
+    });
     const releasedProfile = await value.app.inject({
       method: 'GET',
       url: '/api/v1/ess/me',
@@ -382,15 +533,21 @@ describe('HR ESS authorization proof', () => {
     );
     expect(
       (
-        await value.adminPool.query<{ event_type: string; release_version: number; net: string }>(
-          `SELECT event_type,release_version,snapshot->>'net' AS net FROM hr_payslip_release_history
-            WHERE tenant_id=$1 AND payslip_id=$2 ORDER BY created_at`,
+        await value.adminPool.query<{
+          event_type: string;
+          release_version: number;
+          document_version: number;
+          net: string;
+        }>(
+          `SELECT event_type,release_version,document_version,snapshot->>'net' AS net FROM hr_payslip_release_history
+            WHERE tenant_id=$1 AND payslip_id=$2 ORDER BY release_version,event_type`,
           [tenant.tenantId, initialPayslipA.payslipId],
         )
       ).rows,
     ).toEqual([
-      { event_type: 'RELEASED', release_version: 1, net: '4500.00' },
-      { event_type: 'WITHDRAWN', release_version: 1, net: '4500.00' },
+      { event_type: 'RELEASED', release_version: 1, document_version: 1, net: '4500.00' },
+      { event_type: 'RELEASED', release_version: 2, document_version: 2, net: '4500.00' },
+      { event_type: 'WITHDRAWN', release_version: 2, document_version: 2, net: '4500.00' },
     ]);
     await expect(
       value.adminPool.query(
@@ -487,6 +644,172 @@ describe('HR ESS authorization proof', () => {
         })
       ).statusCode,
     ).toBe(200);
+
+    const approvalCorrectionPayload = {
+      expectedDocumentVersion: 1,
+      idempotencyKey: `payslip-correction-approval-${uuidV7()}`,
+      reason: 'Correct the non-financial employee display description.',
+      changes: { description: 'Updated display description.' },
+    };
+    const approvalCorrection = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/corrections`,
+      headers: tenantHeaders,
+      payload: approvalCorrectionPayload,
+    });
+    expect(approvalCorrection.statusCode).toBe(200);
+    const correctionAwaitingApproval = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/versions/2/release`,
+      headers: tenantHeaders,
+    });
+    expect(correctionAwaitingApproval.statusCode).toBe(200);
+    expect(correctionAwaitingApproval.json().payslip).toMatchObject({
+      documentVersion: 2,
+      status: 'PENDING_RELEASE',
+      releaseStatus: 'PENDING_APPROVAL',
+    });
+    const correctionWorkflow = (
+      await value.adminPool.query<{
+        id: string;
+        task_id: string;
+        document_version: number;
+        definition_version_id: string;
+      }>(
+        `SELECT i.id,t.id AS task_id,i.document_version,i.definition_version_id
+           FROM workflow_instances i
+           JOIN workflow_tasks t ON t.tenant_id=i.tenant_id AND t.workflow_instance_id=i.id
+          WHERE i.tenant_id=$1 AND i.document_type='HR_PAYSLIP_RELEASE'
+            AND i.document_id=$2 AND i.document_version=2 AND t.assigned_user_id=$3`,
+        [tenant.tenantId, separationPayslip.payslipId, userBId],
+      )
+    ).rows[0];
+    expect(correctionWorkflow).toMatchObject({
+      document_version: 2,
+      definition_version_id: workflowVersionId,
+    });
+    const correctionApproval = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/workflow/instances/${correctionWorkflow.id}/tasks/${correctionWorkflow.task_id}/decision`,
+      headers: headers(tokenB, tenant.tenantId),
+      payload: {
+        decision: 'APPROVE',
+        expectedVersion: 1,
+        operationKey: `payslip-correction-approval-decision-${uuidV7()}`,
+      },
+    });
+    expect(correctionApproval.statusCode).toBe(200);
+    expect(
+      (
+        await value.adminPool.query<{ active_document_version: number }>(
+          'SELECT active_document_version FROM hr_payslips WHERE tenant_id=$1 AND id=$2',
+          [tenant.tenantId, separationPayslip.payslipId],
+        )
+      ).rows[0].active_document_version,
+    ).toBe(1);
+    const correctionEssBeforeRelease = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(
+      correctionEssBeforeRelease.json().payslips.find((slip: { id: string }) => slip.id === separationPayslip.payslipId)
+        .document_version,
+    ).toBe(1);
+    const grantCorrectionRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/rbac/users/${userAId}/permissions`,
+      headers: tenantHeaders,
+      payload: { permissionKeys: ['hr.payroll.payslip.release'] },
+    });
+    expect(grantCorrectionRelease.statusCode).toBe(200);
+    const revokeCorrectionRelease = await value.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/rbac/users/${userAId}/permissions`,
+      headers: tenantHeaders,
+      payload: { permissionKeys: ['hr.payroll.payslip.release'] },
+    });
+    expect(revokeCorrectionRelease.statusCode).toBe(200);
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/versions/2/release`,
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    const regrantCorrectionRelease = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/rbac/users/${userAId}/permissions`,
+      headers: tenantHeaders,
+      payload: { permissionKeys: ['hr.payroll.payslip.release'] },
+    });
+    expect(regrantCorrectionRelease.statusCode).toBe(200);
+    const explicitlyReleasedCorrection = await value.app.inject({
+      method: 'POST',
+      url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/versions/2/release`,
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(explicitlyReleasedCorrection.statusCode).toBe(200);
+    expect(explicitlyReleasedCorrection.json().payslip).toMatchObject({
+      status: 'RELEASED',
+      documentVersion: 2,
+      releaseVersion: 2,
+    });
+    const correctionEssAfterRelease = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenA, tenant.tenantId),
+    });
+    expect(
+      correctionEssAfterRelease.json().payslips.find((slip: { id: string }) => slip.id === separationPayslip.payslipId),
+    ).toMatchObject({
+      document_version: 2,
+      display_metadata: approvalCorrectionPayload.changes,
+    });
+    const conflictingCorrectionPayload = (idempotencyKey: string, remarks: string) => ({
+      expectedDocumentVersion: 2,
+      idempotencyKey,
+      reason: 'Correct the non-financial remarks.',
+      changes: { remarks },
+    });
+    const concurrentCorrections = await Promise.all([
+      value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/corrections`,
+        headers: tenantHeaders,
+        payload: conflictingCorrectionPayload(`payslip-correction-race-a-${uuidV7()}`, 'Concurrent correction A'),
+      }),
+      value.app.inject({
+        method: 'POST',
+        url: `/api/v1/hr/payslips/${separationPayslip.payslipId}/corrections`,
+        headers: tenantHeaders,
+        payload: conflictingCorrectionPayload(`payslip-correction-race-b-${uuidV7()}`, 'Concurrent correction B'),
+      }),
+    ]);
+    expect(concurrentCorrections.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+    expect(
+      (
+        await value.adminPool.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM hr_payslip_correction_versions
+            WHERE tenant_id=$1 AND payslip_id=$2 AND status='PENDING_RELEASE'`,
+          [tenant.tenantId, separationPayslip.payslipId],
+        )
+      ).rows[0].count,
+    ).toBe('1');
+    const correctionTenantRls = await withTenantContext(
+      value.applicationPool,
+      'app.current_tenant_id',
+      value.tenantB.tenantId,
+      (client) =>
+        client.query(
+          `SELECT id FROM public.hr_payslip_correction_versions
+            WHERE tenant_id=$1 AND payslip_id=$2`,
+          [tenant.tenantId, separationPayslip.payslipId],
+        ),
+    );
+    expect(correctionTenantRls.rowCount).toBe(0);
 
     const approvalPayslip = await createClosedRunWithPayslip(
       employeeAId,

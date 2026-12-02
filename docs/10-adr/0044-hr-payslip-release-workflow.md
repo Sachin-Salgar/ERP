@@ -111,14 +111,20 @@ contract. Withdrawal must not be interpreted as a successful release approval.
 
 The Project Owner-approved correction policy replaces the active payslip with
 a new immutable version while preserving historical versions and release
-records. A correction that changes payroll calculations or amounts must use the
-authorized payroll-adjustment process; it must not mutate or reopen an approved
-or closed payroll run. Every replacement is a new release subject and must
-pass the then-active release policy independently; its Workflow instance must
-reference that exact version. ESS shows only the latest successfully released
-version as current. Any decision to withdraw a previously released version
-continues to use the explicit withdrawal operation; correction does not erase
-prior release or Workflow history.
+records. A correction requires an authorized HR actor, a mandatory reason, an
+expected active version, and an idempotency key. The current implementation
+allows only the payslip display metadata keys `employeeDisplayName`,
+`employeeCode`, `employeeIdentificationReference`, `description`, `remarks`,
+and `presentationFormat`; it does not change payroll-owned calculations or
+amounts. A correction that changes payroll calculations or amounts must use
+the authorized payroll-adjustment process; it must not mutate or reopen an
+approved or closed payroll run. Every replacement is a new release subject and
+must pass the then-active release policy independently; its Workflow instance
+must reference that exact version. ESS shows only the latest successfully
+released version as current and continues to show the prior released version
+while a replacement is pending. Any decision to withdraw a previously
+released version continues to use the explicit withdrawal operation;
+correction does not erase prior release or Workflow history.
 
 ### Authorization, isolation, audit, and idempotency
 
@@ -232,13 +238,13 @@ consistency must not result in a success-shaped release.
 
 ## Consequences
 
-When implemented, tenants can configure an optional, branch-specific, versioned
-approval step before payslip disclosure while preserving the existing default
-and separation between HR-owned payslip state and Workflow-owned approval
-state. The integration adds callback, cancellation, concurrency, migration,
-recovery, and security-test obligations. Q29 separately approves immutable
-payslip replacement; this ADR defines its release gate, not the correction
-operation or payroll-adjustment authorization.
+Tenants can configure an optional, branch-specific, versioned approval step
+before payslip disclosure while preserving the existing default and separation
+between HR-owned payslip state and Workflow-owned approval state. Q29-approved
+display corrections create immutable, version-pinned release subjects; this
+ADR defines their release gate, not authorization for payroll-amount
+adjustments. The integration adds callback, cancellation, concurrency,
+migration, recovery, and security-test obligations.
 
 ## Acceptance Criteria
 
@@ -276,7 +282,14 @@ for Workflow configuration. Additive migration
 `0035_workflow_config_tenant_authorization` registers that permission, and
 `0036_user_branch_access_multi_branch` aligns the grant index with explicit
 multi-branch access without changing existing grants. No document-profile
-migration is needed.
+migration is needed. Additive migration `0037_hr_payslip_correction_versions`
+adds immutable tenant-RLS display-correction records, per-document-version
+release history, and the active-version pointer. Backend correction and
+version-history routes require `hr.payslip.update` and an explicit separate
+release action; each replacement is version-pinned to the shared Workflow
+profile. ESS selects only the active released document version. The focused
+PostgreSQL integration assertions and migration recovery entry are present,
+but PostgreSQL CI has not yet verified migration `0037` or those tests.
 
 Backend CI
 [run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
@@ -287,11 +300,12 @@ container vulnerability scan, and migration recovery-manifest verification.
 Local PostgreSQL integration could not run because `TEST_DATABASE_URL` is not
 configured; no local database was created or substituted.
 
-This verifies the bounded implementation, not every acceptance criterion.
-The Project Owner has approved immutable payslip replacement under Q29, but the
-correction operation remains unimplemented because no authorized payroll
-adjustment create/approval workflow exists. The existing adjustment table is
-only consumed by payroll calculation. Explicit cross-branch grant/revoke audit,
+That run verifies the original release-workflow baseline, not the current
+correction implementation or every acceptance criterion. The in-progress
+correction operation is restricted to display metadata; amount-changing
+corrections remain unavailable because no authorized payroll-adjustment
+create/approval workflow exists and the existing adjustment table is only
+consumed by payroll calculation. Explicit cross-branch grant/revoke audit,
 PostgreSQL integration coverage, and migration
 `0036_user_branch_access_multi_branch` passed Backend CI
 [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)

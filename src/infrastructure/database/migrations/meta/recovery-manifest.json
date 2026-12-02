@@ -185,6 +185,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Makes the user_branch_access tenant/user index non-unique to support explicit multi-branch grants. Existing grant rows and tenant RLS policies are preserved. The index is rebuilt in a transaction; recovery is forward-only or restore from backup."
+    },
+    "0037_hr_payslip_correction_versions": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-isolated, append-only non-financial payslip correction versions, an active document-version pointer, and document-version references on release history. Existing payslips and release history default to version 1. Application rollback preserves all versions and history; recovery is forward-only or restore from backup."
     }
   }
 }

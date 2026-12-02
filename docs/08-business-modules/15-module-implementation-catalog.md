@@ -68,10 +68,14 @@ adds the configuration permission. Backend CI
 passed PostgreSQL integration (34 files/55 tests) and all configured Browser
 E2E steps on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`.
 Local PostgreSQL integration remains unavailable because `TEST_DATABASE_URL`
-is not configured; no local database was created or substituted. The Project
-Owner has approved immutable payslip replacement under Q29, but the
-correction/reissue operation remains blocked: `hr_payroll_adjustments` is only
-consumed by payroll calculation and has no authorized create/approval path.
+is not configured; no local database was created or substituted. The Project Owner has approved immutable payslip replacement under
+Q29. Migration `0037_hr_payslip_correction_versions` and backend routes now
+implement reasoned, idempotent replacement versions for allowlisted
+non-financial display metadata, each behind its own explicit release gate.
+Amount-changing corrections remain blocked because `hr_payroll_adjustments`
+is only consumed by payroll calculation and has no authorized create/approval
+path. PostgreSQL CI verification of migration `0037` and the correction tests
+is pending.
 Employee-visible document access/download and configured reporting scopes
 remain open. Cross-branch release grant/revocation auditing, PostgreSQL
 integration coverage and migration `0036_user_branch_access_multi_branch`

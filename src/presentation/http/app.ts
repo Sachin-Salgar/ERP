@@ -121,14 +121,7 @@ const rotatedRefreshResponseSchema = {
     contextType: { type: 'string', enum: ['tenant', 'platform'] },
     user: {
       type: 'object',
-      required: [
-        'id',
-        'tenantId',
-        'defaultBranchId',
-        'username',
-        'email',
-        'status',
-      ],
+      required: ['id', 'tenantId', 'defaultBranchId', 'username', 'email', 'status'],
       properties: {
         id: { type: 'string', format: 'uuid' },
         tenantId: { type: ['string', 'null'], format: 'uuid' },
@@ -212,6 +205,10 @@ export async function createApplication(
       'payrollRunId',
       'periodId',
       'releaseVersion',
+      'documentVersion',
+      'originalDocumentVersion',
+      'replacementDocumentVersion',
+      'changedFields',
       'policyVersion',
       'authorizationContext',
       'separationOfDutiesEnabled',
@@ -222,7 +219,11 @@ export async function createApplication(
       'branchId',
     ],
   });
-  const repository = new IdentityAwarePostgresPlatformRepository(pool, config.TENANT_CONTEXT_KEY, platformAuthorizationPool);
+  const repository = new IdentityAwarePostgresPlatformRepository(
+    pool,
+    config.TENANT_CONTEXT_KEY,
+    platformAuthorizationPool,
+  );
   const platformAuthorizationService = new PlatformAuthorizationService(
     new PostgresPlatformAuthorizationRepository(platformAuthorizationPool),
   );
@@ -320,7 +321,11 @@ export async function createApplication(
       onDocumentSubmitted: (...args) => workflowServiceRef.current!.onDocumentSubmitted(...args),
       onPurchaseOrderSubmitted: (...args) => workflowServiceRef.current!.onPurchaseOrderSubmitted(...args),
       transitionPurchaseOrder: (context, purchaseOrderId, status, expectedVersion): Promise<unknown> =>
-        procurementServiceRef.current!.transitionPurchaseOrder(context, { id: purchaseOrderId, status, expectedVersion }),
+        procurementServiceRef.current!.transitionPurchaseOrder(context, {
+          id: purchaseOrderId,
+          status,
+          expectedVersion,
+        }),
     },
   );
   procurementServiceRef.current = procurementService;
@@ -523,7 +528,16 @@ export async function createApplication(
     auditLogger,
     workflowService,
   );
-  for (const documentType of ['HR_LEAVE_REQUEST','HR_RECRUITMENT_REQUISITION','HR_PAYROLL_RUN','HR_ATTENDANCE_CORRECTION','HR_EMPLOYEE_REQUEST','HR_PAYROLL_REIMBURSEMENT','HR_PAYROLL_LOAN','HR_PAYSLIP_RELEASE']) {
+  for (const documentType of [
+    'HR_LEAVE_REQUEST',
+    'HR_RECRUITMENT_REQUISITION',
+    'HR_PAYROLL_RUN',
+    'HR_ATTENDANCE_CORRECTION',
+    'HR_EMPLOYEE_REQUEST',
+    'HR_PAYROLL_REIMBURSEMENT',
+    'HR_PAYROLL_LOAN',
+    'HR_PAYSLIP_RELEASE',
+  ]) {
     workflowService.registerDocumentHandler(documentType, (context, documentId, status, expectedVersion) =>
       hrService.applyWorkflowDecision(context, documentType, documentId, status, expectedVersion),
     );
@@ -640,15 +654,16 @@ export async function createApplication(
     } catch (error) {
       if (error instanceof Error && error.message.includes('reuse detected')) {
         const claims = jwtTokenService.verifyRefreshToken(refreshToken);
-        if (claims.tenantId) await recordSecurityEvent(request, {
-          tenantId: claims.tenantId,
-          actorUserId: undefined,
-          action: 'auth.refresh.replay',
-          resourceType: 'session',
-          resourceId: claims.sessionId,
-          outcome: 'failure',
-          metadata: { reason: 'refresh_token_reuse', sessionId: claims.sessionId },
-        });
+        if (claims.tenantId)
+          await recordSecurityEvent(request, {
+            tenantId: claims.tenantId,
+            actorUserId: undefined,
+            action: 'auth.refresh.replay',
+            resourceType: 'session',
+            resourceId: claims.sessionId,
+            outcome: 'failure',
+            metadata: { reason: 'refresh_token_reuse', sessionId: claims.sessionId },
+          });
       }
       throw error;
     }

@@ -1,7 +1,8 @@
 /** Canonical tenant-scoped HR service: employee, time, leave, payroll, talent and compliance operations. */
+import { createHash } from 'node:crypto';
 import { validate as isUuid, v7 as uuidV7 } from 'uuid';
 import type { Pool, PoolClient } from 'pg';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../domain/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../domain/errors.js';
 import type { AuditLogger } from '../contracts/audit.js';
 import type { AuthorizationService } from './authorization-service.js';
 import type { ModuleAccessService } from './module-access-service.js';
@@ -24,16 +25,141 @@ import {
   type EmploymentStatus,
 } from './hr-validation.js';
 
-export interface HrContext { tenantId: string; branchId?: string | null; userId: string; }
+export interface HrContext {
+  tenantId: string;
+  branchId?: string | null;
+  userId: string;
+}
 type HrRecord = Record<string, unknown> & { id: string };
 type HrEmployeeFieldAccess = { personal: boolean; bank: boolean; government: boolean };
 export const HR_PERMISSION_INVENTORY = [
-  'hr.employee','hr.department','hr.position','hr.business_unit','hr.division','hr.section','hr.team','hr.shift','hr.employee_shift','hr.holiday','hr.attendance','hr.punch','hr.attendance_correction','hr.leave_type','hr.leave_policy','hr.leave_balance','hr.leave_transaction','hr.leave_request','hr.salary_component','hr.salary_structure','hr.employee_salary','hr.payroll_period','hr.payroll_run','hr.payslip','hr.payroll_adjustment','hr.payroll_loan','hr.payroll_reimbursement','hr.statutory_rule','hr.recruitment_requisition','hr.candidate','hr.application','hr.interview','hr.performance_cycle','hr.performance_review','hr.training_program','hr.training_record','hr.compliance','hr.employee_request','hr.employee_skill','hr.employee_document','hr.employee_relation','hr.exit_record','hr.onboarding','hr.analytics','hr.employment_history','hr.shift_calendar','hr.attendance_rule','hr.attendance_regularization','hr.overtime_record','hr.leave_accrual_run','hr.leave_encashment','hr.leave_cancellation','hr.job_opening','hr.candidate_screening','hr.interview_evaluation','hr.job_offer','hr.performance_goal','hr.performance_feedback','hr.competency','hr.rating_scale','hr.development_plan','hr.promotion_record','hr.training_catalog','hr.training_batch','hr.training_enrollment','hr.training_assessment','hr.training_certificate','hr.policy_acknowledgement','hr.grievance','hr.warning','hr.disciplinary_action','hr.investigation','hr.employee_agreement','hr.compliance_task','hr.exit_interview','hr.payroll_statutory_declaration','hr.payroll_settlement','hr.finance_posting','hr.payroll.calculate','hr.payroll.approve','hr.payroll.close','hr.payroll.payslip.release','hr.payroll.payslip.withdraw','hr.payroll.payslip.release_policy.read','hr.payroll.payslip.release_policy.update','hr.employee.grant_access','hr.legal_entity','hr.grade','hr.headcount_plan','hr.wfh_request','hr.business_travel_request','hr.missing_punch_case','hr.attendance_import_batch','hr.attendance_import_row','hr.statutory_calculation','hr.payroll_reversal','hr.payroll_validation_result','hr.attendance_state_history','hr.leave_policy_run','hr.access_history',
+  'hr.employee',
+  'hr.department',
+  'hr.position',
+  'hr.business_unit',
+  'hr.division',
+  'hr.section',
+  'hr.team',
+  'hr.shift',
+  'hr.employee_shift',
+  'hr.holiday',
+  'hr.attendance',
+  'hr.punch',
+  'hr.attendance_correction',
+  'hr.leave_type',
+  'hr.leave_policy',
+  'hr.leave_balance',
+  'hr.leave_transaction',
+  'hr.leave_request',
+  'hr.salary_component',
+  'hr.salary_structure',
+  'hr.employee_salary',
+  'hr.payroll_period',
+  'hr.payroll_run',
+  'hr.payslip',
+  'hr.payroll_adjustment',
+  'hr.payroll_loan',
+  'hr.payroll_reimbursement',
+  'hr.statutory_rule',
+  'hr.recruitment_requisition',
+  'hr.candidate',
+  'hr.application',
+  'hr.interview',
+  'hr.performance_cycle',
+  'hr.performance_review',
+  'hr.training_program',
+  'hr.training_record',
+  'hr.compliance',
+  'hr.employee_request',
+  'hr.employee_skill',
+  'hr.employee_document',
+  'hr.employee_relation',
+  'hr.exit_record',
+  'hr.onboarding',
+  'hr.analytics',
+  'hr.employment_history',
+  'hr.shift_calendar',
+  'hr.attendance_rule',
+  'hr.attendance_regularization',
+  'hr.overtime_record',
+  'hr.leave_accrual_run',
+  'hr.leave_encashment',
+  'hr.leave_cancellation',
+  'hr.job_opening',
+  'hr.candidate_screening',
+  'hr.interview_evaluation',
+  'hr.job_offer',
+  'hr.performance_goal',
+  'hr.performance_feedback',
+  'hr.competency',
+  'hr.rating_scale',
+  'hr.development_plan',
+  'hr.promotion_record',
+  'hr.training_catalog',
+  'hr.training_batch',
+  'hr.training_enrollment',
+  'hr.training_assessment',
+  'hr.training_certificate',
+  'hr.policy_acknowledgement',
+  'hr.grievance',
+  'hr.warning',
+  'hr.disciplinary_action',
+  'hr.investigation',
+  'hr.employee_agreement',
+  'hr.compliance_task',
+  'hr.exit_interview',
+  'hr.payroll_statutory_declaration',
+  'hr.payroll_settlement',
+  'hr.finance_posting',
+  'hr.payroll.calculate',
+  'hr.payroll.approve',
+  'hr.payroll.close',
+  'hr.payroll.payslip.release',
+  'hr.payroll.payslip.withdraw',
+  'hr.payroll.payslip.release_policy.read',
+  'hr.payroll.payslip.release_policy.update',
+  'hr.employee.grant_access',
+  'hr.legal_entity',
+  'hr.grade',
+  'hr.headcount_plan',
+  'hr.wfh_request',
+  'hr.business_travel_request',
+  'hr.missing_punch_case',
+  'hr.attendance_import_batch',
+  'hr.attendance_import_row',
+  'hr.statutory_calculation',
+  'hr.payroll_reversal',
+  'hr.payroll_validation_result',
+  'hr.attendance_state_history',
+  'hr.leave_policy_run',
+  'hr.access_history',
 ] as const;
 
 const DIRECT_BRANCH_SCOPES = new Set<HrResourceScope>(['branch_strict', 'branch_nullable', 'requisition_branch']);
-const CURRENT_PAYSLIP_DOCUMENT_VERSION = 1;
+const INITIAL_PAYSLIP_DOCUMENT_VERSION = 1;
 const HR_PAYSLIP_RELEASE_WORKFLOW = 'HR_PAYSLIP_RELEASE';
+const PAYSLIP_CORRECTION_FIELDS = new Set([
+  'employeeDisplayName',
+  'employeeCode',
+  'employeeIdentificationReference',
+  'description',
+  'remarks',
+  'presentationFormat',
+]);
+const PAYSLIP_FINANCIAL_FIELDS = new Set([
+  'basicSalary',
+  'allowances',
+  'earnings',
+  'deductions',
+  'tax',
+  'statutoryContributions',
+  'gross',
+  'net',
+  'employerContributions',
+  'payrollInputs',
+  'calculatedValues',
+  'payrollTotals',
+]);
 const WORKFLOW_TYPE: Record<string, string> = {
   leaveRequests: 'HR_LEAVE_REQUEST',
   requisitions: 'HR_RECRUITMENT_REQUISITION',
@@ -45,12 +171,83 @@ const WORKFLOW_TYPE: Record<string, string> = {
   payrollLoans: 'HR_PAYROLL_LOAN',
 };
 
+function normalizePayslipCorrectionChanges(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ValidationError('Payslip correction changes must be an object.');
+  }
+  const changes = value as Record<string, unknown>;
+  const keys = Object.keys(changes);
+  if (!keys.length) throw new ValidationError('At least one allowlisted non-financial field must be corrected.');
+  if (keys.some((key) => PAYSLIP_FINANCIAL_FIELDS.has(key))) {
+    throw new ValidationError('Financial corrections are not supported; use an authorized payroll-adjustment process.');
+  }
+  const unknown = keys.filter((key) => !PAYSLIP_CORRECTION_FIELDS.has(key));
+  if (unknown.length) {
+    throw new ValidationError(`Payslip correction fields are not allowlisted: ${unknown.join(', ')}.`);
+  }
+
+  const normalized: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(changes)) {
+    if (typeof raw !== 'string') throw new ValidationError(`${key} must be a string.`);
+    const text = raw.trim();
+    const maxLength =
+      key === 'employeeDisplayName'
+        ? 200
+        : key === 'employeeCode'
+          ? 50
+          : key === 'employeeIdentificationReference'
+            ? 100
+            : key === 'presentationFormat'
+              ? 20
+              : 1000;
+    if (text.length > maxLength) throw new ValidationError(`${key} exceeds its maximum length.`);
+    if (['employeeDisplayName', 'employeeCode', 'employeeIdentificationReference'].includes(key) && !text) {
+      throw new ValidationError(`${key} cannot be empty.`);
+    }
+    if (key === 'presentationFormat' && !['STANDARD', 'COMPACT', 'ACCESSIBLE'].includes(text.toUpperCase())) {
+      throw new ValidationError('presentationFormat must be STANDARD, COMPACT, or ACCESSIBLE.');
+    }
+    normalized[key] = key === 'presentationFormat' ? text.toUpperCase() : text;
+  }
+  return normalized;
+}
+
 const SYSTEM_MANAGED_HR_FIELDS = new Set([
-  'id','tenant_id','branch_id','user_id','created_at','created_by','updated_at','updated_by',
-  'deleted_at','deleted_by','is_deleted','version','version_number','approved_by','approved_at',
-  'rejected_by','rejected_at','cancelled_by','cancelled_at','submitted_by','submitted_at',
-  'reviewed_by','reviewed_at','posted_by','posted_at','closed_by','closed_at','processed_by',
-  'processed_at','settled_by','settled_at','voided_by','voided_at','prepared_by','finalized_by',
+  'id',
+  'tenant_id',
+  'branch_id',
+  'user_id',
+  'created_at',
+  'created_by',
+  'updated_at',
+  'updated_by',
+  'deleted_at',
+  'deleted_by',
+  'is_deleted',
+  'version',
+  'version_number',
+  'approved_by',
+  'approved_at',
+  'rejected_by',
+  'rejected_at',
+  'cancelled_by',
+  'cancelled_at',
+  'submitted_by',
+  'submitted_at',
+  'reviewed_by',
+  'reviewed_at',
+  'posted_by',
+  'posted_at',
+  'closed_by',
+  'closed_at',
+  'processed_by',
+  'processed_at',
+  'settled_by',
+  'settled_at',
+  'voided_by',
+  'voided_at',
+  'prepared_by',
+  'finalized_by',
 ]);
 
 const EMPLOYEE_PERSONAL_FIELDS = [
@@ -72,9 +269,7 @@ function maskedProtectedValues(value: unknown, keyPattern: RegExp): Record<strin
   const mask = (nested: unknown, protectedValue = false): unknown => {
     if (Array.isArray(nested)) return nested.map((item) => mask(item, protectedValue));
     if (!nested || typeof nested !== 'object') {
-      return protectedValue && (typeof nested === 'string' || typeof nested === 'number')
-        ? maskScalar(nested)
-        : nested;
+      return protectedValue && (typeof nested === 'string' || typeof nested === 'number') ? maskScalar(nested) : nested;
     }
     const masked: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(nested as Record<string, unknown>)) {
@@ -159,10 +354,7 @@ export class HrService {
     return { personal, bank, government };
   }
 
-  private async filterEmployeeRecord(
-    row: Record<string, unknown>,
-    access: HrEmployeeFieldAccess,
-  ): Promise<HrRecord> {
+  private async filterEmployeeRecord(row: Record<string, unknown>, access: HrEmployeeFieldAccess): Promise<HrRecord> {
     const result = { ...row };
     if (typeof result.id !== 'string') {
       throw new ValidationError('HR employee record is missing its identifier.');
@@ -179,21 +371,14 @@ export class HrService {
       delete result.bank_details;
     }
     if (access.government) {
-      result.statutory_details = maskedProtectedValues(
-        row.statutory_details,
-        /.+/,
-      );
+      result.statutory_details = maskedProtectedValues(row.statutory_details, /.+/);
     } else {
       delete result.statutory_details;
     }
     return { ...result, id: result.id };
   }
 
-  private async authorizeEmployeeFieldWrite(
-    c: HrContext,
-    kind: string,
-    fields: readonly string[],
-  ): Promise<void> {
+  private async authorizeEmployeeFieldWrite(c: HrContext, kind: string, fields: readonly string[]): Promise<void> {
     if (kind !== 'employees') return;
     const requirements: Array<[string, string]> = [
       [EMPLOYEE_PERSONAL_FIELDS.find((field) => fields.includes(field)) ?? '', 'hr.employee.personal.update'],
@@ -304,9 +489,13 @@ export class HrService {
       }
       if (
         filters?.payrollRunId &&
-        ['payslips', 'statutoryCalculations', 'payrollValidationResults', 'payrollReversals', 'financePostings'].includes(
-          kind,
-        )
+        [
+          'payslips',
+          'statutoryCalculations',
+          'payrollValidationResults',
+          'payrollReversals',
+          'financePostings',
+        ].includes(kind)
       ) {
         params.push(filters.payrollRunId);
         where += ` AND t.payroll_run_id = $${params.length}`;
@@ -339,7 +528,12 @@ export class HrService {
       c,
       'hr.employee.list.read',
       null,
-      ['profile', employeeAccess.personal && 'personal', employeeAccess.bank && 'bank', employeeAccess.government && 'government']
+      [
+        'profile',
+        employeeAccess.personal && 'personal',
+        employeeAccess.bank && 'bank',
+        employeeAccess.government && 'government',
+      ]
         .filter(Boolean)
         .join(','),
     );
@@ -417,31 +611,32 @@ export class HrService {
       fields.push('status');
     }
     const vals = [uuidV7(), c.tenantId, ...fields.map((k) => createInput[k])];
-    const createRecord = async () => withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      await validateHrParentReferences(client, c.tenantId, c.branchId, meta, createInput);
-      await this.validateDomainCreateWithClient(client, c, kind, createInput);
-      const record = (
-        await client.query(
-          `INSERT INTO public.${meta.table} (id,tenant_id,${fields.join(',')}) VALUES (${vals.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`,
-          vals,
-        )
-      ).rows[0];
-      if (kind === 'employees') {
-        await this.audit.record(
-          {
-            tenantId: c.tenantId,
-            actorUserId: c.userId,
-            action: 'hr.employee.created',
-            resourceType: 'hr_employee',
-            resourceId: record.id,
-            outcome: 'success',
-            metadata: { fieldCategories: this.employeeFieldCategories(fields) },
-          },
-          { requireTransaction: true },
-        );
-      }
-      return record;
-    });
+    const createRecord = async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        await validateHrParentReferences(client, c.tenantId, c.branchId, meta, createInput);
+        await this.validateDomainCreateWithClient(client, c, kind, createInput);
+        const record = (
+          await client.query(
+            `INSERT INTO public.${meta.table} (id,tenant_id,${fields.join(',')}) VALUES (${vals.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`,
+            vals,
+          )
+        ).rows[0];
+        if (kind === 'employees') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.employee.created',
+              resourceType: 'hr_employee',
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { fieldCategories: this.employeeFieldCategories(fields) },
+            },
+            { requireTransaction: true },
+          );
+        }
+        return record;
+      });
     const record = kind === 'employees' ? await this.tx.runInTransaction(createRecord) : await createRecord();
     return kind === 'employees'
       ? this.filterEmployeeRecord(record, await this.employeeFieldAccess(c))
@@ -567,7 +762,11 @@ export class HrService {
         throw new ValidationError('Leave request exceeds policy maximum consecutive days.');
       }
       if (Number(policy.min_service_days ?? 0) > 0 && joiningDateRaw) {
-        const joinMs = new Date(joiningDateRaw instanceof Date ? joiningDateRaw.toISOString().slice(0, 10) : String(joiningDateRaw).slice(0, 10)).getTime();
+        const joinMs = new Date(
+          joiningDateRaw instanceof Date
+            ? joiningDateRaw.toISOString().slice(0, 10)
+            : String(joiningDateRaw).slice(0, 10),
+        ).getTime();
         const startMs = new Date(`${startDate}T00:00:00Z`).getTime();
         const serviceDays = Math.floor((startMs - joinMs) / 86400000);
         if (serviceDays < Number(policy.min_service_days)) {
@@ -613,42 +812,43 @@ export class HrService {
       if (predicate) where += ` AND ${predicate}`;
     }
     if (meta.softDelete) where += ' AND COALESCE(t.is_deleted, false) = false';
-    const updateRecord = async () => withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      await validateHrParentReferences(client, c.tenantId, c.branchId, meta, input);
-      const selectParams: unknown[] = [id, c.tenantId];
-      let selectWhere = 't.id = $1 AND t.tenant_id = $2';
-      if (requiresBranchContext(meta.scope)) {
-        selectParams.push(c.branchId);
-        const predicate = buildHrScopePredicate(meta.scope, `$${selectParams.length}`);
-        if (predicate) selectWhere += ` AND ${predicate}`;
-      }
-      if (meta.softDelete) selectWhere += ' AND COALESCE(t.is_deleted, false) = false';
-      const existing = (
-        await client.query(`SELECT t.* FROM public.${meta.table} t WHERE ${selectWhere} FOR UPDATE`, selectParams)
-      ).rows[0];
-      if (!existing) throw new NotFoundError('HR record not found.');
-      validateHrUpdatePayload(kind, existing, input, id);
-      const q = await client.query(
-        `UPDATE public.${meta.table} t SET ${sets}${meta.updatedAt ? ',updated_at=NOW()' : ''} WHERE ${where} RETURNING t.*`,
-        vals,
-      );
-      if (!q.rowCount) throw new NotFoundError('HR record not found.');
-      if (kind === 'employees') {
-        await this.audit.record(
-          {
-            tenantId: c.tenantId,
-            actorUserId: c.userId,
-            action: 'hr.employee.updated',
-            resourceType: 'hr_employee',
-            resourceId: id,
-            outcome: 'success',
-            metadata: { fieldCategories: this.employeeFieldCategories(fields) },
-          },
-          { requireTransaction: true },
+    const updateRecord = async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        await validateHrParentReferences(client, c.tenantId, c.branchId, meta, input);
+        const selectParams: unknown[] = [id, c.tenantId];
+        let selectWhere = 't.id = $1 AND t.tenant_id = $2';
+        if (requiresBranchContext(meta.scope)) {
+          selectParams.push(c.branchId);
+          const predicate = buildHrScopePredicate(meta.scope, `$${selectParams.length}`);
+          if (predicate) selectWhere += ` AND ${predicate}`;
+        }
+        if (meta.softDelete) selectWhere += ' AND COALESCE(t.is_deleted, false) = false';
+        const existing = (
+          await client.query(`SELECT t.* FROM public.${meta.table} t WHERE ${selectWhere} FOR UPDATE`, selectParams)
+        ).rows[0];
+        if (!existing) throw new NotFoundError('HR record not found.');
+        validateHrUpdatePayload(kind, existing, input, id);
+        const q = await client.query(
+          `UPDATE public.${meta.table} t SET ${sets}${meta.updatedAt ? ',updated_at=NOW()' : ''} WHERE ${where} RETURNING t.*`,
+          vals,
         );
-      }
-      return q.rows[0];
-    });
+        if (!q.rowCount) throw new NotFoundError('HR record not found.');
+        if (kind === 'employees') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.employee.updated',
+              resourceType: 'hr_employee',
+              resourceId: id,
+              outcome: 'success',
+              metadata: { fieldCategories: this.employeeFieldCategories(fields) },
+            },
+            { requireTransaction: true },
+          );
+        }
+        return q.rows[0];
+      });
     const record = kind === 'employees' ? await this.tx.runInTransaction(updateRecord) : await updateRecord();
     return kind === 'employees'
       ? this.filterEmployeeRecord(record, await this.employeeFieldAccess(c))
@@ -665,40 +865,39 @@ export class HrService {
     if (!meta.supportsDelete) {
       throw new ValidationError('This HR resource does not support deletion; use lifecycle/status fields.');
     }
-    const removeRecord = () => withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const params: unknown[] = [id, c.tenantId];
-      let where = 't.id = $1 AND t.tenant_id = $2';
-      if (requiresBranchContext(meta.scope)) {
-        params.push(c.branchId);
-        const predicate = buildHrScopePredicate(meta.scope, `$${params.length}`);
-        if (predicate) where += ` AND ${predicate}`;
-      }
-      if (meta.softDelete) where += ' AND COALESCE(t.is_deleted, false) = false';
-      const sql =
-        kind === 'employees'
-          ? `UPDATE public.${meta.table} t SET is_deleted=true,deleted_at=NOW(),updated_at=NOW() WHERE ${where} RETURNING t.id`
-          : `UPDATE public.${meta.table} t SET status='INACTIVE',updated_at=NOW() WHERE ${where} RETURNING t.id`;
-      const q = await client.query(sql, params);
-      if (!q.rowCount) throw new NotFoundError('HR record not found.');
-      if (kind === 'employees') {
-        await this.audit.record(
-          {
-            tenantId: c.tenantId,
-            actorUserId: c.userId,
-            action: 'hr.employee.deleted',
-            resourceType: 'hr_employee',
-            resourceId: id,
-            outcome: 'success',
-            metadata: { fieldCategories: 'profile' },
-          },
-          { requireTransaction: true },
-        );
-      }
-      return q.rows[0];
-    });
-    return kind === 'employees'
-      ? this.tx.runInTransaction(removeRecord)
-      : removeRecord();
+    const removeRecord = () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const params: unknown[] = [id, c.tenantId];
+        let where = 't.id = $1 AND t.tenant_id = $2';
+        if (requiresBranchContext(meta.scope)) {
+          params.push(c.branchId);
+          const predicate = buildHrScopePredicate(meta.scope, `$${params.length}`);
+          if (predicate) where += ` AND ${predicate}`;
+        }
+        if (meta.softDelete) where += ' AND COALESCE(t.is_deleted, false) = false';
+        const sql =
+          kind === 'employees'
+            ? `UPDATE public.${meta.table} t SET is_deleted=true,deleted_at=NOW(),updated_at=NOW() WHERE ${where} RETURNING t.id`
+            : `UPDATE public.${meta.table} t SET status='INACTIVE',updated_at=NOW() WHERE ${where} RETURNING t.id`;
+        const q = await client.query(sql, params);
+        if (!q.rowCount) throw new NotFoundError('HR record not found.');
+        if (kind === 'employees') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.employee.deleted',
+              resourceType: 'hr_employee',
+              resourceId: id,
+              outcome: 'success',
+              metadata: { fieldCategories: 'profile' },
+            },
+            { requireTransaction: true },
+          );
+        }
+        return q.rows[0];
+      });
+    return kind === 'employees' ? this.tx.runInTransaction(removeRecord) : removeRecord();
   }
 
   async punch(c: HrContext, employeeId: string, direction: 'IN' | 'OUT', punchedAt?: string) {
@@ -782,17 +981,17 @@ export class HrService {
     return this.tx.runInTransaction(async () => {
       const record = await this.loadRecord(c, kind, id);
       if (ownEmployeeOnly) {
-        const linkedEmployeeId = await withTenantContext(
-          this.pool,
-          this.tenantKey,
-          c.tenantId,
-          (client) => this.ownEmployeeId(c, client),
+        const linkedEmployeeId = await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
+          this.ownEmployeeId(c, client),
         );
         if (record.employee_id !== linkedEmployeeId) {
           throw new NotFoundError('Employee request not found.');
         }
       }
-      if (kind === 'payrollRuns' && !['CALCULATED', 'CORRECTION', 'SUBMITTED', 'APPROVED', 'REJECTED'].includes(String(record.status))) {
+      if (
+        kind === 'payrollRuns' &&
+        !['CALCULATED', 'CORRECTION', 'SUBMITTED', 'APPROVED', 'REJECTED'].includes(String(record.status))
+      ) {
         throw new ValidationError('Payroll run must be calculated before submitting for approval.');
       }
       if (kind === 'payrollRuns' && record.validation_status === 'FAILED') {
@@ -826,13 +1025,7 @@ export class HrService {
         throw new ValidationError('Submitted HR record has no active workflow instance.');
       }
       const operationKey = `hr:${workflowType}:${id}:submission:${instances.length + 1}`;
-      const result = await workflow.onDocumentSubmitted(
-        c as any,
-        workflowType,
-        id,
-        expectedVersion,
-        operationKey,
-      );
+      const result = await workflow.onDocumentSubmitted(c as any, workflowType, id, expectedVersion, operationKey);
       if (result.status !== 'APPROVED') {
         await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
           client.query(`UPDATE public.${meta.table} SET status=$1 WHERE id=$2 AND tenant_id=$3`, [
@@ -851,7 +1044,7 @@ export class HrService {
     documentType: string,
     documentId: string,
     status: 'APPROVED' | 'REJECTED' | 'CORRECTION',
-    expectedVersion = CURRENT_PAYSLIP_DOCUMENT_VERSION,
+    expectedVersion = INITIAL_PAYSLIP_DOCUMENT_VERSION,
   ) {
     if (!isUuid(documentId)) throw new ValidationError('Invalid HR document id.');
     await this.authWorkflowCallback(c);
@@ -1064,8 +1257,7 @@ export class HrService {
           result.push(existing);
           continue;
         }
-        const accrued =
-          String(type.accrual_method).toUpperCase() === 'ANNUAL' ? Number(type.annual_entitlement) : 0;
+        const accrued = String(type.accrual_method).toUpperCase() === 'ANNUAL' ? Number(type.annual_entitlement) : 0;
         const row = (
           await client.query(
             'INSERT INTO public.hr_leave_balances(id,tenant_id,employee_id,leave_type_id,year,opening,accrued,used,encashed,adjusted) VALUES($1,$2,$3,$4,$5,0,$6,0,0,0) RETURNING *',
@@ -1116,7 +1308,10 @@ export class HrService {
           [run.period_start, run.period_end, c.tenantId],
         )
       ).rows;
-      await client.query('DELETE FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [runId, c.tenantId]);
+      await client.query('DELETE FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
+        runId,
+        c.tenantId,
+      ]);
       let grossTotal = 0;
       let deductionTotal = 0;
       const days = (new Date(run.period_end).getTime() - new Date(run.period_start).getTime()) / 86400000 + 1;
@@ -1250,6 +1445,387 @@ export class HrService {
     return this.transitionPayslips(c, null, [payslipId], 'RELEASED');
   }
 
+  async createPayslipCorrection(
+    c: HrContext,
+    payslipId: string,
+    input: {
+      expectedDocumentVersion: number;
+      idempotencyKey: string;
+      reason: string;
+      changes: unknown;
+    },
+  ) {
+    if (!isUuid(payslipId)) throw new ValidationError('Invalid payslip id.');
+    await this.authPermission(c, 'hr.payslip.update', true);
+    if (!Number.isInteger(input.expectedDocumentVersion) || input.expectedDocumentVersion < 1) {
+      throw new ValidationError('expectedDocumentVersion must be a positive integer.');
+    }
+    const operationKey = input.idempotencyKey?.trim();
+    if (!operationKey || operationKey.length > 128) {
+      throw new ValidationError('A correction idempotency key is required and must be at most 128 characters.');
+    }
+    const reason = input.reason?.trim();
+    if (!reason || reason.length > 1000)
+      throw new ValidationError('A correction reason is required and must be at most 1000 characters.');
+    const changes = normalizePayslipCorrectionChanges(input.changes);
+    const sortedChanges = Object.fromEntries(
+      Object.entries(changes).sort(([left], [right]) => left.localeCompare(right)),
+    );
+    const requestHash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          payslipId,
+          expectedDocumentVersion: input.expectedDocumentVersion,
+          reason,
+          changes: sortedChanges,
+        }),
+      )
+      .digest('hex');
+
+    return this.tx.runInTransaction(async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        await this.authPermission(c, 'hr.payslip.update', true);
+        const slip = (
+          await client.query(
+            `SELECT s.id,s.status,s.active_document_version,e.branch_id,
+                    r.status AS payroll_run_status,r.approved_at,r.closed_at
+               FROM public.hr_payslips s
+               JOIN public.hr_employees e ON e.id=s.employee_id AND e.tenant_id=s.tenant_id
+               JOIN public.hr_payroll_runs r ON r.id=s.payroll_run_id AND r.tenant_id=s.tenant_id
+              WHERE s.id=$1 AND s.tenant_id=$2 AND e.branch_id=$3
+              FOR UPDATE OF s,r`,
+            [payslipId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!slip) throw new NotFoundError('Payslip not found in the current tenant or branch.');
+
+        const existing = (
+          await client.query(
+            `SELECT id,payslip_id,document_version,previous_document_version,request_hash,status
+               FROM public.hr_payslip_correction_versions
+              WHERE tenant_id=$1 AND operation_key=$2`,
+            [c.tenantId, operationKey],
+          )
+        ).rows[0];
+        if (existing) {
+          if (existing.payslip_id !== payslipId || existing.request_hash !== requestHash) {
+            throw new ConflictError('Correction idempotency key is already associated with a different request.');
+          }
+          return {
+            id: existing.id,
+            payslipId,
+            documentVersion: Number(existing.document_version),
+            previousDocumentVersion: Number(existing.previous_document_version),
+            status: existing.status,
+            idempotent: true,
+          };
+        }
+
+        if (
+          slip.status !== 'RELEASED' ||
+          slip.payroll_run_status !== 'CLOSED' ||
+          !slip.approved_at ||
+          !slip.closed_at
+        ) {
+          throw new ValidationError('Only a released payslip from approved and closed payroll can be corrected.');
+        }
+        const activeDocumentVersion = Number(slip.active_document_version);
+        if (activeDocumentVersion !== input.expectedDocumentVersion) {
+          throw new ConflictError('Payslip document version changed; refresh before submitting the correction.');
+        }
+
+        let previousMetadata: Record<string, string> = {};
+        if (activeDocumentVersion > INITIAL_PAYSLIP_DOCUMENT_VERSION) {
+          const previous = (
+            await client.query(
+              `SELECT status,display_metadata
+                 FROM public.hr_payslip_correction_versions
+                WHERE tenant_id=$1 AND payslip_id=$2 AND document_version=$3`,
+              [c.tenantId, payslipId, activeDocumentVersion],
+            )
+          ).rows[0];
+          if (!previous || previous.status !== 'RELEASED') {
+            throw new ValidationError('The active payslip correction version is unavailable.');
+          }
+          previousMetadata = previous.display_metadata as Record<string, string>;
+        }
+        const displayMetadata = { ...previousMetadata, ...changes };
+        const pending = (
+          await client.query(
+            `SELECT id FROM public.hr_payslip_correction_versions
+              WHERE tenant_id=$1 AND payslip_id=$2 AND status='PENDING_RELEASE'`,
+            [c.tenantId, payslipId],
+          )
+        ).rows[0];
+        if (pending) throw new ConflictError('A payslip correction is already awaiting release.');
+
+        const replacementVersion = activeDocumentVersion + 1;
+        const correction = (
+          await client.query(
+            `INSERT INTO public.hr_payslip_correction_versions
+               (id,tenant_id,payslip_id,document_version,previous_document_version,reason,
+                display_metadata,operation_key,request_hash,created_by)
+             VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10)
+             RETURNING id,document_version,previous_document_version,status`,
+            [
+              uuidV7(),
+              c.tenantId,
+              payslipId,
+              replacementVersion,
+              activeDocumentVersion,
+              reason,
+              JSON.stringify(displayMetadata),
+              operationKey,
+              requestHash,
+              c.userId,
+            ],
+          )
+        ).rows[0];
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.payslip.correction.created',
+            resourceType: 'hr_payslip',
+            resourceId: payslipId,
+            outcome: 'success',
+            metadata: {
+              reason,
+              originalDocumentVersion: activeDocumentVersion,
+              replacementDocumentVersion: replacementVersion,
+              changedFields: Object.keys(changes).sort().join(','),
+            },
+          },
+          { requireTransaction: true },
+        );
+        return {
+          id: correction.id,
+          payslipId,
+          documentVersion: Number(correction.document_version),
+          previousDocumentVersion: Number(correction.previous_document_version),
+          status: correction.status,
+          idempotent: false,
+        };
+      }),
+    );
+  }
+
+  async releasePayslipCorrection(c: HrContext, payslipId: string, documentVersion: number) {
+    if (!isUuid(payslipId)) throw new ValidationError('Invalid payslip id.');
+    if (!Number.isInteger(documentVersion) || documentVersion <= INITIAL_PAYSLIP_DOCUMENT_VERSION) {
+      throw new ValidationError('A corrected payslip document version greater than 1 is required.');
+    }
+    await this.authPermission(c, 'hr.payroll.payslip.release', true);
+
+    return this.tx.runInTransaction(async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        await this.authPermission(c, 'hr.payroll.payslip.release', true);
+        const policy = (
+          await client.query(
+            `SELECT separation_of_duties_enabled,version
+               FROM public.hr_payslip_release_policies WHERE tenant_id=$1 FOR SHARE`,
+            [c.tenantId],
+          )
+        ).rows[0];
+        if (!policy) {
+          throw new ValidationError('Payslip release policy must be explicitly configured before release operations.');
+        }
+
+        const row = (
+          await client.query(
+            `SELECT s.*,e.branch_id,r.status AS payroll_run_status,r.approved_at AS run_approved_at,
+                    r.closed_at AS run_closed_at,r.prepared_by,r.finalized_by,r.payroll_period_id,
+                    v.previous_document_version,v.display_metadata,v.status AS correction_status
+               FROM public.hr_payslips s
+               JOIN public.hr_employees e ON e.id=s.employee_id AND e.tenant_id=s.tenant_id
+               JOIN public.hr_payroll_runs r ON r.id=s.payroll_run_id AND r.tenant_id=s.tenant_id
+               JOIN public.hr_payslip_correction_versions v
+                 ON v.tenant_id=s.tenant_id AND v.payslip_id=s.id AND v.document_version=$4
+              WHERE s.id=$1 AND s.tenant_id=$2 AND e.branch_id=$3
+              FOR UPDATE OF s,r,v`,
+            [payslipId, c.tenantId, c.branchId, documentVersion],
+          )
+        ).rows[0];
+        if (!row) throw new NotFoundError('Payslip correction version not found in the current tenant or branch.');
+        if (row.correction_status === 'RELEASED') {
+          return {
+            id: payslipId,
+            status: 'RELEASED',
+            documentVersion,
+            releaseVersion: Number(row.release_version),
+            idempotent: true,
+          };
+        }
+        if (
+          row.correction_status !== 'PENDING_RELEASE' ||
+          row.status !== 'RELEASED' ||
+          Number(row.previous_document_version) !== Number(row.active_document_version) ||
+          row.payroll_run_status !== 'CLOSED' ||
+          !row.run_approved_at ||
+          !row.run_closed_at
+        ) {
+          throw new ValidationError('Payslip correction is no longer eligible for release.');
+        }
+        if (policy.separation_of_duties_enabled) {
+          if (!row.prepared_by || !row.finalized_by) {
+            throw new ValidationError(
+              'Payroll preparation and finalization actors are required by the configured separation-of-duties policy.',
+            );
+          }
+          if (row.prepared_by === c.userId || row.finalized_by === c.userId) {
+            throw new ForbiddenError('The payslip releaser cannot be the payroll preparer or finalizer.');
+          }
+        }
+
+        const workflow = await this.payslipReleaseWorkflowStatus(c, payslipId, documentVersion);
+        if (workflow.status !== 'APPROVED' && workflow.status !== 'COMPLETED') {
+          return {
+            id: payslipId,
+            status: 'PENDING_RELEASE',
+            documentVersion,
+            releaseStatus: workflow.status === 'RUNNING' ? 'PENDING_APPROVAL' : 'APPROVAL_BLOCKED',
+            workflowStatus: workflow.status,
+            ...(workflow.instanceId ? { workflowInstanceId: workflow.instanceId } : {}),
+          };
+        }
+
+        const releaseVersion = Number(row.release_version) + 1;
+        const released = await client.query(
+          `UPDATE public.hr_payslip_correction_versions
+              SET status='RELEASED',released_by=$4,released_at=now()
+            WHERE tenant_id=$1 AND payslip_id=$2 AND document_version=$3 AND status='PENDING_RELEASE'
+            RETURNING id`,
+          [c.tenantId, payslipId, documentVersion, c.userId],
+        );
+        if (!released.rowCount) throw new ConflictError('Payslip correction changed during release.');
+        const updatedPayslip = await client.query(
+          `UPDATE public.hr_payslips
+              SET active_document_version=$4,release_version=$5
+            WHERE id=$1 AND tenant_id=$2 AND status='RELEASED' AND active_document_version=$3
+            RETURNING id`,
+          [payslipId, c.tenantId, row.active_document_version, documentVersion, releaseVersion],
+        );
+        if (!updatedPayslip.rowCount) throw new ConflictError('Active payslip version changed during release.');
+
+        const snapshot = {
+          id: row.id,
+          payrollRunId: row.payroll_run_id,
+          payrollPeriodId: row.payroll_period_id,
+          employeeId: row.employee_id,
+          gross: row.gross,
+          deductions: row.deductions,
+          net: row.net,
+          earnings: row.earnings,
+          deductionDetails: row.deduction_details,
+          attendanceSnapshot: row.attendance_snapshot,
+          documentVersion,
+          displayMetadata: row.display_metadata,
+          releaseVersion,
+        };
+        await client.query(
+          `INSERT INTO public.hr_payslip_release_history
+             (id,tenant_id,payslip_id,payroll_run_id,payroll_period_id,employee_id,event_type,
+              release_version,document_version,actor_user_id,policy_version,authorization_context,snapshot)
+           VALUES($1,$2,$3,$4,$5,$6,'RELEASED',$7,$8,$9,$10,$11::jsonb,$12::jsonb)`,
+          [
+            uuidV7(),
+            c.tenantId,
+            payslipId,
+            row.payroll_run_id,
+            row.payroll_period_id,
+            row.employee_id,
+            releaseVersion,
+            documentVersion,
+            c.userId,
+            Number(policy.version),
+            JSON.stringify({
+              permission: 'hr.payroll.payslip.release',
+              branchId: c.branchId,
+              policyVersion: Number(policy.version),
+              separationOfDutiesEnabled: Boolean(policy.separation_of_duties_enabled),
+            }),
+            JSON.stringify(snapshot),
+          ],
+        );
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.payslip.released',
+            resourceType: 'hr_payslip',
+            resourceId: payslipId,
+            outcome: 'success',
+            metadata: { documentVersion, releaseVersion },
+          },
+          { requireTransaction: true },
+        );
+        return { id: payslipId, status: 'RELEASED', documentVersion, releaseVersion, idempotent: false };
+      }),
+    );
+  }
+
+  async listPayslipVersions(c: HrContext, payslipId: string) {
+    if (!isUuid(payslipId)) throw new ValidationError('Invalid payslip id.');
+    await this.authPermission(c, 'hr.payslip.read', true);
+    const result = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const slip = (
+        await client.query(
+          `SELECT s.id,s.status,s.active_document_version,e.branch_id
+             FROM public.hr_payslips s
+             JOIN public.hr_employees e ON e.id=s.employee_id AND e.tenant_id=s.tenant_id
+            WHERE s.id=$1 AND s.tenant_id=$2 AND e.branch_id=$3`,
+          [payslipId, c.tenantId, c.branchId],
+        )
+      ).rows[0];
+      if (!slip) throw new NotFoundError('Payslip not found in the current tenant or branch.');
+      const [corrections, history] = await Promise.all([
+        client.query(
+          `SELECT document_version,previous_document_version,reason,display_metadata,status,
+                  created_by,created_at,released_by,released_at
+             FROM public.hr_payslip_correction_versions
+            WHERE tenant_id=$1 AND payslip_id=$2 ORDER BY document_version`,
+          [c.tenantId, payslipId],
+        ),
+        client.query(
+          `SELECT release_version,document_version,event_type,actor_user_id,policy_version,
+                  authorization_context,snapshot,created_at
+             FROM public.hr_payslip_release_history
+            WHERE tenant_id=$1 AND payslip_id=$2 ORDER BY release_version,event_type`,
+          [c.tenantId, payslipId],
+        ),
+      ]);
+      const lastEventByVersion = new Map<number, string>();
+      for (const event of history.rows) {
+        lastEventByVersion.set(Number(event.document_version), event.event_type);
+      }
+      const versions = [
+        {
+          documentVersion: INITIAL_PAYSLIP_DOCUMENT_VERSION,
+          status: lastEventByVersion.get(INITIAL_PAYSLIP_DOCUMENT_VERSION) ?? slip.status,
+        },
+        ...corrections.rows.map((version) => ({
+          documentVersion: Number(version.document_version),
+          previousDocumentVersion: Number(version.previous_document_version),
+          reason: version.reason,
+          displayMetadata: version.display_metadata,
+          status: lastEventByVersion.get(Number(version.document_version)) ?? version.status,
+          createdBy: version.created_by,
+          createdAt: version.created_at,
+          releasedBy: version.released_by,
+          releasedAt: version.released_at,
+        })),
+      ];
+      return {
+        payslipId,
+        activeDocumentVersion: Number(slip.active_document_version),
+        versions,
+        releaseHistory: history.rows,
+      };
+    });
+    await this.auditSensitiveRead(c, 'hr.payslip.version_history.read', payslipId, 'payslip');
+    return result;
+  }
+
   async releasePayrollRunPayslips(c: HrContext, runId: string, payslipIds?: string[]) {
     return this.transitionPayslips(c, runId, payslipIds, 'RELEASED');
   }
@@ -1262,15 +1838,23 @@ export class HrService {
     return this.transitionPayslips(c, runId, payslipIds, 'WITHDRAWN');
   }
 
-  private async payslipReleaseWorkflowStatus(c: HrContext, payslipId: string) {
+  private async payslipReleaseWorkflowStatus(
+    c: HrContext,
+    payslipId: string,
+    documentVersion = INITIAL_PAYSLIP_DOCUMENT_VERSION,
+  ) {
     if (!this.workflow) throw new ValidationError('Workflow service is not configured.');
-    const instances = await this.workflow.listInstances(
-      c as any,
-      HR_PAYSLIP_RELEASE_WORKFLOW,
-      payslipId,
-    );
+    const instances = await this.workflow.listInstances(c as any, HR_PAYSLIP_RELEASE_WORKFLOW, payslipId);
     const matching = instances.find(
-      (instance): instance is { id: string; documentType: string; documentId: string; documentVersion: number; status: string } =>
+      (
+        instance,
+      ): instance is {
+        id: string;
+        documentType: string;
+        documentId: string;
+        documentVersion: number;
+        status: string;
+      } =>
         typeof instance === 'object' &&
         instance !== null &&
         'id' in instance &&
@@ -1280,37 +1864,20 @@ export class HrService {
         'status' in instance &&
         instance.documentType === HR_PAYSLIP_RELEASE_WORKFLOW &&
         instance.documentId === payslipId &&
-        Number(instance.documentVersion) === CURRENT_PAYSLIP_DOCUMENT_VERSION &&
+        Number(instance.documentVersion) === documentVersion &&
         typeof instance.id === 'string' &&
         typeof instance.status === 'string',
     );
     if (matching) return { status: matching.status, instanceId: matching.id };
-    if (
-      instances.some(
-        (instance) =>
-          typeof instance === 'object' &&
-          instance !== null &&
-          'documentType' in instance &&
-          'documentId' in instance &&
-          instance.documentType === HR_PAYSLIP_RELEASE_WORKFLOW &&
-          instance.documentId === payslipId,
-      )
-    ) {
-      throw new ValidationError('Payslip has a Workflow instance pinned to a different document version.');
-    }
 
     const result = await this.workflow.onDocumentSubmitted(
       c as any,
       HR_PAYSLIP_RELEASE_WORKFLOW,
       payslipId,
-      CURRENT_PAYSLIP_DOCUMENT_VERSION,
-      `hr:${HR_PAYSLIP_RELEASE_WORKFLOW}:${payslipId}:v${CURRENT_PAYSLIP_DOCUMENT_VERSION}`,
+      documentVersion,
+      `hr:${HR_PAYSLIP_RELEASE_WORKFLOW}:${payslipId}:v${documentVersion}`,
     );
-    const createdInstances = await this.workflow.listInstances(
-      c as any,
-      HR_PAYSLIP_RELEASE_WORKFLOW,
-      payslipId,
-    );
+    const createdInstances = await this.workflow.listInstances(c as any, HR_PAYSLIP_RELEASE_WORKFLOW, payslipId);
     const created = createdInstances.find(
       (instance): instance is { id: string; documentVersion: number; status: string } =>
         typeof instance === 'object' &&
@@ -1318,7 +1885,7 @@ export class HrService {
         'id' in instance &&
         'documentVersion' in instance &&
         'status' in instance &&
-        Number(instance.documentVersion) === CURRENT_PAYSLIP_DOCUMENT_VERSION &&
+        Number(instance.documentVersion) === documentVersion &&
         typeof instance.id === 'string' &&
         typeof instance.status === 'string',
     );
@@ -1328,36 +1895,58 @@ export class HrService {
     };
   }
 
-  private async validatePayslipReleaseWorkflowDecision(
-    c: HrContext,
-    payslipId: string,
-    expectedVersion: number,
-  ) {
-    if (expectedVersion !== CURRENT_PAYSLIP_DOCUMENT_VERSION) {
-      throw new ValidationError('Workflow decision does not match the current payslip document version.');
+  private async validatePayslipReleaseWorkflowDecision(c: HrContext, payslipId: string, documentVersion: number) {
+    if (!Number.isInteger(documentVersion) || documentVersion < INITIAL_PAYSLIP_DOCUMENT_VERSION) {
+      throw new ValidationError('Workflow decision contains an invalid payslip document version.');
     }
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const slip = (
-        await client.query(
-          `SELECT s.id,s.status,r.status AS payroll_run_status,r.approved_at,r.closed_at,e.branch_id
-             FROM public.hr_payslips s
-             JOIN public.hr_employees e ON e.id=s.employee_id AND e.tenant_id=s.tenant_id
-             JOIN public.hr_payroll_runs r ON r.id=s.payroll_run_id AND r.tenant_id=s.tenant_id
-            WHERE s.id=$1 AND s.tenant_id=$2 AND e.branch_id=$3
-            FOR UPDATE OF s,r`,
-          [payslipId, c.tenantId, c.branchId],
-        )
-      ).rows[0];
+      const slip =
+        documentVersion === INITIAL_PAYSLIP_DOCUMENT_VERSION
+          ? (
+              await client.query(
+                `SELECT s.id,s.status,r.status AS payroll_run_status,r.approved_at,r.closed_at,e.branch_id
+                 FROM public.hr_payslips s
+                 JOIN public.hr_employees e ON e.id=s.employee_id AND e.tenant_id=s.tenant_id
+                 JOIN public.hr_payroll_runs r ON r.id=s.payroll_run_id AND r.tenant_id=s.tenant_id
+                WHERE s.id=$1 AND s.tenant_id=$2 AND e.branch_id=$3
+                FOR UPDATE OF s,r`,
+                [payslipId, c.tenantId, c.branchId],
+              )
+            ).rows[0]
+          : (
+              await client.query(
+                `SELECT s.id,s.status,r.status AS payroll_run_status,r.approved_at,r.closed_at,e.branch_id,
+                      v.status AS correction_status,v.previous_document_version,s.active_document_version
+                 FROM public.hr_payslips s
+                 JOIN public.hr_employees e ON e.id=s.employee_id AND e.tenant_id=s.tenant_id
+                 JOIN public.hr_payroll_runs r ON r.id=s.payroll_run_id AND r.tenant_id=s.tenant_id
+                 JOIN public.hr_payslip_correction_versions v
+                   ON v.payslip_id=s.id AND v.tenant_id=s.tenant_id AND v.document_version=$4
+                WHERE s.id=$1 AND s.tenant_id=$2 AND e.branch_id=$3
+                FOR UPDATE OF s,r,v`,
+                [payslipId, c.tenantId, c.branchId, documentVersion],
+              )
+            ).rows[0];
       if (!slip) throw new NotFoundError('Payslip not found in the current tenant or branch.');
       if (
-        slip.status !== 'FINALIZED' ||
+        documentVersion > INITIAL_PAYSLIP_DOCUMENT_VERSION &&
+        (slip.status !== 'RELEASED' ||
+          slip.correction_status !== 'PENDING_RELEASE' ||
+          Number(slip.previous_document_version) !== Number(slip.active_document_version))
+      ) {
+        throw new ValidationError('Payslip correction version is no longer eligible for Workflow approval.');
+      }
+      if (
+        (documentVersion === INITIAL_PAYSLIP_DOCUMENT_VERSION && slip.status !== 'FINALIZED') ||
         slip.payroll_run_status !== 'CLOSED' ||
         !slip.approved_at ||
         !slip.closed_at
       ) {
-        throw new ValidationError('Payslip Workflow approval requires a finalized payslip from approved and closed payroll.');
+        throw new ValidationError(
+          'Payslip Workflow approval requires a finalized payslip from approved and closed payroll.',
+        );
       }
-      return { id: slip.id, status: slip.status, documentVersion: expectedVersion };
+      return { id: slip.id, status: slip.status, documentVersion };
     });
   }
 
@@ -1367,8 +1956,7 @@ export class HrService {
     requestedPayslipIds: string[] | undefined,
     operation: 'RELEASED' | 'WITHDRAWN',
   ) {
-    const permission =
-      operation === 'RELEASED' ? 'hr.payroll.payslip.release' : 'hr.payroll.payslip.withdraw';
+    const permission = operation === 'RELEASED' ? 'hr.payroll.payslip.release' : 'hr.payroll.payslip.withdraw';
     await this.authPermission(c, permission, true);
     if (payrollRunId !== null && !isUuid(payrollRunId)) {
       throw new ValidationError('Invalid payroll run id.');
@@ -1414,10 +2002,14 @@ export class HrService {
         const slips = (
           await client.query(
             `SELECT s.*,e.branch_id,r.status AS payroll_run_status,r.approved_at AS run_approved_at,
-                    r.closed_at AS run_closed_at,r.prepared_by,r.finalized_by,r.payroll_period_id
+                    r.closed_at AS run_closed_at,r.prepared_by,r.finalized_by,r.payroll_period_id,
+                    cv.display_metadata
                FROM public.hr_payslips s
                JOIN public.hr_employees e ON e.id=s.employee_id AND e.tenant_id=s.tenant_id
                JOIN public.hr_payroll_runs r ON r.id=s.payroll_run_id AND r.tenant_id=s.tenant_id
+               LEFT JOIN public.hr_payslip_correction_versions cv
+                 ON cv.tenant_id=s.tenant_id AND cv.payslip_id=s.id
+                AND cv.document_version=s.active_document_version AND cv.status='RELEASED'
               WHERE ${where}
               ORDER BY s.id
               FOR UPDATE OF s,r`,
@@ -1428,10 +2020,7 @@ export class HrService {
           throw new NotFoundError('Payslip not found in the current tenant, branch, or payroll run.');
         }
 
-        const workflowStatuses = new Map<
-          string,
-          { status: string; instanceId?: string }
-        >();
+        const workflowStatuses = new Map<string, { status: string; instanceId?: string }>();
         if (operation === 'RELEASED') {
           for (const slip of slips) {
             if (slip.status === 'RELEASED') continue;
@@ -1445,13 +2034,18 @@ export class HrService {
             }
             if (policy.separation_of_duties_enabled) {
               if (!slip.prepared_by || !slip.finalized_by) {
-                throw new ValidationError('Payroll preparation and finalization actors are required by the configured separation-of-duties policy.');
+                throw new ValidationError(
+                  'Payroll preparation and finalization actors are required by the configured separation-of-duties policy.',
+                );
               }
               if (slip.prepared_by === c.userId || slip.finalized_by === c.userId) {
                 throw new ForbiddenError('The payslip releaser cannot be the payroll preparer or finalizer.');
               }
             }
-            workflowStatuses.set(String(slip.id), await this.payslipReleaseWorkflowStatus(c, String(slip.id)));
+            workflowStatuses.set(
+              String(slip.id),
+              await this.payslipReleaseWorkflowStatus(c, String(slip.id), Number(slip.active_document_version)),
+            );
           }
           const approvalPending = Array.from(workflowStatuses.values()).some(
             (workflow) => workflow.status !== 'APPROVED' && workflow.status !== 'COMPLETED',
@@ -1495,16 +2089,14 @@ export class HrService {
             if (currentStatus !== 'FINALIZED') {
               throw new ValidationError('Only finalized payslips from approved and closed payroll can be released.');
             }
-            if (
-              slip.payroll_run_status !== 'CLOSED' ||
-              !slip.run_approved_at ||
-              !slip.run_closed_at
-            ) {
+            if (slip.payroll_run_status !== 'CLOSED' || !slip.run_approved_at || !slip.run_closed_at) {
               throw new ValidationError('Payslip release requires an approved and closed payroll run.');
             }
             if (policy.separation_of_duties_enabled) {
               if (!slip.prepared_by || !slip.finalized_by) {
-                throw new ValidationError('Payroll preparation and finalization actors are required by the configured separation-of-duties policy.');
+                throw new ValidationError(
+                  'Payroll preparation and finalization actors are required by the configured separation-of-duties policy.',
+                );
               }
               if (slip.prepared_by === c.userId || slip.finalized_by === c.userId) {
                 throw new ForbiddenError('The payslip releaser cannot be the payroll preparer or finalizer.');
@@ -1512,6 +2104,9 @@ export class HrService {
             }
           } else if (currentStatus !== 'RELEASED') {
             throw new ValidationError('Only a currently released payslip can be withdrawn.');
+          }
+          if (Number(slip.active_document_version) > INITIAL_PAYSLIP_DOCUMENT_VERSION && !slip.display_metadata) {
+            throw new ValidationError('The active payslip correction version is unavailable.');
           }
 
           const nextVersion = operation === 'RELEASED' ? version + 1 : version;
@@ -1521,13 +2116,7 @@ export class HrService {
                   SET status=$3,release_version=$4
                 WHERE id=$1 AND tenant_id=$2 AND status=$5
                 RETURNING id,status,release_version`,
-              [
-                slip.id,
-                c.tenantId,
-                operation,
-                nextVersion,
-                operation === 'RELEASED' ? 'FINALIZED' : 'RELEASED',
-              ],
+              [slip.id, c.tenantId, operation, nextVersion, operation === 'RELEASED' ? 'FINALIZED' : 'RELEASED'],
             )
           ).rows[0];
           if (!next) throw new ValidationError('Payslip status changed during the operation; retry after refreshing.');
@@ -1543,13 +2132,15 @@ export class HrService {
             earnings: slip.earnings,
             deductionDetails: slip.deduction_details,
             attendanceSnapshot: slip.attendance_snapshot,
+            documentVersion: Number(slip.active_document_version),
+            displayMetadata: slip.display_metadata ?? {},
             releaseVersion: nextVersion,
           };
           await client.query(
             `INSERT INTO public.hr_payslip_release_history
                (id,tenant_id,payslip_id,payroll_run_id,payroll_period_id,employee_id,event_type,
-                release_version,actor_user_id,policy_version,authorization_context,snapshot)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb)`,
+                release_version,document_version,actor_user_id,policy_version,authorization_context,snapshot)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb)`,
             [
               uuidV7(),
               c.tenantId,
@@ -1559,6 +2150,7 @@ export class HrService {
               slip.employee_id,
               operation,
               nextVersion,
+              Number(slip.active_document_version),
               c.userId,
               Number(policy.version),
               JSON.stringify({
@@ -1617,10 +2209,10 @@ export class HrService {
         "UPDATE public.hr_payroll_runs SET status='CLOSED',closed_at=NOW(),finalized_by=$3 WHERE id=$1 AND tenant_id=$2 AND status='APPROVED' RETURNING *",
         [runId, c.tenantId, c.userId],
       );
-      await client.query("UPDATE public.hr_payslips SET status='FINALIZED' WHERE payroll_run_id=$1 AND tenant_id=$2 AND status='DRAFT'", [
-        runId,
-        c.tenantId,
-      ]);
+      await client.query(
+        "UPDATE public.hr_payslips SET status='FINALIZED' WHERE payroll_run_id=$1 AND tenant_id=$2 AND status='DRAFT'",
+        [runId, c.tenantId],
+      );
       const slips = (
         await client.query('SELECT employee_id FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
           runId,
@@ -1682,84 +2274,85 @@ export class HrService {
     const normalizedExitDate = assertIsoDate(exitDate, 'Exit date');
     const employee = await this.tx.runInTransaction(() =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const current = (
-        await client.query(
-          'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
-          [employeeId, c.tenantId, c.branchId],
-        )
-      ).rows[0];
-      if (!current) throw new NotFoundError('Employee not found.');
-      if (['EXITED', 'TERMINATED'].includes(String(current.employment_status))) {
-        throw new ValidationError(`Employee is already ${String(current.employment_status)}.`);
-      }
-      const joiningDate =
-        current.joining_date instanceof Date
-          ? current.joining_date.toISOString().slice(0, 10)
-          : String(current.joining_date).slice(0, 10);
-      if (normalizedExitDate < joiningDate) {
-        throw new ValidationError('Exit date cannot be before joining date.');
-      }
-      const nextStatus = exitType === 'TERMINATION' ? 'TERMINATED' : exitType === 'RESIGNATION' ? 'RESIGNED' : 'EXITED';
-      const q = await client.query(
-        'UPDATE public.hr_employees SET employment_status=$1,exit_date=$2,updated_at=NOW(),version=version+1 WHERE id=$3 AND tenant_id=$4 AND branch_id=$5 AND is_deleted=false RETURNING *',
-        [nextStatus, normalizedExitDate, employeeId, c.tenantId, c.branchId],
-      );
-      const employee = q.rows[0];
-      if (employee.user_id) {
-        await client.query(
-          "UPDATE public.users SET status='inactive',updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND id=$2",
-          [c.tenantId, employee.user_id],
+        const current = (
+          await client.query(
+            'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
+            [employeeId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!current) throw new NotFoundError('Employee not found.');
+        if (['EXITED', 'TERMINATED'].includes(String(current.employment_status))) {
+          throw new ValidationError(`Employee is already ${String(current.employment_status)}.`);
+        }
+        const joiningDate =
+          current.joining_date instanceof Date
+            ? current.joining_date.toISOString().slice(0, 10)
+            : String(current.joining_date).slice(0, 10);
+        if (normalizedExitDate < joiningDate) {
+          throw new ValidationError('Exit date cannot be before joining date.');
+        }
+        const nextStatus =
+          exitType === 'TERMINATION' ? 'TERMINATED' : exitType === 'RESIGNATION' ? 'RESIGNED' : 'EXITED';
+        const q = await client.query(
+          'UPDATE public.hr_employees SET employment_status=$1,exit_date=$2,updated_at=NOW(),version=version+1 WHERE id=$3 AND tenant_id=$4 AND branch_id=$5 AND is_deleted=false RETURNING *',
+          [nextStatus, normalizedExitDate, employeeId, c.tenantId, c.branchId],
         );
-        await client.query("UPDATE public.identities SET status='disabled',updated_at=NOW() WHERE id=$1", [
-          employee.identity_id,
-        ]);
+        const employee = q.rows[0];
+        if (employee.user_id) {
+          await client.query(
+            "UPDATE public.users SET status='inactive',updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND id=$2",
+            [c.tenantId, employee.user_id],
+          );
+          await client.query("UPDATE public.identities SET status='disabled',updated_at=NOW() WHERE id=$1", [
+            employee.identity_id,
+          ]);
+          await client.query(
+            "UPDATE public.tenant_memberships SET status='revoked',revoked_at=NOW(),updated_at=NOW() WHERE tenant_id=$1 AND identity_id=$2",
+            [c.tenantId, employee.identity_id],
+          );
+          await client.query(
+            'UPDATE public.auth_login_identifiers SET is_active=false WHERE tenant_id=$1 AND user_id=$2',
+            [c.tenantId, employee.user_id],
+          );
+          await client.query(
+            "UPDATE public.user_sessions SET is_active=false,revoked_at=COALESCE(revoked_at,NOW()),logout_at=COALESCE(logout_at,NOW()),termination_reason='employee_exit',updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND user_id=$2 AND is_active=true",
+            [c.tenantId, employee.user_id],
+          );
+          await client.query(
+            "INSERT INTO public.hr_access_history(id,tenant_id,employee_id,user_id,action,reason,changed_by) VALUES($1,$2,$3,$4,'REVOKE',$5,$6)",
+            [uuidV7(), c.tenantId, employeeId, employee.user_id, reason ?? 'Employee exit', c.userId],
+          );
+        }
         await client.query(
-          "UPDATE public.tenant_memberships SET status='revoked',revoked_at=NOW(),updated_at=NOW() WHERE tenant_id=$1 AND identity_id=$2",
-          [c.tenantId, employee.identity_id],
-        );
-        await client.query("UPDATE public.auth_login_identifiers SET is_active=false WHERE tenant_id=$1 AND user_id=$2", [
-          c.tenantId,
-          employee.user_id,
-        ]);
-        await client.query(
-          "UPDATE public.user_sessions SET is_active=false,revoked_at=COALESCE(revoked_at,NOW()),logout_at=COALESCE(logout_at,NOW()),termination_reason='employee_exit',updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND user_id=$2 AND is_active=true",
-          [c.tenantId, employee.user_id],
+          'INSERT INTO public.hr_exit_records(id,tenant_id,employee_id,exit_date,exit_type,reason,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          [uuidV7(), c.tenantId, employeeId, normalizedExitDate, exitType, reason ?? null, c.userId],
         );
         await client.query(
-          "INSERT INTO public.hr_access_history(id,tenant_id,employee_id,user_id,action,reason,changed_by) VALUES($1,$2,$3,$4,'REVOKE',$5,$6)",
-          [uuidV7(), c.tenantId, employeeId, employee.user_id, reason ?? 'Employee exit', c.userId],
+          'INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,previous_value,new_value,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+          [
+            uuidV7(),
+            c.tenantId,
+            employeeId,
+            normalizedExitDate,
+            exitType,
+            JSON.stringify({ employment_status: current.employment_status }),
+            JSON.stringify({ employment_status: nextStatus, exit_date: normalizedExitDate }),
+            reason ?? null,
+            c.userId,
+          ],
         );
-      }
-      await client.query(
-        'INSERT INTO public.hr_exit_records(id,tenant_id,employee_id,exit_date,exit_type,reason,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [uuidV7(), c.tenantId, employeeId, normalizedExitDate, exitType, reason ?? null, c.userId],
-      );
-      await client.query(
-        'INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,previous_value,new_value,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-        [
-          uuidV7(),
-          c.tenantId,
-          employeeId,
-          normalizedExitDate,
-          exitType,
-          JSON.stringify({ employment_status: current.employment_status }),
-          JSON.stringify({ employment_status: nextStatus, exit_date: normalizedExitDate }),
-          reason ?? null,
-          c.userId,
-        ],
-      );
-      await this.audit.record(
-        {
-          tenantId: c.tenantId,
-          actorUserId: c.userId,
-          action: 'hr.employee.exited',
-          resourceType: 'hr_employee',
-          resourceId: employeeId,
-          outcome: 'success',
-        },
-        { requireTransaction: true },
-      );
-      return employee;
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.employee.exited',
+            resourceType: 'hr_employee',
+            resourceId: employeeId,
+            outcome: 'success',
+          },
+          { requireTransaction: true },
+        );
+        return employee;
       }),
     );
     return this.filterEmployeeRecord(employee, await this.employeeFieldAccess(c));
@@ -1777,57 +2370,59 @@ export class HrService {
     const normalizedDate = assertIsoDate(effectiveDate, 'Effective date');
     const employee = await this.tx.runInTransaction(() =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const current = (
+        const current = (
+          await client.query(
+            'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
+            [employeeId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!current) throw new NotFoundError('Employee not found.');
+        const fromStatus = String(current.employment_status) as EmploymentStatus;
+        if (!EMPLOYEE_STATUS_TRANSITIONS[fromStatus]?.includes(nextStatus)) {
+          throw new ValidationError(`Cannot transition employee status from ${fromStatus} to ${nextStatus}.`);
+        }
+        if (['EXITED', 'TERMINATED', 'RESIGNED'].includes(nextStatus)) {
+          throw new ValidationError('Use the employee exit operation for separation transitions.');
+        }
+        const confirmationUpdate =
+          fromStatus === 'PROBATION' && nextStatus === 'ACTIVE'
+            ? ',confirmation_date=COALESCE(confirmation_date,$5)'
+            : '';
+        const params: unknown[] =
+          fromStatus === 'PROBATION' && nextStatus === 'ACTIVE'
+            ? [nextStatus, employeeId, c.tenantId, c.branchId, normalizedDate]
+            : [nextStatus, employeeId, c.tenantId, c.branchId];
+        const updated = (
+          await client.query(
+            `UPDATE public.hr_employees SET employment_status=$1${confirmationUpdate},updated_at=NOW(),version=version+1 WHERE id=$2 AND tenant_id=$3 AND branch_id=$4 RETURNING *`,
+            params,
+          )
+        ).rows[0];
         await client.query(
-          'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
-          [employeeId, c.tenantId, c.branchId],
-        )
-      ).rows[0];
-      if (!current) throw new NotFoundError('Employee not found.');
-      const fromStatus = String(current.employment_status) as EmploymentStatus;
-      if (!EMPLOYEE_STATUS_TRANSITIONS[fromStatus]?.includes(nextStatus)) {
-        throw new ValidationError(`Cannot transition employee status from ${fromStatus} to ${nextStatus}.`);
-      }
-      if (['EXITED', 'TERMINATED', 'RESIGNED'].includes(nextStatus)) {
-        throw new ValidationError('Use the employee exit operation for separation transitions.');
-      }
-      const confirmationUpdate =
-        fromStatus === 'PROBATION' && nextStatus === 'ACTIVE' ? ',confirmation_date=COALESCE(confirmation_date,$5)' : '';
-      const params: unknown[] =
-        fromStatus === 'PROBATION' && nextStatus === 'ACTIVE'
-          ? [nextStatus, employeeId, c.tenantId, c.branchId, normalizedDate]
-          : [nextStatus, employeeId, c.tenantId, c.branchId];
-      const updated = (
-        await client.query(
-          `UPDATE public.hr_employees SET employment_status=$1${confirmationUpdate},updated_at=NOW(),version=version+1 WHERE id=$2 AND tenant_id=$3 AND branch_id=$4 RETURNING *`,
-          params,
-        )
-      ).rows[0];
-      await client.query(
-        "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,previous_value,new_value,notes,created_by) VALUES($1,$2,$3,$4,'STATUS_CHANGE',$5,$6,$7,$8)",
-        [
-          uuidV7(),
-          c.tenantId,
-          employeeId,
-          normalizedDate,
-          JSON.stringify({ employment_status: fromStatus }),
-          JSON.stringify({ employment_status: nextStatus }),
-          reason ?? null,
-          c.userId,
-        ],
-      );
-      await this.audit.record(
-        {
-          tenantId: c.tenantId,
-          actorUserId: c.userId,
-          action: 'hr.employee.status_changed',
-          resourceType: 'hr_employee',
-          resourceId: employeeId,
-          outcome: 'success',
-        },
-        { requireTransaction: true },
-      );
-      return updated;
+          "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,previous_value,new_value,notes,created_by) VALUES($1,$2,$3,$4,'STATUS_CHANGE',$5,$6,$7,$8)",
+          [
+            uuidV7(),
+            c.tenantId,
+            employeeId,
+            normalizedDate,
+            JSON.stringify({ employment_status: fromStatus }),
+            JSON.stringify({ employment_status: nextStatus }),
+            reason ?? null,
+            c.userId,
+          ],
+        );
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.employee.status_changed',
+            resourceType: 'hr_employee',
+            resourceId: employeeId,
+            outcome: 'success',
+          },
+          { requireTransaction: true },
+        );
+        return updated;
       }),
     );
     return this.filterEmployeeRecord(employee, await this.employeeFieldAccess(c));
@@ -1857,81 +2452,89 @@ export class HrService {
     }
     const employee = await this.tx.runInTransaction(() =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const current = (
-        await client.query(
-          'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
-          [employeeId, c.tenantId, c.branchId],
-        )
-      ).rows[0];
-      if (!current) throw new NotFoundError('Employee not found.');
-      if (!['ACTIVE', 'PROBATION'].includes(String(current.employment_status))) {
-        throw new ValidationError('Only active or probation employees can be transferred.');
-      }
-      const targetBranchId = input.branchId ?? current.branch_id;
-      const targetDepartmentId = input.departmentId === undefined ? current.department_id : input.departmentId;
-      const targetPositionId = input.positionId === undefined ? current.position_id : input.positionId;
-      const targetManagerId =
-        input.managerEmployeeId === undefined ? current.manager_employee_id : input.managerEmployeeId;
-      const targetGrade = input.grade === undefined ? current.grade : input.grade;
-      if (targetManagerId === employeeId) {
-        throw new ValidationError('An employee cannot report to themselves.');
-      }
-      await validateHrParentReferences(client, c.tenantId, targetBranchId, HR_RESOURCE_REGISTRY.employees, {
-        department_id: targetDepartmentId,
-        position_id: targetPositionId,
-        manager_employee_id: targetManagerId,
-      });
-      const updated = (
-        await client.query(
-          `UPDATE public.hr_employees
+        const current = (
+          await client.query(
+            'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
+            [employeeId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!current) throw new NotFoundError('Employee not found.');
+        if (!['ACTIVE', 'PROBATION'].includes(String(current.employment_status))) {
+          throw new ValidationError('Only active or probation employees can be transferred.');
+        }
+        const targetBranchId = input.branchId ?? current.branch_id;
+        const targetDepartmentId = input.departmentId === undefined ? current.department_id : input.departmentId;
+        const targetPositionId = input.positionId === undefined ? current.position_id : input.positionId;
+        const targetManagerId =
+          input.managerEmployeeId === undefined ? current.manager_employee_id : input.managerEmployeeId;
+        const targetGrade = input.grade === undefined ? current.grade : input.grade;
+        if (targetManagerId === employeeId) {
+          throw new ValidationError('An employee cannot report to themselves.');
+        }
+        await validateHrParentReferences(client, c.tenantId, targetBranchId, HR_RESOURCE_REGISTRY.employees, {
+          department_id: targetDepartmentId,
+          position_id: targetPositionId,
+          manager_employee_id: targetManagerId,
+        });
+        const updated = (
+          await client.query(
+            `UPDATE public.hr_employees
               SET branch_id=$1, department_id=$2, position_id=$3, manager_employee_id=$4, grade=$5,
                   updated_at=NOW(), version=version+1
             WHERE id=$6 AND tenant_id=$7 RETURNING *`,
-          [targetBranchId, targetDepartmentId, targetPositionId, targetManagerId, targetGrade, employeeId, c.tenantId],
-        )
-      ).rows[0];
-      await client.query(
-        `INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,department_id,position_id,manager_employee_id,grade,previous_value,new_value,notes,created_by)
+            [
+              targetBranchId,
+              targetDepartmentId,
+              targetPositionId,
+              targetManagerId,
+              targetGrade,
+              employeeId,
+              c.tenantId,
+            ],
+          )
+        ).rows[0];
+        await client.query(
+          `INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,department_id,position_id,manager_employee_id,grade,previous_value,new_value,notes,created_by)
          VALUES($1,$2,$3,$4,'TRANSFER',$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [
-          uuidV7(),
-          c.tenantId,
-          employeeId,
-          effectiveDate,
-          targetDepartmentId,
-          targetPositionId,
-          targetManagerId,
-          targetGrade,
-          JSON.stringify({
-            branch_id: current.branch_id,
-            department_id: current.department_id,
-            position_id: current.position_id,
-            manager_employee_id: current.manager_employee_id,
-            grade: current.grade,
-          }),
-          JSON.stringify({
-            branch_id: targetBranchId,
-            department_id: targetDepartmentId,
-            position_id: targetPositionId,
-            manager_employee_id: targetManagerId,
-            grade: targetGrade,
-          }),
-          input.reason ?? null,
-          c.userId,
-        ],
-      );
-      await this.audit.record(
-        {
-          tenantId: c.tenantId,
-          actorUserId: c.userId,
-          action: 'hr.employee.transferred',
-          resourceType: 'hr_employee',
-          resourceId: employeeId,
-          outcome: 'success',
-        },
-        { requireTransaction: true },
-      );
-      return updated;
+          [
+            uuidV7(),
+            c.tenantId,
+            employeeId,
+            effectiveDate,
+            targetDepartmentId,
+            targetPositionId,
+            targetManagerId,
+            targetGrade,
+            JSON.stringify({
+              branch_id: current.branch_id,
+              department_id: current.department_id,
+              position_id: current.position_id,
+              manager_employee_id: current.manager_employee_id,
+              grade: current.grade,
+            }),
+            JSON.stringify({
+              branch_id: targetBranchId,
+              department_id: targetDepartmentId,
+              position_id: targetPositionId,
+              manager_employee_id: targetManagerId,
+              grade: targetGrade,
+            }),
+            input.reason ?? null,
+            c.userId,
+          ],
+        );
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.employee.transferred',
+            resourceType: 'hr_employee',
+            resourceId: employeeId,
+            outcome: 'success',
+          },
+          { requireTransaction: true },
+        );
+        return updated;
       }),
     );
     return this.filterEmployeeRecord(employee, await this.employeeFieldAccess(c));
@@ -1943,47 +2546,47 @@ export class HrService {
     const normalizedDate = assertIsoDate(joiningDate, 'Rejoining date');
     const employee = await this.tx.runInTransaction(() =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const current = (
+        const current = (
+          await client.query(
+            'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
+            [employeeId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!current) throw new NotFoundError('Employee not found.');
+        if (!['EXITED', 'RESIGNED', 'TERMINATED'].includes(String(current.employment_status))) {
+          throw new ValidationError('Only exited, resigned, or terminated employees can rejoin.');
+        }
+        const updated = (
+          await client.query(
+            "UPDATE public.hr_employees SET employment_status='ACTIVE',joining_date=$1,exit_date=NULL,updated_at=NOW(),version=version+1 WHERE id=$2 AND tenant_id=$3 RETURNING *",
+            [normalizedDate, employeeId, c.tenantId],
+          )
+        ).rows[0];
         await client.query(
-          'SELECT * FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
-          [employeeId, c.tenantId, c.branchId],
-        )
-      ).rows[0];
-      if (!current) throw new NotFoundError('Employee not found.');
-      if (!['EXITED', 'RESIGNED', 'TERMINATED'].includes(String(current.employment_status))) {
-        throw new ValidationError('Only exited, resigned, or terminated employees can rejoin.');
-      }
-      const updated = (
-        await client.query(
-          "UPDATE public.hr_employees SET employment_status='ACTIVE',joining_date=$1,exit_date=NULL,updated_at=NOW(),version=version+1 WHERE id=$2 AND tenant_id=$3 RETURNING *",
-          [normalizedDate, employeeId, c.tenantId],
-        )
-      ).rows[0];
-      await client.query(
-        "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,previous_value,new_value,notes,created_by) VALUES($1,$2,$3,$4,'REJOIN',$5,$6,$7,$8)",
-        [
-          uuidV7(),
-          c.tenantId,
-          employeeId,
-          normalizedDate,
-          JSON.stringify({ employment_status: current.employment_status, exit_date: current.exit_date }),
-          JSON.stringify({ employment_status: 'ACTIVE', joining_date: normalizedDate }),
-          reason ?? null,
-          c.userId,
-        ],
-      );
-      await this.audit.record(
-        {
-          tenantId: c.tenantId,
-          actorUserId: c.userId,
-          action: 'hr.employee.rejoined',
-          resourceType: 'hr_employee',
-          resourceId: employeeId,
-          outcome: 'success',
-        },
-        { requireTransaction: true },
-      );
-      return updated;
+          "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,previous_value,new_value,notes,created_by) VALUES($1,$2,$3,$4,'REJOIN',$5,$6,$7,$8)",
+          [
+            uuidV7(),
+            c.tenantId,
+            employeeId,
+            normalizedDate,
+            JSON.stringify({ employment_status: current.employment_status, exit_date: current.exit_date }),
+            JSON.stringify({ employment_status: 'ACTIVE', joining_date: normalizedDate }),
+            reason ?? null,
+            c.userId,
+          ],
+        );
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.employee.rejoined',
+            resourceType: 'hr_employee',
+            resourceId: employeeId,
+            outcome: 'success',
+          },
+          { requireTransaction: true },
+        );
+        return updated;
       }),
     );
     return this.filterEmployeeRecord(employee, await this.employeeFieldAccess(c));
@@ -2031,10 +2634,10 @@ export class HrService {
         throw new ValidationError('ERP user is already linked to another active employee.');
       }
       const u = (
-        await client.query('SELECT id,identity_id FROM public.users WHERE id=$1 AND tenant_id=$2 AND is_deleted=false', [
-          userId,
-          c.tenantId,
-        ])
+        await client.query(
+          'SELECT id,identity_id FROM public.users WHERE id=$1 AND tenant_id=$2 AND is_deleted=false',
+          [userId, c.tenantId],
+        )
       ).rows[0];
       if (!u) throw new NotFoundError('ERP user not found.');
       const q = await client.query(
@@ -2116,21 +2719,23 @@ export class HrService {
     if (!Number.isInteger(year) || year < 2000 || year > 2200) throw new ValidationError('Valid year is required.');
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const existing = (
-        await client.query('SELECT * FROM public.hr_leave_accrual_runs WHERE tenant_id=$1 AND year=$2 ORDER BY run_date DESC LIMIT 1', [
-          c.tenantId,
-          year,
-        ])
+        await client.query(
+          'SELECT * FROM public.hr_leave_accrual_runs WHERE tenant_id=$1 AND year=$2 ORDER BY run_date DESC LIMIT 1',
+          [c.tenantId, year],
+        )
       ).rows[0];
       if (existing) return existing;
       const types = (
-        await client.query("SELECT id,annual_entitlement,accrual_method FROM public.hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'", [
-          c.tenantId,
-        ])
+        await client.query(
+          "SELECT id,annual_entitlement,accrual_method FROM public.hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'",
+          [c.tenantId],
+        )
       ).rows;
       const employees = (
-        await client.query("SELECT id FROM public.hr_employees WHERE tenant_id=$1 AND is_deleted=false AND employment_status='ACTIVE'", [
-          c.tenantId,
-        ])
+        await client.query(
+          "SELECT id FROM public.hr_employees WHERE tenant_id=$1 AND is_deleted=false AND employment_status='ACTIVE'",
+          [c.tenantId],
+        )
       ).rows;
       for (const e of employees) {
         for (const t of types) {
@@ -2210,7 +2815,14 @@ export class HrService {
 
   async calculateOvertime(c: HrContext, employeeId: string, attendanceId: string, minutes: number, rate: number) {
     await this.auth(c, 'overtime_record', 'create', true);
-    if (!isUuid(employeeId) || !isUuid(attendanceId) || !Number.isFinite(minutes) || minutes <= 0 || !Number.isFinite(rate) || rate < 0) {
+    if (
+      !isUuid(employeeId) ||
+      !isUuid(attendanceId) ||
+      !Number.isFinite(minutes) ||
+      minutes <= 0 ||
+      !Number.isFinite(rate) ||
+      rate < 0
+    ) {
       throw new ValidationError('Valid overtime inputs are required.');
     }
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
@@ -2370,7 +2982,7 @@ export class HrService {
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const batch = (
         await client.query(
-          "INSERT INTO public.hr_attendance_import_batches(id,tenant_id,branch_id,source,row_count,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
+          'INSERT INTO public.hr_attendance_import_batches(id,tenant_id,branch_id,source,row_count,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
           [uuidV7(), c.tenantId, c.branchId, source, rows.length, c.userId],
         )
       ).rows[0];
@@ -2482,7 +3094,9 @@ export class HrService {
     await this.auth(c, 'leave_policy_run', 'create');
     if (!Number.isInteger(year)) throw new ValidationError('Valid year is required.');
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const types = (await client.query("SELECT * FROM public.hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'", [c.tenantId])).rows;
+      const types = (
+        await client.query("SELECT * FROM public.hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'", [c.tenantId])
+      ).rows;
       const employees = (
         await client.query(
           "SELECT id,joining_date FROM public.hr_employees WHERE tenant_id=$1 AND is_deleted=false AND employment_status='ACTIVE'",
@@ -2542,10 +3156,10 @@ export class HrService {
       if (
         Number(run.employee_count) !==
         (
-          await client.query('SELECT count(*)::int n FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
-            runId,
-            c.tenantId,
-          ])
+          await client.query(
+            'SELECT count(*)::int n FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2',
+            [runId, c.tenantId],
+          )
         ).rows[0].n
       ) {
         issues.push(['ERROR', 'EMPLOYEE_COUNT_MISMATCH', 'Payroll employee count does not match payslips', null]);
@@ -2584,7 +3198,9 @@ export class HrService {
       ).rows[0];
       if (!run) throw new NotFoundError('Payroll run not found.');
       if (!['CALCULATED', 'SUBMITTED', 'APPROVED', 'CORRECTION'].includes(String(run.status))) {
-        throw new ValidationError('Statutory calculation requires a calculated payroll run that is not closed or reversed.');
+        throw new ValidationError(
+          'Statutory calculation requires a calculated payroll run that is not closed or reversed.',
+        );
       }
       await client.query('DELETE FROM public.hr_statutory_calculations WHERE payroll_run_id=$1 AND tenant_id=$2', [
         runId,
@@ -2597,7 +3213,10 @@ export class HrService {
         )
       ).rows;
       const slips = (
-        await client.query('SELECT * FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [runId, c.tenantId])
+        await client.query('SELECT * FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
+          runId,
+          c.tenantId,
+        ])
       ).rows;
       const out = [];
       for (const s of slips) {
@@ -2644,10 +3263,10 @@ export class HrService {
     if (!isUuid(runId) || !reason?.trim()) throw new ValidationError('Payroll run and reversal reason are required.');
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const run = (
-        await client.query("SELECT * FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2 AND status='CLOSED' FOR UPDATE", [
-          runId,
-          c.tenantId,
-        ])
+        await client.query(
+          "SELECT * FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2 AND status='CLOSED' FOR UPDATE",
+          [runId, c.tenantId],
+        )
       ).rows[0];
       if (!run) throw new ValidationError('Only CLOSED payroll can be reversed.');
       const released = await client.query(
@@ -2664,10 +3283,10 @@ export class HrService {
           [uuidV7(), c.tenantId, runId, ref, reason, c.userId],
         )
       ).rows[0];
-      await client.query("UPDATE public.hr_payroll_runs SET status='REVERSED',reversed_at=NOW() WHERE id=$1 AND tenant_id=$2", [
-        runId,
-        c.tenantId,
-      ]);
+      await client.query(
+        "UPDATE public.hr_payroll_runs SET status='REVERSED',reversed_at=NOW() WHERE id=$1 AND tenant_id=$2",
+        [runId, c.tenantId],
+      );
       await client.query(
         "UPDATE public.hr_finance_postings SET status='REVERSED',posted_at=COALESCE(posted_at,NOW()) WHERE payroll_run_id=$1 AND tenant_id=$2",
         [runId, c.tenantId],
@@ -2678,10 +3297,14 @@ export class HrService {
 
   async leaveCalendar(c: HrContext, startDate: string, endDate: string) {
     await this.auth(c, 'leave_request', 'read', true);
-    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) =>
-      (
-        await client.query(
-          `SELECT r.id,r.employee_id,r.leave_type_id,r.start_date,r.end_date,r.days,r.status,
+    return withTenantContext(
+      this.pool,
+      this.tenantKey,
+      c.tenantId,
+      async (client) =>
+        (
+          await client.query(
+            `SELECT r.id,r.employee_id,r.leave_type_id,r.start_date,r.end_date,r.days,r.status,
                   e.employee_no,e.first_name,e.last_name,t.code leave_code,t.name leave_name
              FROM public.hr_leave_requests r
              JOIN public.hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id
@@ -2689,9 +3312,9 @@ export class HrService {
             WHERE r.tenant_id=$1 AND e.branch_id=$4 AND r.status='APPROVED'
               AND r.start_date<=COALESCE($3,r.start_date) AND r.end_date>=COALESCE($2,r.end_date)
             ORDER BY r.start_date,e.employee_no`,
-          [c.tenantId, startDate || null, endDate || null, c.branchId],
-        )
-      ).rows,
+            [c.tenantId, startDate || null, endDate || null, c.branchId],
+          )
+        ).rows,
     );
   }
 
@@ -2778,10 +3401,10 @@ export class HrService {
         )
       ).rows;
       for (const r of rows) {
-        await client.query('UPDATE public.hr_attendance SET finalized=true,updated_at=NOW() WHERE id=$1 AND tenant_id=$2', [
-          r.id,
-          c.tenantId,
-        ]);
+        await client.query(
+          'UPDATE public.hr_attendance SET finalized=true,updated_at=NOW() WHERE id=$1 AND tenant_id=$2',
+          [r.id, c.tenantId],
+        );
       }
       return { finalized: rows.length, startDate: s, endDate: e };
     });
@@ -2877,11 +3500,10 @@ export class HrService {
           ],
         )
       ).rows[0];
-      await client.query("UPDATE public.hr_applications SET status='HIRED',hired_employee_id=$1 WHERE id=$2 AND tenant_id=$3", [
-        employee.id,
-        offer.application_id,
-        c.tenantId,
-      ]);
+      await client.query(
+        "UPDATE public.hr_applications SET status='HIRED',hired_employee_id=$1 WHERE id=$2 AND tenant_id=$3",
+        [employee.id, offer.application_id, c.tenantId],
+      );
       const onboarding = (
         await client.query(
           "INSERT INTO public.hr_onboarding_records(id,tenant_id,employee_id,checklist,status,started_on) VALUES($1,$2,$3,'[]','OPEN',CURRENT_DATE) RETURNING *",
@@ -2943,10 +3565,7 @@ export class HrService {
       const profile = { ...employee };
       if (bank) profile.bank_details = maskedProtectedValues(employee.bank_details, /.+/);
       if (government) {
-        profile.government_identifiers = maskedProtectedValues(
-          employee.statutory_details,
-          /.+/,
-        );
+        profile.government_identifiers = maskedProtectedValues(employee.statutory_details, /.+/);
         delete profile.statutory_details;
       }
 
@@ -2994,12 +3613,17 @@ export class HrService {
           await client.query(
             `SELECT s.id,s.payroll_run_id,p.code AS period_code,p.period_start,p.period_end,
                     s.gross,s.deductions,s.net,s.earnings,s.deduction_details,
-                    s.release_version,s.created_at
+                    s.release_version,s.active_document_version AS document_version,
+                    COALESCE(cv.display_metadata,'{}'::jsonb) AS display_metadata,s.created_at
                FROM public.hr_payslips s
                JOIN public.hr_payroll_runs r ON r.id=s.payroll_run_id AND r.tenant_id=s.tenant_id
                JOIN public.hr_payroll_periods p ON p.id=r.payroll_period_id AND p.tenant_id=r.tenant_id
+               LEFT JOIN public.hr_payslip_correction_versions cv
+                 ON cv.tenant_id=s.tenant_id AND cv.payslip_id=s.id
+                AND cv.document_version=s.active_document_version AND cv.status='RELEASED'
               WHERE s.employee_id=$1 AND s.tenant_id=$2
                 AND s.status='RELEASED' AND r.status='CLOSED'
+                AND (s.active_document_version=1 OR cv.id IS NOT NULL)
               ORDER BY p.period_start DESC,s.release_version DESC LIMIT 12`,
             [employeeId, c.tenantId],
           )
@@ -3054,10 +3678,7 @@ export class HrService {
     return result.requests;
   }
 
-  async createEssEmployeeRequest(
-    c: HrContext,
-    input: { requestType: string; payload: Record<string, unknown> },
-  ) {
+  async createEssEmployeeRequest(c: HrContext, input: { requestType: string; payload: Record<string, unknown> }) {
     await this.authPermission(c, 'ess.employee_request.create', true);
     const requestType = input.requestType.trim();
     if (!requestType || requestType.length > 50 || !isRecord(input.payload)) {
@@ -3095,11 +3716,7 @@ export class HrService {
   async listManagerEmployees(c: HrContext, page = 1, pageSize = 20, search?: string) {
     await this.authPermission(c, 'hr.manager_employee.read', true);
     if (page < 1 || pageSize < 1 || pageSize > 100) throw new ValidationError('Invalid pagination.');
-    const personal = await this.authorization.hasPermission(
-      c.tenantId,
-      c.userId,
-      'hr.manager_employee.personal.read',
-    );
+    const personal = await this.authorization.hasPermission(c.tenantId, c.userId, 'hr.manager_employee.personal.read');
     const result = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const managerId = await this.ownEmployeeId(c, client);
       const params: unknown[] = [c.tenantId, c.branchId, managerId];
@@ -3109,10 +3726,8 @@ export class HrService {
         where += ` AND (e.employee_no ILIKE $${params.length} OR e.first_name ILIKE $${params.length} OR e.last_name ILIKE $${params.length})`;
       }
       const total = Number(
-        (await client.query(
-          `SELECT count(*)::int AS total FROM public.hr_employees e WHERE ${where}`,
-          params,
-        )).rows[0].total,
+        (await client.query(`SELECT count(*)::int AS total FROM public.hr_employees e WHERE ${where}`, params)).rows[0]
+          .total,
       );
       const limitIndex = params.length + 1;
       const offsetIndex = params.length + 2;
@@ -3138,11 +3753,7 @@ export class HrService {
   async getManagerEmployee(c: HrContext, employeeId: string) {
     await this.authPermission(c, 'hr.manager_employee.read', true);
     if (!isUuid(employeeId)) throw new ValidationError('Invalid employee id.');
-    const personal = await this.authorization.hasPermission(
-      c.tenantId,
-      c.userId,
-      'hr.manager_employee.personal.read',
-    );
+    const personal = await this.authorization.hasPermission(c.tenantId, c.userId, 'hr.manager_employee.personal.read');
     const employee = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const managerId = await this.ownEmployeeId(c, client);
       const personalColumns = personal
@@ -3183,7 +3794,13 @@ export class HrService {
       for (const d of expiry) {
         await client.query(
           "INSERT INTO public.hr_compliance_tasks(id,tenant_id,employee_id,task_type,due_date,status,details) VALUES($1,$2,$3,'DOCUMENT_EXPIRY',$4,'OPEN',$5)",
-          [uuidV7(), c.tenantId, d.employee_id, d.expiry_date, JSON.stringify({ documentId: d.id, documentType: d.document_type })],
+          [
+            uuidV7(),
+            c.tenantId,
+            d.employee_id,
+            d.expiry_date,
+            JSON.stringify({ documentId: d.id, documentType: d.document_type }),
+          ],
         );
       }
       const cert = (
@@ -3237,10 +3854,10 @@ export class HrService {
           [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, year, req.days, id, reason, c.userId],
         );
       }
-      await client.query("UPDATE public.hr_leave_requests SET status='CANCELLED',cancelled_at=NOW() WHERE id=$1 AND tenant_id=$2", [
-        id,
-        c.tenantId,
-      ]);
+      await client.query(
+        "UPDATE public.hr_leave_requests SET status='CANCELLED',cancelled_at=NOW() WHERE id=$1 AND tenant_id=$2",
+        [id, c.tenantId],
+      );
       return (
         await client.query(
           "INSERT INTO public.hr_leave_cancellations(id,tenant_id,leave_request_id,reason,status,approved_by,approved_at) VALUES($1,$2,$3,$4,'APPROVED',$5,NOW()) RETURNING *",
