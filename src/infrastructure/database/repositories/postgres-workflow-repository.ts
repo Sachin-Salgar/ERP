@@ -147,13 +147,13 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
       )).rows[0];
       if (!instance) {
         const existing = (await db.query(
-          `SELECT id,status,version,source_module AS "sourceModule",document_type AS "documentType",document_id AS "documentId",
-                  document_version AS "documentVersion",branch_id AS "branchId",
-                  definition_version_id AS "definitionVersionId"
+          `SELECT i.id,i.status,i.version,i.source_module AS "sourceModule",i.document_type AS "documentType",i.document_id AS "documentId",
+                  i.document_version AS "documentVersion",i.branch_id AS "branchId",
+                  i.definition_version_id AS "definitionVersionId"
              FROM workflow_instances i
              JOIN modules m ON m.code=i.source_module
              JOIN tenant_modules tm ON tm.module_id=m.id AND tm.tenant_id=i.tenant_id AND tm.enabled=true
-            WHERE i.tenant_id=$1 AND i.operation_key=$2 FOR UPDATE OF i,tm`,
+            WHERE i.tenant_id=$1 AND i.operation_key=$2 FOR UPDATE OF i`,
           [context.tenantId, operationKey],
         )).rows[0];
         if (!existing) {
@@ -241,7 +241,7 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
           JOIN modules m ON m.code=i.source_module
           JOIN tenant_modules tm ON tm.module_id=m.id AND tm.tenant_id=i.tenant_id AND tm.enabled=true
          WHERE i.id=$1 AND i.tenant_id=$2 AND i.branch_id=$3
-         FOR UPDATE OF i,tm`,
+          FOR UPDATE OF i`,
         [instanceId, context.tenantId, context.branchId],
       )).rows[0];
       if (!instance) throw new NotFoundError('Workflow instance not found.');
