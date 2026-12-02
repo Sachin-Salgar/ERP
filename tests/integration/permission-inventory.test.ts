@@ -66,6 +66,7 @@ describe('machine-derived permission inventory', () => {
         ORDER BY permission_key`,
     );
     expect(result.rows).toEqual([
+      { permissionKey: 'workflow.configuration.manage', moduleCode: 'workflow' },
       { permissionKey: 'workflow.definition.create', moduleCode: 'workflow' },
       { permissionKey: 'workflow.definition.publish', moduleCode: 'workflow' },
       { permissionKey: 'workflow.definition.read', moduleCode: 'workflow' },
