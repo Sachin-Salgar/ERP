@@ -375,6 +375,8 @@ void main() {
       expect(find.text('Release history (2)'), findsOneWidget);
       expect(find.text('PENDING_RELEASE'), findsNothing);
       expect(find.text('RELEASED'), findsWidgets);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
 
       await _switchSection(tester, 'Periods');
       await _waitFor(tester, find.text(_periodCode));
