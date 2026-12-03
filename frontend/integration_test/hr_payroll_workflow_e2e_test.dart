@@ -312,6 +312,74 @@ void main() {
       );
       expect(finalizedPayslip['status'], equals('FINALIZED'));
 
+      await tester.tap(find.text('Release Policy'));
+      await _waitFor(tester, find.text('Save Policy'));
+      await tester.tap(find.text('No SoD'));
+      await tester.tap(find.text('Save Policy'));
+      await _waitFor(tester, find.text('Payslip release policy updated'));
+
+      final payslipCard = find
+          .ancestor(
+            of: find.text('Employee $employeeId'),
+            matching: find.byType(Card),
+          )
+          .first;
+      final releasePayslip = find.descendant(
+        of: payslipCard,
+        matching: find.text('Release'),
+      );
+      await tester.ensureVisible(releasePayslip);
+      await tester.tap(releasePayslip);
+      await _waitFor(tester, find.text('Release Payslip?'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Release'),
+        ),
+      );
+      await _waitFor(tester, find.text('Payslip released'));
+      await _waitFor(tester, find.text('Versions & Corrections'));
+      var releasedPayslip = hrService.data['payslips']!.singleWhere(
+        (row) => row['employee_id'] == employeeId,
+      );
+      expect(releasedPayslip['status'], equals('RELEASED'));
+
+      await tester.tap(find.text('Versions & Corrections'));
+      await _waitFor(tester, find.text('Payslip versions'));
+      expect(find.text('Current employee-visible version: 1'), findsOneWidget);
+      expect(find.text('Release history (1)'), findsOneWidget);
+      await tester.tap(find.text('Create display correction'));
+      await _waitFor(tester, find.text('Correct payslip display details'));
+      fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Correct employee display details');
+      await tester.enterText(fields.at(4), 'Updated payroll statement details');
+      await tester.tap(find.text('Create correction'));
+      await _waitFor(tester, find.text('Current employee-visible version: 1'));
+      expect(find.text('Version 1'), findsOneWidget);
+      expect(find.text('Version 2'), findsOneWidget);
+      expect(find.text('PENDING_RELEASE'), findsOneWidget);
+      expect(find.text('Release history (1)'), findsOneWidget);
+      releasedPayslip = hrService.data['payslips']!.singleWhere(
+        (row) => row['employee_id'] == employeeId,
+      );
+      expect(num.parse(releasedPayslip['gross'].toString()), equals(5000));
+      expect(num.parse(releasedPayslip['net'].toString()), equals(5000));
+
+      await tester.tap(find.text('Release v2'));
+      await _waitFor(tester, find.text('Release payslip version 2?'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Release'),
+        ),
+      );
+      await _waitFor(tester, find.text('Current employee-visible version: 2'));
+      expect(find.text('Version 1'), findsOneWidget);
+      expect(find.text('Version 2'), findsOneWidget);
+      expect(find.text('Release history (2)'), findsOneWidget);
+      expect(find.text('PENDING_RELEASE'), findsNothing);
+      expect(find.text('RELEASED'), findsWidgets);
+
       await _switchSection(tester, 'Periods');
       await _waitFor(tester, find.text(_periodCode));
       final closedPeriod = hrService.data['payrollPeriods']!.singleWhere(
