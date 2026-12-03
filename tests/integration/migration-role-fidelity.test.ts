@@ -8,6 +8,12 @@ import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { resolveIntegrationAdminDatabaseUrl, resolveIntegrationPlatformDatabaseUrl } from './database.js';
 import { runPlatformSecurityBootstrap, verifyPlatformSecurity } from '../../src/infrastructure/database/platform-security.js';
 import { loadLocalEnvironment } from '../../src/config/environment.js';
+import {
+  assertDisposableIntegrationDatabaseName,
+  assertDisposableIntegrationRoleName,
+  quotePostgresIdentifier,
+  withVerifiedIntegrationAdminCleanup,
+} from '../helpers/integration-cleanup.js';
 
 loadLocalEnvironment('integration');
 
@@ -24,23 +30,31 @@ const adminDatabaseUrl = (() => {
   url.pathname = '/postgres';
   return url.toString();
 })();
+let migrationRoleCreated = false;
+let migrationDatabaseCreated = false;
 
 describe('production-equivalent migration role', () => {
   afterAll(async () => {
-    const admin = new Client({ connectionString: adminDatabaseUrl, ssl: false });
-    await admin.connect();
-    try {
-      await admin.query(
-        `SELECT pg_terminate_backend(pid)
-         FROM pg_stat_activity
-         WHERE datname = $1 AND pid <> pg_backend_pid()`,
-        [databaseName],
-      );
-      await admin.query(`DROP DATABASE IF EXISTS "${databaseName}"`);
-      await admin.query(`DROP ROLE IF EXISTS "${migrationRole}"`);
-    } finally {
-      await admin.end();
-    }
+    if (!migrationDatabaseCreated && !migrationRoleCreated) return;
+
+    await withVerifiedIntegrationAdminCleanup(async (admin, target) => {
+      if (migrationDatabaseCreated) {
+        assertDisposableIntegrationDatabaseName(databaseName, target);
+        await admin.query(
+          `SELECT pg_terminate_backend(pid)
+           FROM pg_stat_activity
+           WHERE datname = $1 AND pid <> pg_backend_pid()`,
+          [databaseName],
+        );
+        await admin.query(`DROP DATABASE ${quotePostgresIdentifier(databaseName)}`);
+        migrationDatabaseCreated = false;
+      }
+      if (migrationRoleCreated) {
+        assertDisposableIntegrationRoleName(migrationRole, target);
+        await admin.query(`DROP ROLE ${quotePostgresIdentifier(migrationRole)}`);
+        migrationRoleCreated = false;
+      }
+    });
   });
 
   it(
@@ -50,11 +64,15 @@ describe('production-equivalent migration role', () => {
       await admin.connect();
       try {
         await admin.query(
-          `CREATE ROLE "${migrationRole}"
+          `CREATE ROLE ${quotePostgresIdentifier(migrationRole)}
            LOGIN PASSWORD '${migrationPassword}'
            NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS`,
         );
-        await admin.query(`CREATE DATABASE "${databaseName}" OWNER "${migrationRole}"`);
+        migrationRoleCreated = true;
+        await admin.query(
+          `CREATE DATABASE ${quotePostgresIdentifier(databaseName)} OWNER ${quotePostgresIdentifier(migrationRole)}`,
+        );
+        migrationDatabaseCreated = true;
       } finally {
         await admin.end();
       }

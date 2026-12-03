@@ -1525,3 +1525,25 @@ or reprioritize the current HR `IMMEDIATE NEXT STEP` above.
   `.env.local` contents were read or changed, and no database or Docker
   operation was performed. The HR `IMMEDIATE NEXT STEP` remains unchanged.
 
+### Verified destructive integration cleanup
+
+- Destructive integration cleanup now validates the explicit integration target
+  before connecting, then queries `SELECT system_identifier FROM
+  pg_control_system()` on the same administrative connection used for cleanup.
+  Cleanup aborts when connection or identity verification fails.
+- Teardown paths clean only resources recorded as successfully created by their
+  test. Protected development/integration databases and shared roles are
+  rejected, and dynamic database, role, relation, function, and trigger
+  identifiers are quoted. The PostgreSQL role-security teardown tracks
+  successfully created temporary roles and its disposable database, so a
+  partially completed setup can clean only those recorded resources after
+  revalidating the integration system identifier.
+- Subsequent validation: all 34 integration files passed individually,
+  including the two role-security tests isolated with test-owned roles and a
+  disposable database; the prior per-file test counts do not reconcile with
+  the recorded aggregate, so the exact cumulative assertion count is unknown.
+  The full unit suite (408 tests), typecheck, lint, build, migration-recovery
+  verification, generated configuration-reference check, and `git diff --check`
+  passed. The repository-wide formatting check still reports existing
+  formatting issues. The HR `IMMEDIATE NEXT STEP` remains unchanged.
+

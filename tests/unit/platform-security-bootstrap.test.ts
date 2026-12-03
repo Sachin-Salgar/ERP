@@ -6,9 +6,17 @@ import {
   assertPlatformExecutorTablePrivileges,
   runPlatformSecurityBootstrap,
   verifyPlatformSecurity,
+  type PlatformSecurityTestRoleNames,
 } from '../../src/infrastructure/database/platform-security.js';
 
 describe('platform security bootstrap transaction', () => {
+  const testRoleNames: PlatformSecurityTestRoleNames = {
+    migration: 'erp_test_migration_0123456789abcdef',
+    application: 'erp_test_app_0123456789abcdef',
+    platformExecutor: 'erp_test_executor_0123456789abcdef',
+    procedureOwner: 'erp_test_owner_0123456789abcdef',
+  };
+
   function createClient(statements: string[]) {
     return {
       query: async (sql: string) => {
@@ -57,6 +65,47 @@ describe('platform security bootstrap transaction', () => {
 
     await expect(runPlatformSecurityBootstrap(client as unknown as Client)).rejects.toThrow('intentional bootstrap failure');
     expect(statements).toEqual(['BEGIN', expect.stringContaining('CREATE OR REPLACE FUNCTION'), 'ROLLBACK']);
+  });
+
+  it('maps the bootstrap SQL to unique test roles without changing its production defaults', async () => {
+    const statements: string[] = [];
+    const client = createClient(statements);
+    let verificationOptions: { requireErp?: boolean; testRoleNames?: PlatformSecurityTestRoleNames } | undefined;
+
+    await runPlatformSecurityBootstrap(
+      client as unknown as Client,
+      { requireErp: true, testRoleNames },
+      async (_database, options) => {
+        verificationOptions = options;
+      },
+    );
+
+    const sql = statements[1];
+    expect(sql).toContain(`ALTER ROLE ${testRoleNames.application}`);
+    expect(sql).toContain(`TO ${testRoleNames.platformExecutor}`);
+    expect(sql).toContain(`TO ${testRoleNames.procedureOwner}`);
+    expect(sql).not.toContain('ALTER ROLE erp_app');
+    expect(sql).not.toContain('TO erp_platform_executor');
+    expect(sql).not.toContain('TO erp_procedure_owner');
+    expect(verificationOptions).toMatchObject({ requireErp: true, testRoleNames });
+  });
+
+  it('rejects unsafe or duplicate test role names before starting a transaction', async () => {
+    const statements: string[] = [];
+    const client = createClient(statements);
+
+    await expect(
+      runPlatformSecurityBootstrap(client as unknown as Client, {
+        testRoleNames: { ...testRoleNames, application: 'erp_test_app"; DROP ROLE postgres; --' },
+      }),
+    ).rejects.toThrow('unique erp_test_* PostgreSQL identifiers');
+    await expect(
+      runPlatformSecurityBootstrap(client as unknown as Client, {
+        testRoleNames: { ...testRoleNames, application: testRoleNames.migration },
+      }),
+    ).rejects.toThrow('unique erp_test_* PostgreSQL identifiers');
+
+    expect(statements).toEqual([]);
   });
 
   it('grants procedure-owner schema CREATE only during lifecycle procedure installation', async () => {

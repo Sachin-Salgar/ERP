@@ -1,67 +1,155 @@
-import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Pool } from 'pg';
-
-import { resolveDatabaseUrl } from '../../src/config/schema.js';
+import { Pool, type Client, type QueryResult, type QueryResultRow } from 'pg';
 import { v7 as uuidV7 } from 'uuid';
-import { resolveIntegrationAdminDatabaseUrl } from './database.js';
-import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/platform-security.js';
+
 import { loadLocalEnvironment } from '../../src/config/environment.js';
+import { runMigrations } from '../../src/infrastructure/database/migrate.js';
+import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/platform-security.js';
+import { connectVerifiedIntegrationAdmin, resolveIntegrationTarget } from '../helpers/integration-target.js';
+import {
+  createIntegrationSecurityFixture,
+  integrationRoleUrl,
+  mapIntegrationSecuritySql,
+  removeCanonicalLifecycleFunctionGrantsFromDisposableDatabase,
+  setIntegrationTestRolePassword,
+} from '../helpers/integration-security-fixture.js';
+import {
+  assertDisposableIntegrationDatabaseName,
+  assertDisposableIntegrationRoleName,
+  quotePostgresIdentifier,
+  withVerifiedIntegrationAdminCleanup,
+} from '../helpers/integration-cleanup.js';
 
 loadLocalEnvironment('integration');
 
-const adminUrl = resolveIntegrationAdminDatabaseUrl();
-const testUrl = resolveDatabaseUrl(process.env, { forTest: true });
-const rolePassword = randomBytes(24).toString('base64url');
-const reverseMembershipRole = `erp_security_parent_${process.pid}`;
-const bootstrapMembershipRole = `erp_security_member_${process.pid}`;
-const erpDefaultTable = `security_default_erp_${process.pid}`;
-const securitySequence = `security_default_sequence_${process.pid}`;
-const unrelatedFunction = `security_unrelated_postgres_${process.pid}`;
-const roleNames = ['erp', 'erp_app', 'erp_platform_executor', 'erp_procedure_owner'] as const;
+const target = resolveIntegrationTarget();
+const fixture = createIntegrationSecurityFixture('erp_role_security');
+const roleNames = Object.values(fixture.roleNames);
+const erpDefaultTable = `security_default_erp_${fixture.suffix}`;
+const securitySequence = `security_default_sequence_${fixture.suffix}`;
+const unrelatedFunction = `security_unrelated_postgres_${fixture.suffix}`;
+const canonicalRoleNames = ['erp', 'erp_app', 'erp_platform_executor', 'erp_procedure_owner'];
 
-function roleUrl(role: string, password = rolePassword): string {
-  const url = new URL(testUrl);
-  url.username = role;
-  url.password = password;
-  return url.toString();
+function mapQuery<T extends QueryResultRow = QueryResultRow>(
+  queryable: Pick<Client, 'query'>,
+  sql: string,
+  values?: unknown[],
+): Promise<QueryResult<T>> {
+  return queryable.query<T>(mapIntegrationSecuritySql(sql, fixture.roleNames), values);
 }
 
-function targetAdminUrl(): string {
-  return adminUrl;
+function roleUrl(canonicalRole: string): string {
+  const mappedRoles: Record<string, { name: string; password: string }> = {
+    erp: { name: fixture.roleNames.migration, password: fixture.passwords.migration },
+    erp_app: { name: fixture.roleNames.application, password: fixture.passwords.application },
+    erp_platform_executor: {
+      name: fixture.roleNames.platformExecutor,
+      password: fixture.passwords.platformExecutor,
+    },
+    erp_procedure_owner: { name: fixture.roleNames.procedureOwner, password: '' },
+  };
+  const role = mappedRoles[canonicalRole];
+  if (!role) throw new Error('Unsupported platform security test role.');
+  return integrationRoleUrl(target.testUrl, fixture.databaseName, role.name, role.password);
 }
 
 describe('PostgreSQL platform security boundary', () => {
-  let admin: Pool;
+  let admin: Pool | undefined;
   let tenantA: string;
   let tenantB: string;
+  const createdRoles = new Set<string>();
+  let databaseCreated = false;
+
+  function queryAdmin<T extends QueryResultRow = QueryResultRow>(sql: string, values?: unknown[]) {
+    if (!admin) throw new Error('Temporary integration database connection is not initialized.');
+    return mapQuery<T>(admin, sql, values);
+  }
 
   beforeAll(async () => {
-    admin = new Pool({ connectionString: targetAdminUrl(), ssl: false });
+    const verified = await connectVerifiedIntegrationAdmin(target);
+    try {
+      const existingCanonicalRoles = await verified.client.query<{ rolname: string }>(
+        'SELECT rolname FROM pg_roles WHERE rolname = ANY($1::text[])',
+        [canonicalRoleNames],
+      );
+      if (existingCanonicalRoles.rowCount !== canonicalRoleNames.length) {
+        throw new Error('Canonical platform roles must exist before isolated role-security migrations.');
+      }
+
+      const roleDefinitions = [
+        [fixture.roleNames.migration, 'LOGIN NOSUPERUSER CREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.application, 'LOGIN NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.platformExecutor, 'NOLOGIN NOSUPERUSER CREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.procedureOwner, 'LOGIN NOSUPERUSER CREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.reverseMembershipRole, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.bootstrapMembershipRole, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+      ] as const;
+      for (const [roleName, attributes] of roleDefinitions) {
+        assertDisposableIntegrationRoleName(roleName, target);
+        await verified.client.query(`CREATE ROLE ${quotePostgresIdentifier(roleName)} ${attributes}`);
+        createdRoles.add(roleName);
+      }
+      await setIntegrationTestRolePassword(
+        verified.client,
+        fixture.roleNames.migration,
+        fixture.passwords.migration,
+      );
+      await setIntegrationTestRolePassword(
+        verified.client,
+        fixture.roleNames.application,
+        fixture.passwords.application,
+      );
+      await setIntegrationTestRolePassword(
+        verified.client,
+        fixture.roleNames.platformExecutor,
+        fixture.passwords.platformExecutor,
+      );
+      await verified.client.query(
+        `CREATE DATABASE ${quotePostgresIdentifier(fixture.databaseName)} OWNER ${quotePostgresIdentifier(fixture.roleNames.migration)}`,
+      );
+      databaseCreated = true;
+    } finally {
+      await verified.client.end();
+    }
+
+    await runMigrations(
+      integrationRoleUrl(
+        target.migrationUrl,
+        fixture.databaseName,
+        fixture.roleNames.migration,
+        fixture.passwords.migration,
+      ),
+      'disable',
+    );
+    const adminUrl = integrationRoleUrl(
+      target.adminUrl,
+      fixture.databaseName,
+      decodeURIComponent(target.adminUrl.username),
+      decodeURIComponent(target.adminUrl.password),
+    );
+    admin = new Pool({ connectionString: adminUrl, ssl: false });
     const client = await admin.connect();
     try {
-      await client.query(`
-        DO $$
-        BEGIN
-          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp') THEN
-            CREATE ROLE erp LOGIN NOSUPERUSER NOBYPASSRLS CREATEDB CREATEROLE NOREPLICATION;
-          END IF;
-        END
-        $$;
-      `);
-      await client.query('ALTER ROLE erp_procedure_owner LOGIN CREATEDB');
-      await client.query('ALTER ROLE erp_platform_executor NOLOGIN CREATEDB');
-      await client.query('GRANT erp_procedure_owner, erp_platform_executor TO erp WITH ADMIN OPTION');
-      await client.query('GRANT EXECUTE ON FUNCTION public.platform_update_tenant_status(uuid, text) TO erp, erp_app');
-      await client.query('GRANT EXECUTE ON FUNCTION public.platform_delete_tenant(uuid) TO erp, erp_app');
-      await runPlatformSecurityBootstrap(client, { requireErp: true });
-      for (const role of ['erp_app', 'erp_platform_executor']) {
-        const passwordStatement = await client.query<{ statement: string }>(
-          `SELECT format('ALTER ROLE %I PASSWORD %L', $1::text, $2::text) AS statement`,
-          [role, rolePassword],
-        );
-        await client.query(passwordStatement.rows[0].statement);
-      }
+      await mapQuery(
+        client,
+        'GRANT erp_procedure_owner, erp_platform_executor TO erp_app WITH ADMIN OPTION',
+      );
+      await client.query(
+        `GRANT ${quotePostgresIdentifier(fixture.reverseMembershipRole)}
+         TO ${quotePostgresIdentifier(fixture.roleNames.procedureOwner)}`,
+      );
+      await client.query(
+        `GRANT ${quotePostgresIdentifier(fixture.roleNames.migration)},
+                ${quotePostgresIdentifier(fixture.roleNames.application)},
+                ${quotePostgresIdentifier(fixture.roleNames.platformExecutor)},
+                ${quotePostgresIdentifier(fixture.roleNames.procedureOwner)}
+         TO ${quotePostgresIdentifier(fixture.bootstrapMembershipRole)}`,
+      );
+      await removeCanonicalLifecycleFunctionGrantsFromDisposableDatabase(client);
+      await runPlatformSecurityBootstrap(client, {
+        requireErp: true,
+        testRoleNames: fixture.roleNames,
+      });
 
       const fixtureTenantIds = [uuidV7(), uuidV7()];
       await client.query(
@@ -87,9 +175,9 @@ describe('PostgreSQL platform security boundary', () => {
       }
       [tenantA, tenantB] = tenants.rows.map((row) => row.id);
 
-      await client.query('GRANT SELECT, INSERT, UPDATE, DELETE ON customers TO erp_app');
-      await client.query('ALTER FUNCTION public.platform_update_tenant_status(uuid, text) OWNER TO erp');
-      await client.query(`
+      await mapQuery(client, 'GRANT SELECT, INSERT, UPDATE, DELETE ON customers TO erp_app');
+      await mapQuery(client, 'ALTER FUNCTION public.platform_update_tenant_status(uuid, text) OWNER TO erp');
+      await mapQuery(client, `
         CREATE OR REPLACE FUNCTION public.platform_update_tenant_status(target_tenant uuid, requested_status text)
         RETURNS void
         LANGUAGE plpgsql
@@ -101,27 +189,40 @@ describe('PostgreSQL platform security boundary', () => {
         END;
         $$;
       `);
-      await client.query('GRANT EXECUTE ON FUNCTION public.platform_update_tenant_status(uuid, text) TO erp, erp_app');
-      await client.query(
+      await mapQuery(client, 'GRANT EXECUTE ON FUNCTION public.platform_update_tenant_status(uuid, text) TO erp, erp_app');
+      await mapQuery(client,
         'REVOKE EXECUTE ON FUNCTION public.platform_update_tenant_status(uuid, text) FROM erp_platform_executor',
       );
-      await client.query('GRANT erp_procedure_owner, erp_platform_executor TO erp WITH ADMIN OPTION');
-      await client.query(`DROP ROLE IF EXISTS ${reverseMembershipRole}`);
-      await client.query(`CREATE ROLE ${reverseMembershipRole} NOLOGIN`);
-      await client.query(`GRANT ${reverseMembershipRole} TO erp_procedure_owner`);
-      await client.query(`DROP ROLE IF EXISTS ${bootstrapMembershipRole}`);
-      await client.query(`CREATE ROLE ${bootstrapMembershipRole} NOLOGIN`);
+      await mapQuery(client, 'GRANT erp_procedure_owner, erp_platform_executor TO erp_app WITH ADMIN OPTION');
       await client.query(
-        `GRANT erp, erp_app, erp_platform_executor, erp_procedure_owner TO ${bootstrapMembershipRole}`,
+        `GRANT ${quotePostgresIdentifier(fixture.reverseMembershipRole)}
+         TO ${quotePostgresIdentifier(fixture.roleNames.procedureOwner)}`,
       );
-      await client.query('ALTER DEFAULT PRIVILEGES FOR ROLE erp GRANT EXECUTE ON FUNCTIONS TO PUBLIC');
-      await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE erp GRANT SELECT ON TABLES TO erp_app`);
-      await client.query('GRANT CREATE ON SCHEMA public TO erp');
-      await client.query(`SET ROLE erp; CREATE TABLE public.${erpDefaultTable} (id integer); RESET ROLE`);
-      await client.query(`SET ROLE erp; CREATE SEQUENCE public.${securitySequence}; RESET ROLE`);
-      await client.query('REVOKE CREATE ON SCHEMA public FROM erp, erp_app');
       await client.query(
-        `CREATE OR REPLACE FUNCTION public.${unrelatedFunction}() RETURNS integer
+        `GRANT ${quotePostgresIdentifier(fixture.roleNames.migration)},
+                ${quotePostgresIdentifier(fixture.roleNames.application)},
+                ${quotePostgresIdentifier(fixture.roleNames.platformExecutor)},
+                ${quotePostgresIdentifier(fixture.roleNames.procedureOwner)}
+         TO ${quotePostgresIdentifier(fixture.bootstrapMembershipRole)}`,
+      );
+      await mapQuery(client, 'ALTER DEFAULT PRIVILEGES FOR ROLE erp GRANT EXECUTE ON FUNCTIONS TO PUBLIC');
+      await mapQuery(client, 'ALTER DEFAULT PRIVILEGES FOR ROLE erp GRANT SELECT ON TABLES TO erp_app');
+      await mapQuery(client, 'GRANT CREATE ON SCHEMA public TO erp');
+      await mapQuery(client, 'SET ROLE erp');
+      try {
+        await client.query(`CREATE TABLE public.${quotePostgresIdentifier(erpDefaultTable)} (id integer)`);
+      } finally {
+        await mapQuery(client, 'RESET ROLE');
+      }
+      await mapQuery(client, 'SET ROLE erp');
+      try {
+        await client.query(`CREATE SEQUENCE public.${quotePostgresIdentifier(securitySequence)}`);
+      } finally {
+        await mapQuery(client, 'RESET ROLE');
+      }
+      await mapQuery(client, 'REVOKE CREATE ON SCHEMA public FROM erp, erp_app');
+      await client.query(
+        `CREATE FUNCTION public.${quotePostgresIdentifier(unrelatedFunction)}() RETURNS integer
          LANGUAGE sql AS $$ SELECT 1 $$`,
       );
       const unrelatedBefore = await client.query<{ owner: string; acl: string[] | null }>(
@@ -130,31 +231,60 @@ describe('PostgreSQL platform security boundary', () => {
          WHERE p.oid = 'public.${unrelatedFunction}()'::regprocedure`,
       );
       expect(unrelatedBefore.rows[0]?.owner).toBe('postgres');
-      await client.query('REVOKE SELECT ON customers FROM erp_app');
-      await client.query(`REVOKE SELECT ON SEQUENCE public.${securitySequence} FROM erp_app`);
-      await runPlatformSecurityBootstrap(client, { requireErp: true });
+      await mapQuery(client, 'REVOKE SELECT ON customers FROM erp_app');
+      await mapQuery(client, `REVOKE SELECT ON SEQUENCE public.${securitySequence} FROM erp_app`);
+      await runPlatformSecurityBootstrap(client, {
+        requireErp: true,
+        testRoleNames: fixture.roleNames,
+      });
     } finally {
       client.release();
     }
   });
 
   afterAll(async () => {
-    const cleanup = await admin.connect();
-    try {
-      await cleanup.query(`DROP TABLE IF EXISTS public.${erpDefaultTable}`);
-      await cleanup.query(`DROP SEQUENCE IF EXISTS public.${securitySequence}`);
-      await cleanup.query(`DROP FUNCTION IF EXISTS public.${unrelatedFunction}()`);
-      await cleanup.query(`DROP ROLE IF EXISTS ${reverseMembershipRole}`);
-      await cleanup.query(`DROP ROLE IF EXISTS ${bootstrapMembershipRole}`);
-      await cleanup.query('DROP ROLE IF EXISTS erp_security_bootstrap_test');
-    } finally {
-      cleanup.release();
+    const activeAdmin = admin;
+    admin = undefined;
+    await activeAdmin?.end();
+    if (databaseCreated || createdRoles.size > 0) {
+      await withVerifiedIntegrationAdminCleanup(async (cleanup, cleanupTarget) => {
+        if (databaseCreated) {
+          assertDisposableIntegrationDatabaseName(fixture.databaseName, cleanupTarget);
+          await cleanup.query(
+            'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+            [fixture.databaseName],
+          );
+          await cleanup.query(`DROP DATABASE ${quotePostgresIdentifier(fixture.databaseName)}`);
+          databaseCreated = false;
+        }
+        if (createdRoles.size > 0) {
+          const names = [...createdRoles];
+          const memberships = await cleanup.query<{ granted_role: string; member_role: string }>(
+            `SELECT granted.rolname AS granted_role, member.rolname AS member_role
+               FROM pg_auth_members membership
+               JOIN pg_roles granted ON granted.oid = membership.roleid
+               JOIN pg_roles member ON member.oid = membership.member
+              WHERE granted.rolname = ANY($1::text[])
+                AND member.rolname = ANY($1::text[])`,
+            [names],
+          );
+          for (const membership of memberships.rows) {
+            await cleanup.query(
+              `REVOKE ${quotePostgresIdentifier(membership.granted_role)} FROM ${quotePostgresIdentifier(membership.member_role)}`,
+            );
+          }
+          for (const roleName of names) {
+            assertDisposableIntegrationRoleName(roleName, cleanupTarget);
+            await cleanup.query(`DROP ROLE ${quotePostgresIdentifier(roleName)}`);
+            createdRoles.delete(roleName);
+          }
+        }
+      });
     }
-    await admin.end();
   });
 
   it('keeps security roles hardened and limits executor access to platform administration tables', async () => {
-    const flags = await admin.query<{
+    const flags = await queryAdmin<{
       rolname: string;
       rolsuper: boolean;
       rolbypassrls: boolean;
@@ -168,7 +298,9 @@ describe('PostgreSQL platform security boundary', () => {
     );
 
     expect(flags.rows).toHaveLength(roleNames.length);
-    for (const role of flags.rows.filter(({ rolname }) => !['erp', 'erp_procedure_owner'].includes(rolname))) {
+    for (const role of flags.rows.filter(
+      ({ rolname }) => ![fixture.roleNames.migration, fixture.roleNames.procedureOwner].includes(rolname),
+    )) {
       expect(role).toMatchObject({
         rolcanlogin: true,
         rolsuper: false,
@@ -178,7 +310,7 @@ describe('PostgreSQL platform security boundary', () => {
         rolreplication: false,
       });
     }
-    expect(flags.rows.find(({ rolname }) => rolname === 'erp_procedure_owner')).toMatchObject({
+    expect(flags.rows.find(({ rolname }) => rolname === fixture.roleNames.procedureOwner)).toMatchObject({
       rolcanlogin: false,
       rolsuper: false,
       rolbypassrls: false,
@@ -186,7 +318,7 @@ describe('PostgreSQL platform security boundary', () => {
       rolcreaterole: false,
       rolreplication: false,
     });
-    expect(flags.rows.find(({ rolname }) => rolname === 'erp')).toMatchObject({
+    expect(flags.rows.find(({ rolname }) => rolname === fixture.roleNames.migration)).toMatchObject({
       rolcanlogin: true,
       rolsuper: false,
       rolcreatedb: false,
@@ -194,7 +326,7 @@ describe('PostgreSQL platform security boundary', () => {
       rolbypassrls: false,
     });
 
-    const memberships = await admin.query(
+    const memberships = await queryAdmin(
       `SELECT member.rolname AS member, parent.rolname AS granted_role
        FROM pg_auth_members
        JOIN pg_roles member ON member.oid = pg_auth_members.member
@@ -205,13 +337,13 @@ describe('PostgreSQL platform security boundary', () => {
     );
     expect(memberships.rows).toEqual([]);
 
-    const executorSchema = await admin.query<{ usage: boolean; create: boolean }>(
+    const executorSchema = await queryAdmin<{ usage: boolean; create: boolean }>(
       `SELECT has_schema_privilege('erp_platform_executor', 'public', 'USAGE') AS usage,
               has_schema_privilege('erp_platform_executor', 'public', 'CREATE') AS create`,
     );
     expect(executorSchema.rows[0]).toEqual({ usage: true, create: false });
 
-    const executorTables = await admin.query<{ table_name: string; privilege_type: string }>(
+    const executorTables = await queryAdmin<{ table_name: string; privilege_type: string }>(
       `SELECT table_name, privilege_type
        FROM information_schema.role_table_grants
        WHERE grantee = 'erp_platform_executor'
@@ -243,14 +375,14 @@ describe('PostgreSQL platform security boundary', () => {
     );
     expect(executorTables.rows).toEqual(expectedExecutorTableGrants);
 
-    const executorSequences = await admin.query(
+    const executorSequences = await queryAdmin(
       `SELECT object_name, privilege_type
        FROM information_schema.role_usage_grants
        WHERE grantee = 'erp_platform_executor'`,
     );
     expect(executorSequences.rows).toEqual([]);
 
-    const executorSessionColumns = await admin.query<{
+    const executorSessionColumns = await queryAdmin<{
       can_update_is_active: boolean;
       can_update_refresh_hash: boolean;
       can_update_last_activity: boolean;
@@ -280,7 +412,7 @@ describe('PostgreSQL platform security boundary', () => {
       can_update_version: true,
       can_update_membership: false,
     });
-    const executorSessionInsertColumns = await admin.query<{
+    const executorSessionInsertColumns = await queryAdmin<{
       can_insert_session_id: boolean;
       can_insert_context_type: boolean;
       can_insert_identity_id: boolean;
@@ -302,7 +434,7 @@ describe('PostgreSQL platform security boundary', () => {
       can_insert_tenant_id: false,
     });
 
-    const platformSessionPolicies = await admin.query<{ policyname: string; cmd: string; roles: string }>(
+    const platformSessionPolicies = await queryAdmin<{ policyname: string; cmd: string; roles: string }>(
       `SELECT policyname, cmd, array_to_string(roles, ',') AS roles
        FROM pg_policies
        WHERE schemaname = 'public'
@@ -315,12 +447,12 @@ describe('PostgreSQL platform security boundary', () => {
        ORDER BY policyname`,
     );
     expect(platformSessionPolicies.rows).toEqual([
-      { policyname: 'platform_session_context_policy', cmd: 'SELECT', roles: 'erp_platform_executor' },
-      { policyname: 'platform_session_insert_policy', cmd: 'INSERT', roles: 'erp_platform_executor' },
-      { policyname: 'platform_session_update_policy', cmd: 'UPDATE', roles: 'erp_platform_executor' },
+      { policyname: 'platform_session_context_policy', cmd: 'SELECT', roles: fixture.roleNames.platformExecutor },
+      { policyname: 'platform_session_insert_policy', cmd: 'INSERT', roles: fixture.roleNames.platformExecutor },
+      { policyname: 'platform_session_update_policy', cmd: 'UPDATE', roles: fixture.roleNames.platformExecutor },
     ]);
 
-    const auditPolicyRoles = await admin.query<{ policyname: string; cmd: string; roles: string }>(
+    const auditPolicyRoles = await queryAdmin<{ policyname: string; cmd: string; roles: string }>(
       `SELECT policyname, cmd,
               array_to_string(ARRAY(SELECT unnest(roles) ORDER BY 1), ',') AS roles
        FROM pg_policies
@@ -333,11 +465,30 @@ describe('PostgreSQL platform security boundary', () => {
        ORDER BY policyname`,
     );
     expect(auditPolicyRoles.rows).toEqual([
-      { policyname: 'audit_events_platform_context_policy', cmd: 'ALL', roles: 'erp_platform_executor,erp_procedure_owner' },
-      { policyname: 'audit_events_tenant_context_policy', cmd: 'ALL', roles: 'erp_app,erp_platform_executor,erp_procedure_owner' },
+      {
+        policyname: 'audit_events_platform_context_policy',
+        cmd: 'ALL',
+        roles: [
+          fixture.roleNames.platformExecutor,
+          fixture.roleNames.procedureOwner,
+        ]
+          .sort()
+          .join(','),
+      },
+      {
+        policyname: 'audit_events_tenant_context_policy',
+        cmd: 'ALL',
+        roles: [
+          fixture.roleNames.application,
+          fixture.roleNames.platformExecutor,
+          fixture.roleNames.procedureOwner,
+        ]
+          .sort()
+          .join(','),
+      },
     ]);
 
-    const appGlobalPrivileges = await admin.query<{ table_name: string; privilege_type: string }>(
+    const appGlobalPrivileges = await queryAdmin<{ table_name: string; privilege_type: string }>(
       `SELECT table_name, privilege_type
        FROM information_schema.table_privileges
        WHERE grantee = 'erp_app'
@@ -361,7 +512,7 @@ describe('PostgreSQL platform security boundary', () => {
       { table_name: 'tenants', privilege_type: 'SELECT' },
     ]);
 
-    const appTenantUpdateColumns = await admin.query<{ column_name: string; privilege_type: string }>(
+    const appTenantUpdateColumns = await queryAdmin<{ column_name: string; privilege_type: string }>(
       `SELECT column_name, privilege_type
        FROM information_schema.column_privileges
        WHERE grantee = 'erp_app'
@@ -398,7 +549,7 @@ describe('PostgreSQL platform security boundary', () => {
   });
 
   it('converges default privileges, application grants, and reverse memberships', async () => {
-    const defaults = await admin.query(
+    const defaults = await queryAdmin(
       `SELECT defaults.defaclobjtype, owner.rolname AS owner, privilege.privilege_type
        FROM pg_default_acl defaults
        JOIN pg_roles owner ON owner.oid = defaults.defaclrole
@@ -408,25 +559,25 @@ describe('PostgreSQL platform security boundary', () => {
     );
     expect(defaults.rows).toEqual([]);
 
-    const unrelatedAfter = await admin.query<{ owner: string; acl: string[] | null }>(
+    const unrelatedAfter = await queryAdmin<{ owner: string; acl: string[] | null }>(
       `SELECT pg_get_userbyid(p.proowner) AS owner, p.proacl AS acl
        FROM pg_proc p
        WHERE p.oid = 'public.${unrelatedFunction}()'::regprocedure`,
     );
     expect(unrelatedAfter.rows[0]?.owner).toBe('postgres');
 
-    const appTable = await admin.query<{ allowed: boolean }>(
+    const appTable = await queryAdmin<{ allowed: boolean }>(
       `SELECT has_table_privilege('erp_app', 'public.customers', 'SELECT') AS allowed`,
     );
     expect(appTable.rows[0]?.allowed).toBe(true);
 
-    const appSequence = await admin.query<{ allowed: boolean }>(
+    const appSequence = await queryAdmin<{ allowed: boolean }>(
       `SELECT has_sequence_privilege('erp_app', $1, 'SELECT') AS allowed`,
       [`public.${securitySequence}`],
     );
     expect(appSequence.rows[0]?.allowed).toBe(true);
 
-    const reverseMembership = await admin.query(
+    const reverseMembership = await queryAdmin(
       `SELECT 1
        FROM pg_auth_members memberships
        JOIN pg_roles member ON member.oid = memberships.member
@@ -434,7 +585,7 @@ describe('PostgreSQL platform security boundary', () => {
     );
     expect(reverseMembership.rows).toEqual([]);
 
-    const platformMemberships = await admin.query(
+    const platformMemberships = await queryAdmin(
       `SELECT member.rolname AS member, granted.rolname AS granted_role
        FROM pg_auth_members memberships
        JOIN pg_roles member ON member.oid = memberships.member
@@ -463,17 +614,17 @@ describe('PostgreSQL platform security boundary', () => {
         client.release();
       }
 
-      const publicExecute = await admin.query<{ allowed: boolean }>(
+      const publicExecute = await queryAdmin<{ allowed: boolean }>(
         `SELECT has_function_privilege('public', 'platform_update_tenant_status(uuid,text)', 'EXECUTE') AS allowed`,
       );
       expect(publicExecute.rows[0].allowed).toBe(false);
 
-      const executorPermission = await admin.query<{ allowed: boolean }>(
+      const executorPermission = await queryAdmin<{ allowed: boolean }>(
         `SELECT has_function_privilege('erp_platform_executor', 'platform_update_tenant_status(uuid,text)', 'EXECUTE') AS allowed`,
       );
       expect(executorPermission.rows[0].allowed).toBe(true);
 
-      const procedureOwner = await admin.query<{
+      const procedureOwner = await queryAdmin<{
         proname: string;
         owner: string;
         prosecdef: boolean;
@@ -499,7 +650,7 @@ describe('PostgreSQL platform security boundary', () => {
       );
       expect(procedureOwner.rows).toHaveLength(2);
       for (const functionRow of procedureOwner.rows) {
-        expect(functionRow.owner).toBe('erp_procedure_owner');
+        expect(functionRow.owner).toBe(fixture.roleNames.procedureOwner);
         expect(functionRow.prosecdef).toBe(true);
         expect(functionRow.proconfig).toEqual(['search_path=pg_catalog, public']);
         expect(functionRow.erpAllowed).toBe(false);
@@ -508,7 +659,7 @@ describe('PostgreSQL platform security boundary', () => {
         expect(functionRow.publicAllowed).toBe(false);
       }
 
-      const ownerTables = await admin.query(
+      const ownerTables = await queryAdmin(
         `SELECT table_name, privilege_type
          FROM information_schema.role_table_grants
          WHERE grantee = 'erp_procedure_owner'

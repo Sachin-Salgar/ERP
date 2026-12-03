@@ -2,6 +2,7 @@
 import { v7 as uuidV7 } from 'uuid';
 
 import { createIntegrationAdminPool } from './database.js';
+import { withVerifiedIntegrationAdminCleanup } from '../helpers/integration-cleanup.js';
 
 const pool = createIntegrationAdminPool();
 
@@ -13,6 +14,7 @@ describe('platform tenant delete lifecycle procedure', () => {
   it('soft-deletes an eligible tenant using the canonical cancelled lifecycle state', async () => {
     const tenantId = uuidV7();
     const suffix = `${Date.now()}-${tenantId}`;
+    let tenantCreated = false;
 
     try {
       await pool.query(
@@ -20,6 +22,7 @@ describe('platform tenant delete lifecycle procedure', () => {
          VALUES ($1, $2, $3, $4, 'active')`,
         [tenantId, `Delete lifecycle ${suffix}`, `delete-${suffix}`, `delete-${suffix}`],
       );
+      tenantCreated = true;
 
       await pool.query('SELECT platform_delete_tenant($1::uuid)', [tenantId]);
 
@@ -33,7 +36,12 @@ describe('platform tenant delete lifecycle procedure', () => {
       expect(result.rows[0]).toMatchObject({ status: 'cancelled', isDeleted: true });
       expect(result.rows[0].deletedAt).toBeInstanceOf(Date);
     } finally {
-      await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+      if (tenantCreated) {
+        await withVerifiedIntegrationAdminCleanup(async (admin) => {
+          await admin.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+          tenantCreated = false;
+        });
+      }
     }
   });
 

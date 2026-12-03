@@ -13,6 +13,10 @@ import {
   login,
   seed,
 } from './authorization-proof-fixtures.js';
+import {
+  quotePostgresIdentifier,
+  withVerifiedIntegrationAdminCleanup,
+} from '../helpers/integration-cleanup.js';
 
 const hrPermissions = HR_PERMISSION_INVENTORY.flatMap((entry) =>
   entry.split('.').length === 3 ? [entry] : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
@@ -345,13 +349,15 @@ describe('HR ESS authorization proof', () => {
 
     const batchPayslipIds = [initialPayslipA.payslipId, initialPayslipB.payslipId].sort();
     const triggerSuffix = uuidV7().replace(/-/g, '');
-    const triggerFunction = `public.test_fail_hr_payslip_release_${triggerSuffix}`;
+    const triggerFunction = `test_fail_hr_payslip_release_${triggerSuffix}`;
     const triggerName = `test_fail_hr_payslip_release_${triggerSuffix}`;
     const failedPayslipId = batchPayslipIds[1];
     let failedBatchRelease: Awaited<ReturnType<typeof value.app.inject>> | undefined;
+    let triggerFunctionCreated = false;
+    let triggerCreated = false;
     try {
       await value.adminPool.query(`
-          CREATE FUNCTION ${triggerFunction}() RETURNS trigger
+          CREATE FUNCTION public.${quotePostgresIdentifier(triggerFunction)}() RETURNS trigger
           LANGUAGE plpgsql AS $$
           BEGIN
             IF NEW.payslip_id = '${failedPayslipId}'::uuid THEN
@@ -361,10 +367,12 @@ describe('HR ESS authorization proof', () => {
             RETURN NEW;
           END;
           $$`);
+      triggerFunctionCreated = true;
       await value.adminPool.query(`
-          CREATE TRIGGER ${triggerName}
+          CREATE TRIGGER ${quotePostgresIdentifier(triggerName)}
           BEFORE INSERT ON public.hr_payslip_release_history
-          FOR EACH ROW EXECUTE FUNCTION ${triggerFunction}()`);
+          FOR EACH ROW EXECUTE FUNCTION public.${quotePostgresIdentifier(triggerFunction)}()`);
+      triggerCreated = true;
       failedBatchRelease = await value.app.inject({
         method: 'POST',
         url: `/api/v1/hr/payroll-runs/${initialPayslipA.runId}/payslips/release`,
@@ -419,8 +427,20 @@ describe('HR ESS authorization proof', () => {
       );
       expect(failedAudit.rows[0]?.count).toBe(0);
     } finally {
-      await value.adminPool.query(`DROP TRIGGER IF EXISTS ${triggerName} ON public.hr_payslip_release_history`);
-      await value.adminPool.query(`DROP FUNCTION IF EXISTS ${triggerFunction}()`);
+      if (triggerFunctionCreated || triggerCreated) {
+        await withVerifiedIntegrationAdminCleanup(async (admin) => {
+          if (triggerCreated) {
+            await admin.query(
+              `DROP TRIGGER ${quotePostgresIdentifier(triggerName)} ON public.${quotePostgresIdentifier('hr_payslip_release_history')}`,
+            );
+            triggerCreated = false;
+          }
+          if (triggerFunctionCreated) {
+            await admin.query(`DROP FUNCTION public.${quotePostgresIdentifier(triggerFunction)}()`);
+            triggerFunctionCreated = false;
+          }
+        });
+      }
     }
 
     const batchRelease = await value.app.inject({

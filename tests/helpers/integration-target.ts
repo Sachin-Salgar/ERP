@@ -375,8 +375,8 @@ export async function verifyIntegrationRoleConnection(
     const result = await client.query<IntegrationRoleInfo>(
       `SELECT current_database() AS database,
               current_user AS role,
-              inet_server_addr()::text AS serverAddress,
-              inet_server_port() AS serverPort`,
+              inet_server_addr()::text AS "serverAddress",
+              inet_server_port() AS "serverPort"`,
     );
     const identity = result.rows[0];
     if (!identity) throw new Error(`${expectedRole} did not connect to the verified integration PostgreSQL cluster.`);

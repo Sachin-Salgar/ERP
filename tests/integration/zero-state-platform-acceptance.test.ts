@@ -14,20 +14,38 @@ import { UnitOfWork } from '../../src/infrastructure/database/unit-of-work.js';
 import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/platform-security.js';
 import { PostgresAuditLogger } from '../../src/infrastructure/audit/postgres-audit-logger.js';
 import { v7 as uuidV7 } from 'uuid';
-import { resolveIntegrationAdminDatabaseUrl } from './database.js';
 import { enableTenantModulesForFixture } from './authorization-proof-fixtures.js';
+import { loadLocalEnvironment } from '../../src/config/environment.js';
+import { connectVerifiedIntegrationAdmin, resolveIntegrationTarget } from '../helpers/integration-target.js';
+import {
+  createIntegrationSecurityFixture,
+  integrationRoleUrl,
+  removeCanonicalLifecycleFunctionGrantsFromDisposableDatabase,
+  setIntegrationTestRolePassword,
+} from '../helpers/integration-security-fixture.js';
+import {
+  assertDisposableIntegrationDatabaseName,
+  assertDisposableIntegrationRoleName,
+  quotePostgresIdentifier,
+  withVerifiedIntegrationAdminCleanup,
+} from '../helpers/integration-cleanup.js';
 
 const execFileAsync = promisify(execFile);
-const adminUrl = resolveIntegrationAdminDatabaseUrl();
+loadLocalEnvironment('integration');
+
+const target = resolveIntegrationTarget();
+const fixture = createIntegrationSecurityFixture('erp_acceptance');
+const canonicalRoleNames = ['erp', 'erp_app', 'erp_platform_executor', 'erp_procedure_owner'];
 
 describe('fresh zero-state platform acceptance', () => {
-  let databaseName: string | undefined;
-  let adminPool: Pool | undefined;
+  const databaseName = fixture.databaseName;
   let setupPool: Pool | undefined;
   let appPool: Pool | undefined;
   let platformPool: Pool | undefined;
   let app: Awaited<ReturnType<typeof createApplication>> | undefined;
   let databaseCleanupStarted = false;
+  let databaseCreated = false;
+  const createdRoles = new Set<string>();
 
   const handleExpectedDatabaseShutdown = (pool: Pool) => {
     pool.on('error', (error: Error & { code?: string }) => {
@@ -44,42 +62,99 @@ describe('fresh zero-state platform acceptance', () => {
     await appPool?.end();
     await platformPool?.end();
     await setupPool?.end();
-    if (adminPool && databaseName) {
-      await adminPool.query(
-        'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
-        [databaseName],
-      );
-      await adminPool.query(`DROP DATABASE "${databaseName}"`);
+    if (databaseCreated || createdRoles.size > 0) {
+      await withVerifiedIntegrationAdminCleanup(async (admin, target) => {
+        if (databaseCreated) {
+          assertDisposableIntegrationDatabaseName(databaseName, target);
+          await admin.query(
+            'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+            [databaseName],
+          );
+          await admin.query(`DROP DATABASE ${quotePostgresIdentifier(databaseName)}`);
+          databaseCreated = false;
+        }
+        if (createdRoles.size > 0) {
+          const names = [...createdRoles];
+          const memberships = await admin.query<{ granted_role: string; member_role: string }>(
+            `SELECT granted.rolname AS granted_role, member.rolname AS member_role
+               FROM pg_auth_members membership
+               JOIN pg_roles granted ON granted.oid = membership.roleid
+               JOIN pg_roles member ON member.oid = membership.member
+              WHERE granted.rolname = ANY($1::text[])
+                AND member.rolname = ANY($1::text[])`,
+            [names],
+          );
+          for (const membership of memberships.rows) {
+            await admin.query(
+              `REVOKE ${quotePostgresIdentifier(membership.granted_role)} FROM ${quotePostgresIdentifier(membership.member_role)}`,
+            );
+          }
+          for (const roleName of names) {
+            assertDisposableIntegrationRoleName(roleName, target);
+            await admin.query(`DROP ROLE ${quotePostgresIdentifier(roleName)}`);
+            createdRoles.delete(roleName);
+          }
+        }
+      });
     }
-    await adminPool?.end();
   });
 
   it('bootstraps, isolates, revokes, audits, and rolls back on a clean database', async () => {
-    expect(adminUrl).toBeTruthy();
-    databaseName = `erp_acceptance_${Date.now()}`;
-    adminPool = new Pool({ connectionString: adminUrl });
-    handleExpectedDatabaseShutdown(adminPool);
-    await adminPool.query(`CREATE DATABASE "${databaseName}"`);
-    const temporaryUrl = new URL(adminUrl!);
-    temporaryUrl.pathname = `/${databaseName}`;
-    const databaseUrl = temporaryUrl.toString();
+    const verified = await connectVerifiedIntegrationAdmin(target);
+    try {
+      const existingCanonicalRoles = await verified.client.query<{ rolname: string }>(
+        'SELECT rolname FROM pg_roles WHERE rolname = ANY($1::text[])',
+        [canonicalRoleNames],
+      );
+      if (existingCanonicalRoles.rowCount !== canonicalRoleNames.length) {
+        throw new Error('Canonical platform roles must exist before isolated zero-state acceptance.');
+      }
+
+      const roleDefinitions = [
+        [fixture.roleNames.migration, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.application, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.platformExecutor, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.procedureOwner, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+      ] as const;
+      for (const [roleName, attributes] of roleDefinitions) {
+        assertDisposableIntegrationRoleName(roleName, target);
+        await verified.client.query(`CREATE ROLE ${quotePostgresIdentifier(roleName)} ${attributes}`);
+        createdRoles.add(roleName);
+      }
+      await setIntegrationTestRolePassword(
+        verified.client,
+        fixture.roleNames.application,
+        fixture.passwords.application,
+      );
+      await setIntegrationTestRolePassword(
+        verified.client,
+        fixture.roleNames.platformExecutor,
+        fixture.passwords.platformExecutor,
+      );
+      await verified.client.query(
+        `CREATE DATABASE ${quotePostgresIdentifier(databaseName)} OWNER ${quotePostgresIdentifier(decodeURIComponent(target.adminUrl.username))}`,
+      );
+      databaseCreated = true;
+    } finally {
+      await verified.client.end();
+    }
+
+    const databaseUrl = integrationRoleUrl(
+      target.adminUrl,
+      databaseName,
+      decodeURIComponent(target.adminUrl.username),
+      decodeURIComponent(target.adminUrl.password),
+    );
 
     await runMigrations(databaseUrl, 'disable');
-    await adminPool.query(`SELECT 1`);
     setupPool = new Pool({ connectionString: databaseUrl });
     handleExpectedDatabaseShutdown(setupPool);
     const setupClient = await setupPool.connect();
     try {
-      await runPlatformSecurityBootstrap(setupClient);
+      await removeCanonicalLifecycleFunctionGrantsFromDisposableDatabase(setupClient);
+      await runPlatformSecurityBootstrap(setupClient, { testRoleNames: fixture.roleNames });
     } finally {
       setupClient.release();
-    }
-    const rolePassword = process.env.SECURITY_ROLE_PASSWORD;
-    if (!rolePassword) {
-      throw new Error('SECURITY_ROLE_PASSWORD is required for zero-state platform acceptance.');
-    }
-    for (const role of ['erp_app', 'erp_platform_executor']) {
-      await setupPool.query(`ALTER ROLE "${role}" LOGIN PASSWORD '${rolePassword.replaceAll("'", "''")}'`);
     }
     await new PlatformBootstrapService(new PostgresPlatformRepository(setupPool)).seedReferenceData();
     const retiredPermissions = await setupPool.query(
@@ -110,6 +185,19 @@ describe('fresh zero-state platform acceptance', () => {
     const cliEnv = {
       ...process.env,
       DB_PROVISIONING_DATABASE_URL: databaseUrl,
+      DATABASE_URL: integrationRoleUrl(
+        target.testUrl,
+        databaseName,
+        fixture.roleNames.application,
+        fixture.passwords.application,
+      ),
+      PLATFORM_DATABASE_URL: integrationRoleUrl(
+        target.platformUrl,
+        databaseName,
+        fixture.roleNames.platformExecutor,
+        fixture.passwords.platformExecutor,
+      ),
+      SECURITY_ROLE_PASSWORD: fixture.passwords.application,
       PLATFORM_ADMIN_BOOTSTRAP_SECRET: secret,
       PLATFORM_ADMIN_BOOTSTRAP_PASSWORD: password,
     };
@@ -160,17 +248,29 @@ describe('fresh zero-state platform acceptance', () => {
     );
     expect(plaintext.rows[0].count).toBeGreaterThan(0);
 
-    const applicationUrl = new URL(databaseUrl);
-    applicationUrl.username = 'erp_app';
-    applicationUrl.password = rolePassword;
-    appPool = new Pool({ connectionString: applicationUrl.toString(), ssl: false });
+    const applicationUrl = integrationRoleUrl(
+      target.testUrl,
+      databaseName,
+      fixture.roleNames.application,
+      fixture.passwords.application,
+    );
+    appPool = new Pool({ connectionString: applicationUrl, ssl: false });
     handleExpectedDatabaseShutdown(appPool);
-    const platformUrl = new URL(databaseUrl);
-    platformUrl.username = 'erp_platform_executor';
-    platformUrl.password = rolePassword;
-    platformPool = new Pool({ connectionString: platformUrl.toString(), ssl: false });
+    const platformUrl = integrationRoleUrl(
+      target.platformUrl,
+      databaseName,
+      fixture.roleNames.platformExecutor,
+      fixture.passwords.platformExecutor,
+    );
+    platformPool = new Pool({ connectionString: platformUrl, ssl: false });
     handleExpectedDatabaseShutdown(platformPool);
-    const platformConfig = parseAppConfig({ ...process.env, DATABASE_URL: databaseUrl, NODE_ENV: 'test' });
+    const platformConfig = parseAppConfig({
+      ...process.env,
+      DATABASE_URL: applicationUrl,
+      PLATFORM_DATABASE_URL: platformUrl,
+      SECURITY_ROLE_PASSWORD: fixture.passwords.application,
+      NODE_ENV: 'test',
+    });
     app = await createApplication(platformConfig, appPool, platformPool);
     await app.ready();
     const request = async (
@@ -303,7 +403,13 @@ describe('fresh zero-state platform acceptance', () => {
 
     await app.close();
     app = await createApplication(
-      parseAppConfig({ ...process.env, DATABASE_URL: applicationUrl.toString(), NODE_ENV: 'test' }),
+      parseAppConfig({
+        ...process.env,
+        DATABASE_URL: applicationUrl,
+        PLATFORM_DATABASE_URL: platformUrl,
+        SECURITY_ROLE_PASSWORD: fixture.passwords.application,
+        NODE_ENV: 'test',
+      }),
       appPool,
       platformPool,
     );
