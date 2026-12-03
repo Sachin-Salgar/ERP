@@ -102,13 +102,16 @@ The current backend CI and release workflows provide the repository-controlled e
 - immutable image tags, SBOM generation, and build provenance on release images.
 
 The backend integration and browser E2E jobs each use an isolated PostgreSQL
-18 service; they do not repeat the same test suite. The E2E job provisions its
-database through the canonical provisioning command, using `erp` for
-migrations and the temporary PostgreSQL operator account for security
-bootstrap and fixture seeding. The API runs with `erp_app` for tenant
+18 service; they do not repeat the same test suite. The Browser E2E job
+provisions its isolated `127.0.0.1:5432/newerp_test` target through the
+canonical sequence with both `CI=true` and
+`DB_PROVISIONING_PROFILE=ci-e2e`. The four provisioning URLs use the
+`postgres`, `erp`, `erp_app`, and `erp_platform_executor` roles. The operator
+password comes from a GitHub Actions secret; the three role passwords and
+platform bootstrap password are generated uniquely for each run and are not
+printed. CI does not load `.env.local`. The API runs with `erp_app` for tenant
 traffic and the restricted `erp_platform_executor` for platform
-administration. These CI
-credentials are independent of developer credentials.
+administration. These CI credentials are independent of developer credentials.
 
 These workflow controls document repository capability. Successful execution, registry publication, deployment configuration, provider delivery, production key rotation, backup restoration, and operational monitoring remain environment-specific evidence.
 

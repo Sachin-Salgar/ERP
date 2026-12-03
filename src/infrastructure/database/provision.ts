@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { Client } from 'pg';
 
 import { createDatabaseClientOptions } from './connection.js';
@@ -13,6 +15,19 @@ export type ProvisioningConfig = {
   platformUrl: string;
   sslMode: 'disable' | 'require';
   sslCa?: string;
+};
+
+type ProvisioningProfile = 'development' | 'ci-e2e';
+
+type ProvisioningTarget = {
+  host: string;
+  port: number;
+  database: string;
+};
+
+const provisioningTargets: Record<ProvisioningProfile, ProvisioningTarget> = {
+  development: { host: '127.0.0.1', port: 5432, database: 'newerp' },
+  'ci-e2e': { host: '127.0.0.1', port: 5432, database: 'newerp_test' },
 };
 
 type ProvisioningRole = 'erp' | 'erp_app' | 'erp_platform_executor';
@@ -40,10 +55,30 @@ export async function executeProvisioningSequence(operations: ProvisioningSequen
   await operations.finalVerification();
 }
 
+export async function executeProvisioningFromEnvironment(
+  env: NodeJS.ProcessEnv,
+  createOperations: (config: ProvisioningConfig) => ProvisioningSequenceOperations,
+): Promise<void> {
+  const config = provisioningConfigFromEnv(env);
+  await executeProvisioningSequence(createOperations(config));
+}
+
 function required(name: string, env: NodeJS.ProcessEnv): string {
   const value = env[name]?.trim();
   if (!value) throw new Error(`${name} is required for database provisioning.`);
   return value;
+}
+
+function resolveProvisioningProfile(env: NodeJS.ProcessEnv): ProvisioningProfile {
+  if (env.CI === undefined && env.DB_PROVISIONING_PROFILE === undefined) {
+    return 'development';
+  }
+  if (env.CI === 'true' && env.DB_PROVISIONING_PROFILE === 'ci-e2e') {
+    return 'ci-e2e';
+  }
+  throw new Error(
+    'Database provisioning requires an unset CI/profile for development or CI=true with DB_PROVISIONING_PROFILE=ci-e2e for Browser E2E.',
+  );
 }
 
 function parseDatabaseUrl(value: string, label: string): URL {
@@ -78,6 +113,8 @@ function parseDatabaseUrl(value: string, label: string): URL {
 }
 
 export function provisioningConfigFromEnv(env: NodeJS.ProcessEnv = process.env): ProvisioningConfig {
+  const profile = resolveProvisioningProfile(env);
+  const target = provisioningTargets[profile];
   const config: ProvisioningConfig = {
     provisioningUrl: required('DB_PROVISIONING_DATABASE_URL', env),
     migrationUrl: required('DB_MIGRATION_DATABASE_URL', env),
@@ -87,7 +124,7 @@ export function provisioningConfigFromEnv(env: NodeJS.ProcessEnv = process.env):
     sslCa: env.DATABASE_SSL_CA,
   };
   const urls = [
-    ['DB_PROVISIONING_DATABASE_URL', config.provisioningUrl, undefined],
+    ['DB_PROVISIONING_DATABASE_URL', config.provisioningUrl, 'postgres'],
     ['DB_MIGRATION_DATABASE_URL', config.migrationUrl, 'erp'],
     ['DATABASE_URL', config.runtimeUrl, 'erp_app'],
     ['PLATFORM_DATABASE_URL', config.platformUrl, 'erp_platform_executor'],
@@ -106,6 +143,14 @@ export function provisioningConfigFromEnv(env: NodeJS.ProcessEnv = process.env):
   }
   if (new Set(parsed.map(({ password }) => password)).size !== parsed.length) {
     throw new Error('Provisioning, migration, runtime, and platform credentials must be separate.');
+  }
+  for (const { label, url } of parsed) {
+    const database = decodeURIComponent(url.pathname.slice(1));
+    if (url.hostname !== target.host || Number(url.port) !== target.port || database !== target.database) {
+      throw new Error(
+        `${label} must target ${target.host}:${target.port}/${target.database} for the ${profile} provisioning profile.`,
+      );
+    }
   }
   const firstUrl = parsed[0].url;
   const firstDatabase = decodeURIComponent(firstUrl.pathname.slice(1));
@@ -294,11 +339,8 @@ async function verifyProvisionedDatabase(config: ProvisioningConfig): Promise<vo
   }
 }
 
-export async function provisionDatabase(): Promise<void> {
-  loadLocalEnvironment('development');
-  const config = provisioningConfigFromEnv();
-
-  await executeProvisioningSequence({
+function createProvisioningOperations(config: ProvisioningConfig): ProvisioningSequenceOperations {
+  return {
     preflight: async () => {
       console.log('==> Database provisioning: read-only provisioning endpoint preflight');
       const provisioning = await inspectEndpoint(config.provisioningUrl, 'provisioning', config);
@@ -356,13 +398,18 @@ export async function provisionDatabase(): Promise<void> {
       await verifyRuntimeConnections(config);
       await verifyProvisionedDatabase(config);
     },
-  });
+  };
+}
 
+export async function provisionDatabase(): Promise<void> {
+  loadLocalEnvironment('development');
+  await executeProvisioningFromEnvironment(process.env, createProvisioningOperations);
   console.log('==> Database provisioning completed successfully.');
 }
 
 function safeProvisioningError(error: unknown): string {
   let message = error instanceof Error ? error.message : 'Unexpected provisioning failure.';
+  message = message.replace(/postgres(?:ql)?:\/\/[^\s'")]+/gi, '[redacted PostgreSQL URL]');
   for (const [name, value] of Object.entries(process.env)) {
     if (!value || (!name.includes('PASSWORD') && !name.includes('SECRET') && !name.endsWith('_URL'))) continue;
     message = message.replaceAll(value, '[redacted]');
@@ -370,6 +417,7 @@ function safeProvisioningError(error: unknown): string {
       try {
         const url = new URL(value);
         if (url.password) {
+          message = message.replaceAll(url.password, '[redacted]');
           const password = decodeURIComponent(url.password);
           if (password) message = message.replaceAll(password, '[redacted]');
         }
@@ -381,7 +429,7 @@ function safeProvisioningError(error: unknown): string {
   return message.replace(/postgres(?:ql)?:\/\/[^\s'")]+/gi, '[redacted PostgreSQL URL]');
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1].replaceAll('\\\\', '/')) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   provisionDatabase().catch((error: unknown) => {
     console.error('Database provisioning failed:', safeProvisioningError(error));
     process.exitCode = 1;

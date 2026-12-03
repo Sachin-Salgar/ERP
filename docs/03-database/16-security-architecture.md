@@ -122,10 +122,22 @@ URLs must use distinct credentials. A read-only PostgreSQL 18 endpoint check
 runs through the configured operator connection before provisioning changes
 role state.
 
+The provisioner validates its target profile and all four URLs before creating
+any database client. Local runs select the development profile only when
+`CI` and `DB_PROVISIONING_PROFILE` are unset, and accept only
+`127.0.0.1:5432/newerp`. Browser E2E requires both `CI=true` and
+`DB_PROVISIONING_PROFILE=ci-e2e`, and accepts only
+`127.0.0.1:5432/newerp_test`. Every other combination or endpoint is rejected.
+Both profiles require the usernames `postgres`, `erp`, `erp_app`, and
+`erp_platform_executor` for the provisioning, migration, runtime, and platform
+URLs respectively, with nonempty, pairwise-distinct passwords. The CI E2E
+profile does not load local environment files.
+
 The canonical sequence is:
 
 ```text
-load local configuration without overriding process/CI variables
+load local configuration without overriding process values (CI supplies its URLs through the workflow)
+  → validate the explicit local or CI Browser E2E target profile and all four URLs before creating a database client
   → read-only operator endpoint preflight (configured database and PostgreSQL 18)
   → restricted migration/runtime/platform roles and credentials
   → verify each configured connection and the same PostgreSQL 18 endpoint

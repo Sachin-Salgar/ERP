@@ -32,9 +32,17 @@ Development connections:
 - `DATABASE_URL`: restricted `erp_app` runtime role; it must not receive superuser, createdb, createrole, replication, or bypass-RLS attributes.
 - `PLATFORM_DATABASE_URL`: separate `erp_platform_executor` runtime role and the configured source for its password during provisioning.
 
-Integration connections and settings use separate integration-specific variables
-in the same uncommitted `.env.local`. The committed `.env.example` provides
-safe placeholders for these settings:
+Local `npm run db:provision` uses the development profile only when `CI` and
+`DB_PROVISIONING_PROFILE` are both unset. All four URLs must use their
+documented usernames and target exactly `127.0.0.1:5432/newerp`; any other
+target or profile combination fails before a database client is created.
+The Browser E2E workflow uses the separate `ci-e2e` profile, which requires
+`CI=true` and `DB_PROVISIONING_PROFILE=ci-e2e` and permits only
+`127.0.0.1:5432/newerp_test`. Never set that profile for local provisioning.
+
+Integration settings use separate integration-specific variables in the same
+uncommitted `.env.local`. The committed `.env.example` provides safe
+placeholders for these settings:
 - `INTEGRATION_MODE=local`: required mode selector. Local mode independently
   enforces `127.0.0.1:5433/newerp_test`, regardless of the pinned identifier.
 - `TEST_DATABASE_URL`: required `erp_app` URL to `127.0.0.1:5433/newerp_test`.
@@ -67,6 +75,12 @@ policy independently rejects the development endpoint. CI mode requires
 explicit CI service host, port, and database settings and checks all configured
 URLs against that service; the workflow obtains the identifier from the
 dedicated disposable service with its administrative connection.
+
+The Browser E2E provisioning step is not the integration-test setup path. It
+explicitly supplies the `ci-e2e` provisioning profile and all four provisioning
+URLs through the workflow environment. `CI=true` prevents local environment
+file loading; the workflow uses its operator secret and per-run generated,
+distinct role credentials.
 
 Integration tests change cluster-level role passwords and create/drop
 temporary roles and databases. A second database on the development cluster
@@ -296,7 +310,7 @@ To stop the local stack cleanly, stop the backend and frontend processes started
 Before every local deployment attempt, read this runbook, use repository
 environment loading, and run `npm run db:diagnose` only when authorized to
 check development connectivity. Never display `.env.local`; do not invent
-credentials, substitute test
-credentials for runtime credentials, or print/commit secrets.
+credentials, substitute test credentials for runtime credentials, or
+print/commit secrets.
 
 Do not repeatedly start backend/frontend with random ad-hoc commands. The canonical startup path is `./scripts/start-local-dev.ps1`.

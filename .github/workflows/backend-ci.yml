@@ -184,9 +184,6 @@ jobs:
     timeout-minutes: 45
     env:
       CI_TEST_DB: newerp_test
-      CI_TEST_ROLE_PASSWORD: integration-app-e2e-only
-      CI_TEST_MIGRATION_PASSWORD: integration-migration-e2e-only
-      CI_TEST_PLATFORM_PASSWORD: integration-platform-e2e-only
     services:
       postgres:
         image: postgres:18
@@ -236,16 +233,35 @@ jobs:
       - name: Export database URLs
         env:
           CI_POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
-          CI_TEST_MIGRATION_PASSWORD: integration-migration-e2e-only
-          CI_TEST_PLATFORM_PASSWORD: integration-platform-e2e-only
         run: |
           python - <<'PY'
-          import os, urllib.parse
-          password = urllib.parse.quote(os.environ['CI_TEST_ROLE_PASSWORD'], safe='')
+          import os, secrets, urllib.parse
           admin_password_raw = os.environ['CI_POSTGRES_PASSWORD']
+          used_passwords = {admin_password_raw}
+
+          def create_unique_password():
+              while True:
+                  candidate = secrets.token_urlsafe(32)
+                  if candidate not in used_passwords:
+                      used_passwords.add(candidate)
+                      return candidate
+
+          app_password_raw = create_unique_password()
+          migration_password_raw = create_unique_password()
+          platform_password_raw = create_unique_password()
+          platform_admin_password = create_unique_password()
+          database_passwords = {
+              admin_password_raw,
+              app_password_raw,
+              migration_password_raw,
+              platform_password_raw,
+          }
+          if not all(database_passwords) or len(database_passwords) != 4:
+              raise SystemExit('Provisioning database passwords must be nonempty and pairwise distinct.')
+          password = urllib.parse.quote(app_password_raw, safe='')
           admin_password = urllib.parse.quote(admin_password_raw, safe='')
-          migration_password = urllib.parse.quote(os.environ['CI_TEST_MIGRATION_PASSWORD'], safe='')
-          platform_password = urllib.parse.quote(os.environ['CI_TEST_PLATFORM_PASSWORD'], safe='')
+          migration_password = urllib.parse.quote(migration_password_raw, safe='')
+          platform_password = urllib.parse.quote(platform_password_raw, safe='')
           db = os.environ['CI_TEST_DB']
           with open(os.environ['GITHUB_ENV'], 'a') as f:
               f.write('INTEGRATION_MODE=ci\nINTEGRATION_SERVICE_HOST=127.0.0.1\nINTEGRATION_SERVICE_PORT=5432\n')
@@ -260,7 +276,8 @@ jobs:
               f.write(f'DB_MIGRATION_DATABASE_URL=postgresql://erp:{migration_password}@127.0.0.1:5432/{db}\n')
               f.write(f'INTEGRATION_PLATFORM_DATABASE_URL=postgresql://erp_platform_executor:{platform_password}@127.0.0.1:5432/{db}\n')
               f.write(f'PLATFORM_DATABASE_URL=postgresql://erp_platform_executor:{platform_password}@127.0.0.1:5432/{db}\n')
-              f.write(f'SECURITY_ROLE_PASSWORD={password}\n')
+              f.write(f'SECURITY_ROLE_PASSWORD={app_password_raw}\n')
+              f.write(f'PLATFORM_ADMIN_PASSWORD={platform_admin_password}\n')
           PY
 
       - name: Pin E2E integration PostgreSQL system identifier
@@ -277,9 +294,10 @@ jobs:
 
       - name: Provision database through canonical pipeline
         env:
+          CI: 'true'
+          DB_PROVISIONING_PROFILE: ci-e2e
           DATABASE_SSL_MODE: disable
           PLATFORM_ADMIN_USERNAME: ci-platform-admin
-          PLATFORM_ADMIN_PASSWORD: CI-platform-admin-password-123!
           PLATFORM_ADMIN_EMAIL: ci-platform-admin@example.invalid
         run: npm run db:provision
 

@@ -1485,3 +1485,43 @@ or reprioritize the current HR `IMMEDIATE NEXT STEP` above.
   PostgreSQL infrastructure and a safely verified dedicated integration
   target.
 
+### Provisioning target profiles
+
+- The canonical provisioning entry point now validates all four database URLs
+  before creating database operations. Local provisioning accepts only
+  `127.0.0.1:5432/newerp` with the expected operator, migration, runtime, and
+  platform usernames; the four passwords must be non-empty and distinct.
+- Browser E2E provisioning is available only when `CI=true` and
+  `DB_PROVISIONING_PROFILE=ci-e2e`, and accepts only
+  `127.0.0.1:5432/newerp_test`. All other CI/profile combinations and any
+  mismatched host, port, database, or username fail before database access.
+- The Browser E2E workflow generates unique role passwords for each run,
+  checks that the operator password is non-empty and distinct from them, and
+  does not print credentials or URLs. The existing provisioning sequence and
+  PostgreSQL 18/security verification are unchanged.
+- Validation passed: focused provisioning tests (72 tests), TypeScript
+  typecheck, targeted ESLint, and scoped `git diff --check`. Prettier passed
+  for the changed unit test and CI workflow. Its check still reports other
+  modified files that were already unformatted in `HEAD`; no broad formatting
+  rewrite was applied.
+- No PostgreSQL connection, Docker operation, migration, seed, provisioning,
+  or integration test was performed. Database infrastructure and live
+  provisioning remain unverified. This work does not change the HR
+  `IMMEDIATE NEXT STEP`.
+
+### Single-file local integration configuration
+
+- Development and integration scopes now load the same uncommitted
+  `.env.local`; integration variables remain separately named, and inherited
+  process values retain precedence. Local integration Compose scripts also use
+  `.env.local`; CI and production continue to skip application environment
+  loading.
+- Integration validation still requires all four explicit integration URLs
+  and the pinned `127.0.0.1:5433/newerp_test` target with system identifier
+  `7715015530864635947`. Missing URLs do not fall back to development
+  `DATABASE_URL`; integration URLs targeting port 5432 are rejected.
+- Validation passed: 3 focused unit-test files (32 tests), TypeScript
+  typecheck, targeted ESLint, and configuration-reference generation. No
+  `.env.local` contents were read or changed, and no database or Docker
+  operation was performed. The HR `IMMEDIATE NEXT STEP` remains unchanged.
+

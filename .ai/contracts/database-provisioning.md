@@ -20,7 +20,21 @@ npm run build
 npm run db:provision:compiled
 ```
 
-The provisioner is environment-independent. Developer-managed PostgreSQL and CI PostgreSQL use the same repository provisioning flow with separate environment-specific credentials.
+The provisioning sequence is shared, but target selection is fail-closed and profile-specific:
+
+- Local development is the default only when both `CI` and
+  `DB_PROVISIONING_PROFILE` are unset. It permits only
+  `127.0.0.1:5432/newerp`.
+- Browser E2E provisioning requires both `CI=true` and
+  `DB_PROVISIONING_PROFILE=ci-e2e`. It permits only
+  `127.0.0.1:5432/newerp_test`.
+- Every other combination is rejected before a database client is created.
+  The local command cannot be redirected to the integration database by URL
+  configuration alone.
+
+The CI profile is for the isolated Browser E2E workflow only. It does not
+change the separate integration-test setup and its independent target
+validation.
 
 
 ## Migration journal contract
@@ -44,7 +58,9 @@ All four configured database URLs must use distinct passwords.
 ## Canonical sequence
 
 ```text
-Load `.env.local` for local commands without overriding inherited process/CI values
+Load `.env.local` for local commands without overriding inherited process values; CI supplies URLs through the workflow environment
+  ↓
+Resolve the explicit local or CI Browser E2E target profile and validate all four URLs before creating a database client
   ↓
 Run a read-only PostgreSQL 18 check through the configured operator connection
   ↓
@@ -74,6 +90,13 @@ approved database-management process. `erp_app` remains
 `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`, and the
 migration role remains a non-superuser with only its documented migration
 privileges.
+
+Both profiles require all four URLs to match the profile's exact host, port,
+and database, and to use `postgres`, `erp`, `erp_app`, and
+`erp_platform_executor` respectively. All four passwords must be nonempty and
+pairwise distinct. CI obtains the operator password from the configured
+GitHub Actions secret and generates fresh, unique role and platform-bootstrap
+passwords for each Browser E2E run; it does not read `.env.local`.
 
 ## Platform administrator password contract
 

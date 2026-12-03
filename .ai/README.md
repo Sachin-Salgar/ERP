@@ -158,10 +158,18 @@ preflight
   → database ready
 ```
 
-The three credential boundaries are explicit:
+The four credential boundaries are explicit:
 - `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security connection.
 - `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`.
 - `DATABASE_URL`: runtime application connection, normally `erp_app`.
+- `PLATFORM_DATABASE_URL`: dedicated platform executor connection,
+  normally `erp_platform_executor`.
+
+Local provisioning permits only `127.0.0.1:5432/newerp` when `CI` and
+`DB_PROVISIONING_PROFILE` are unset. Browser E2E provisioning must explicitly
+set `CI=true` and `DB_PROVISIONING_PROFILE=ci-e2e` and permits only
+`127.0.0.1:5432/newerp_test`. All other combinations fail before database
+operations.
 
 The privileged provisioning credential must never be exposed to the normal backend runtime.
 

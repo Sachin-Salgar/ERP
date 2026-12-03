@@ -36,14 +36,27 @@ table or sequence privileges.
 ### Database provisioning
 Read `.ai/contracts/database-provisioning.md` before any database/deployment change.
 
-The explicit provisioning operation is `npm run db:provision`. It performs preflight, all journaled migrations, platform security/RLS bootstrap, platform administrator bootstrap, and final verification.
+The explicit provisioning operation is `npm run db:provision`. Local runs
+default only to `127.0.0.1:5432/newerp` when `CI` and
+`DB_PROVISIONING_PROFILE` are both unset. Browser E2E must explicitly set
+`CI=true` and `DB_PROVISIONING_PROFILE=ci-e2e`, which permits only
+`127.0.0.1:5432/newerp_test`. All other profile/CI combinations fail before
+database operations. The pipeline performs preflight, all journaled migrations,
+platform security/RLS bootstrap, platform administrator bootstrap, and final
+verification in the existing order.
 
 Credential boundaries:
 - `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator used for security/RLS bootstrap, initial platform-administrator seeding, and final verification.
 - `DB_MIGRATION_DATABASE_URL`: migration/object-creating role.
 - `DATABASE_URL`: runtime application connection only; never use it for privileged platform-administrator seeding.
+- `PLATFORM_DATABASE_URL`: dedicated `erp_platform_executor` connection.
 
-The provisioner must verify that all three URLs target the same database. Provisioning credentials must never be inherited by the normal backend runtime.
+All four URLs must use their exact profile target and expected usernames
+(`postgres`, `erp`, `erp_app`, and `erp_platform_executor`) with nonempty,
+pairwise-distinct passwords. Provisioning credentials must never be inherited
+by the normal backend runtime. CI obtains the operator password from the
+configured GitHub Actions secret and generates fresh role passwords per run;
+it does not load `.env.local`.
 
 ## 4. Backend startup
 Normal backend startup is runtime-only:
