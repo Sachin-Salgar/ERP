@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Client } from 'pg';
 
 import {
+  assertDedicatedRolePrivileges,
   assertPlatformExecutorTablePrivileges,
   runPlatformSecurityBootstrap,
   verifyPlatformSecurity,
@@ -56,6 +57,65 @@ describe('platform security bootstrap transaction', () => {
 
     await expect(runPlatformSecurityBootstrap(client as unknown as Client)).rejects.toThrow('intentional bootstrap failure');
     expect(statements).toEqual(['BEGIN', expect.stringContaining('CREATE OR REPLACE FUNCTION'), 'ROLLBACK']);
+  });
+
+  it('grants procedure-owner schema CREATE only during lifecycle procedure installation', async () => {
+    const steps: string[] = [];
+    let bootstrapSql = '';
+    const client = {
+      query: async (sql: string) => {
+        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+          steps.push(sql);
+        } else {
+          bootstrapSql = sql;
+          steps.push('BOOTSTRAP_SQL');
+        }
+        return { rows: [], rowCount: 0 };
+      },
+    };
+
+    await runPlatformSecurityBootstrap(client as unknown as Client, undefined, async () => {
+      steps.push('VERIFY');
+    });
+
+    const grantCreate = bootstrapSql.indexOf('GRANT CREATE ON SCHEMA public TO erp_procedure_owner;');
+    const setOwnerRole = bootstrapSql.indexOf('SET LOCAL ROLE erp_procedure_owner;');
+    const updateFunction = bootstrapSql.indexOf('CREATE OR REPLACE FUNCTION public.platform_update_tenant_status');
+    const deleteFunction = bootstrapSql.indexOf('CREATE OR REPLACE FUNCTION public.platform_delete_tenant');
+    const resetRole = bootstrapSql.indexOf('RESET ROLE;');
+    const revokeCreate = bootstrapSql.indexOf('REVOKE CREATE ON SCHEMA public FROM erp_procedure_owner;');
+
+    expect(grantCreate).toBeGreaterThanOrEqual(0);
+    expect(grantCreate).toBeLessThan(setOwnerRole);
+    expect(setOwnerRole).toBeLessThan(updateFunction);
+    expect(setOwnerRole).toBeLessThan(deleteFunction);
+    expect(updateFunction).toBeLessThan(resetRole);
+    expect(deleteFunction).toBeLessThan(resetRole);
+    expect(resetRole).toBeLessThan(revokeCreate);
+    expect(steps).toEqual(['BEGIN', 'BOOTSTRAP_SQL', 'VERIFY', 'COMMIT']);
+  });
+
+  it('accepts no retained schema CREATE privilege for any dedicated role', () => {
+    const privileges = {
+      database_connect: true,
+      app_database_connect: true,
+      executor_database_connect: true,
+      owner_database_connect: true,
+      app_usage: true,
+      executor_usage: true,
+      owner_usage: true,
+      app_create: false,
+      executor_create: false,
+      owner_create: false,
+      owner_sequence_access: false,
+      app_relation_ownership: false,
+      app_function_ownership: false,
+    };
+
+    expect(() => assertDedicatedRolePrivileges(privileges)).not.toThrow();
+    expect(() => assertDedicatedRolePrivileges({ ...privileges, owner_create: true })).toThrow(
+      'privileges are too broad',
+    );
   });
 
   it('rejects an application role with elevated PostgreSQL privileges', async () => {

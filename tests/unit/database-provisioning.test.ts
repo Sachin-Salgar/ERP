@@ -19,11 +19,12 @@ function validEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv 
 }
 
 describe('fresh database provisioning configuration', () => {
-  it('creates roles before preflight, then migrates, bootstraps security, seeds, and verifies', async () => {
+  it('preflights the operator endpoint before role changes, then verifies roles before migrations', async () => {
     const steps: string[] = [];
     const operations = {
-      establishRoles: async () => void steps.push('establishRoles'),
       preflight: async () => void steps.push('preflight'),
+      establishRoles: async () => void steps.push('establishRoles'),
+      verifyRoleConnections: async () => void steps.push('verifyRoleConnections'),
       migrate: async () => void steps.push('migrate'),
       securityBootstrap: async () => void steps.push('securityBootstrap'),
       verifyRuntimeConnections: async () => void steps.push('verifyRuntimeConnections'),
@@ -34,8 +35,9 @@ describe('fresh database provisioning configuration', () => {
     await executeProvisioningSequence(operations);
 
     expect(steps).toEqual([
-      'establishRoles',
       'preflight',
+      'establishRoles',
+      'verifyRoleConnections',
       'migrate',
       'securityBootstrap',
       'verifyRuntimeConnections',
@@ -47,11 +49,12 @@ describe('fresh database provisioning configuration', () => {
   it('stops before migrations when fresh-install preflight fails', async () => {
     const steps: string[] = [];
     const operations = {
-      establishRoles: async () => void steps.push('establishRoles'),
       preflight: async () => {
         steps.push('preflight');
         throw new Error('preflight failed');
       },
+      establishRoles: async () => void steps.push('establishRoles'),
+      verifyRoleConnections: async () => void steps.push('verifyRoleConnections'),
       migrate: async () => void steps.push('migrate'),
       securityBootstrap: async () => void steps.push('securityBootstrap'),
       verifyRuntimeConnections: async () => void steps.push('verifyRuntimeConnections'),
@@ -60,7 +63,7 @@ describe('fresh database provisioning configuration', () => {
     };
 
     await expect(executeProvisioningSequence(operations)).rejects.toThrow('preflight failed');
-    expect(steps).toEqual(['establishRoles', 'preflight']);
+    expect(steps).toEqual(['preflight']);
   });
 
   it('requires explicit provisioning, migration, runtime, and platform credentials', () => {
@@ -121,6 +124,16 @@ describe('fresh database provisioning configuration', () => {
         }),
       ),
     ).toThrow('credentials must be separate');
+  });
+
+  it('requires all four database role credentials to be distinct', () => {
+    expect(() =>
+      provisioningConfigFromEnv(
+        validEnvironment({
+          DB_MIGRATION_DATABASE_URL: 'postgresql://erp:runtime-secret@127.0.0.1:5432/newerp',
+        }),
+      ),
+    ).toThrow('Provisioning, migration, runtime, and platform credentials must be separate');
   });
 
   it('creates or normalizes all roles before granting migration privileges', async () => {

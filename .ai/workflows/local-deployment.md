@@ -51,8 +51,9 @@ accepts URL connection options. It checks both URLs, the expected endpoint,
 PostgreSQL 18, and the pinned cluster system identifier before any test setup
 mutations, then verifies both runtime-role connections against the same
 cluster before tests run. `SKIP_INTEGRATION_MIGRATIONS=true` skips only
-migrations; target validation, security bootstrap, and runtime-role checks
-still run.
+migrations when the complete repository migration history and HR module
+catalog are already present; setup checks this before changing role state.
+Target validation, security bootstrap, and runtime-role checks still run.
 The existing administrative role is already required for test-only role and
 database mutations; the identity check uses its existing
 `pg_control_system()` access and does not add privileges. If that access is

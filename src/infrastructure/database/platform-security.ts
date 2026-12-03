@@ -51,6 +51,42 @@ const expectedExecutorTableGrants = [
     left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
 );
 
+type DedicatedRolePrivileges = {
+  database_connect: boolean;
+  app_database_connect: boolean;
+  executor_database_connect: boolean;
+  owner_database_connect: boolean;
+  app_usage: boolean;
+  executor_usage: boolean;
+  owner_usage: boolean;
+  app_create: boolean;
+  executor_create: boolean;
+  owner_create: boolean;
+  owner_sequence_access: boolean;
+  app_relation_ownership: boolean;
+  app_function_ownership: boolean;
+};
+
+export function assertDedicatedRolePrivileges(privileges: DedicatedRolePrivileges): void {
+  if (
+    !privileges.database_connect ||
+    !privileges.app_database_connect ||
+    !privileges.executor_database_connect ||
+    !privileges.owner_database_connect ||
+    !privileges.app_usage ||
+    !privileges.executor_usage ||
+    !privileges.owner_usage ||
+    privileges.app_create ||
+    privileges.executor_create ||
+    privileges.owner_create ||
+    privileges.owner_sequence_access ||
+    privileges.app_relation_ownership ||
+    privileges.app_function_ownership
+  ) {
+    throw new Error('Platform database, schema, or dedicated-role privileges are too broad.');
+  }
+}
+
 export function assertPlatformExecutorTablePrivileges(
   privileges: Array<{ table_name: string; privilege_type: string }>,
 ): void {
@@ -209,21 +245,7 @@ export async function verifyPlatformSecurity(
    throw new Error('Default privileges for erp and erp_app are not hardened.');
   }
 
-  const privileges = await database.query<{
-   database_connect: boolean;
-   app_database_connect: boolean;
-   executor_database_connect: boolean;
-   owner_database_connect: boolean;
-   app_usage: boolean;
-   executor_usage: boolean;
-   owner_usage: boolean;
-   app_create: boolean;
-   executor_create: boolean;
-   owner_create: boolean;
-   owner_sequence_access: boolean;
-   app_relation_ownership: boolean;
-   app_function_ownership: boolean;
-  }>(
+  const privileges = await database.query<DedicatedRolePrivileges>(
    `SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp')
              THEN has_database_privilege('erp', current_database(), 'CONNECT')
              ELSE true END AS database_connect,
@@ -256,23 +278,7 @@ export async function verifyPlatformSecurity(
             ) AS app_function_ownership`,
   );
   const privilegeRow = privileges.rows[0];
-  if (
-    !privilegeRow.database_connect ||
-    !privilegeRow.app_database_connect ||
-    !privilegeRow.executor_database_connect ||
-    !privilegeRow.owner_database_connect ||
-    !privilegeRow.app_usage ||
-    !privilegeRow.executor_usage ||
-    !privilegeRow.owner_usage ||
-    privilegeRow.app_create ||
-    privilegeRow.executor_create ||
-    privilegeRow.owner_create ||
-    privilegeRow.owner_sequence_access ||
-    privilegeRow.app_relation_ownership ||
-    privilegeRow.app_function_ownership
-  ) {
-    throw new Error('Platform database, schema, or dedicated-role privileges are too broad.');
-  }
+  assertDedicatedRolePrivileges(privilegeRow);
   const appTablePrivileges = await database.query(
     `SELECT privilege.privilege_type
      FROM pg_class rel

@@ -19,8 +19,9 @@ type ProvisioningRole = 'erp' | 'erp_app' | 'erp_platform_executor';
 export type ProvisioningQueryable = Pick<Client, 'query'>;
 
 export type ProvisioningSequenceOperations = {
-  establishRoles: () => Promise<void>;
   preflight: () => Promise<void>;
+  establishRoles: () => Promise<void>;
+  verifyRoleConnections: () => Promise<void>;
   migrate: () => Promise<void>;
   securityBootstrap: () => Promise<void>;
   verifyRuntimeConnections: () => Promise<void>;
@@ -29,8 +30,9 @@ export type ProvisioningSequenceOperations = {
 };
 
 export async function executeProvisioningSequence(operations: ProvisioningSequenceOperations): Promise<void> {
-  await operations.establishRoles();
   await operations.preflight();
+  await operations.establishRoles();
+  await operations.verifyRoleConnections();
   await operations.migrate();
   await operations.securityBootstrap();
   await operations.verifyRuntimeConnections();
@@ -102,8 +104,8 @@ export function provisioningConfigFromEnv(env: NodeJS.ProcessEnv = process.env):
   if (['erp', 'erp_app', 'erp_platform_executor'].includes(provisioningRole)) {
     throw new Error('DB_PROVISIONING_DATABASE_URL must use a privileged operator role, not an application or migration role.');
   }
-  if (parsed[0].password === parsed[2].password || parsed[0].password === parsed[3].password) {
-    throw new Error('Provisioning and runtime/platform role credentials must be separate.');
+  if (new Set(parsed.map(({ password }) => password)).size !== parsed.length) {
+    throw new Error('Provisioning, migration, runtime, and platform credentials must be separate.');
   }
   const firstUrl = parsed[0].url;
   const firstDatabase = decodeURIComponent(firstUrl.pathname.slice(1));
@@ -297,12 +299,25 @@ export async function provisionDatabase(): Promise<void> {
   const config = provisioningConfigFromEnv();
 
   await executeProvisioningSequence({
+    preflight: async () => {
+      console.log('==> Database provisioning: read-only provisioning endpoint preflight');
+      const provisioning = await inspectEndpoint(config.provisioningUrl, 'provisioning', config);
+      assertEndpoint(provisioning, 'Provisioning', decodeURIComponent(new URL(config.provisioningUrl).username));
+      const configuredDatabase = decodeURIComponent(new URL(config.provisioningUrl).pathname.slice(1));
+      if (provisioning.database !== configuredDatabase) {
+        throw new Error('Provisioning endpoint did not connect to its configured database.');
+      }
+
+      console.log(
+        `Database ${provisioning.database} / PostgreSQL ${provisioning.server_version} read-only preflight passed.`,
+      );
+    },
     establishRoles: async () => {
       console.log('==> Database provisioning: establish restricted roles and credentials');
       await bootstrapProvisioningRoles(config);
     },
-    preflight: async () => {
-      console.log('==> Database provisioning: preflight');
+    verifyRoleConnections: async () => {
+      console.log('==> Database provisioning: verify all configured role connections');
       const [provisioning, migration, runtime, platform] = await Promise.all([
         inspectEndpoint(config.provisioningUrl, 'provisioning', config),
         inspectEndpoint(config.migrationUrl, 'migration', config),
@@ -316,9 +331,6 @@ export async function provisionDatabase(): Promise<void> {
       assertEndpoint(platform, 'Platform executor', 'erp_platform_executor');
       assertSameServer([provisioning, migration, runtime, platform]);
 
-      console.log(
-        `Database ${provisioning.database} / PostgreSQL ${provisioning.server_version} preflight passed.`,
-      );
       console.log(
         `Provisioning role: ${provisioning.role}; migration role: ${migration.role}; runtime role: ${runtime.role}`,
       );

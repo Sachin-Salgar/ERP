@@ -86,6 +86,13 @@ and module-entitlement operations use the explicit target-tenant RLS scope
 required by ADR-0042. The bootstrap verifier checks the exact table and
 session-column allowlists and rejects any additional grants.
 
+The non-login `erp_procedure_owner` receives schema `CREATE` only temporarily
+inside the transactional bootstrap so it can create or replace the
+`SECURITY DEFINER` lifecycle procedures as their owner. The bootstrap revokes
+that privilege before verification and commit. The verifier rejects retained
+schema `CREATE`; subsequent bootstrap runs repeat the temporary grant and
+revocation.
+
 Database role normalization, lifecycle-function ownership, RLS policy
 installation, grants, and invariant verification are part of the canonical
 database provisioning pipeline defined by `.ai/contracts/database-provisioning.md`.
@@ -110,15 +117,18 @@ to the application runtime. `PLATFORM_SECURITY_DATABASE_URL` is legacy
 configuration and is not part of the canonical architecture.
 
 The target database must already exist and be empty for a clean installation;
-the canonical script does not create PostgreSQL databases. Provisioning
-establishes the restricted roles before testing their dedicated connections.
+the canonical script does not create PostgreSQL databases. All four connection
+URLs must use distinct credentials. A read-only PostgreSQL 18 endpoint check
+runs through the configured operator connection before provisioning changes
+role state.
 
 The canonical sequence is:
 
 ```text
 load local configuration without overriding process/CI variables
+  → read-only operator endpoint preflight (configured database and PostgreSQL 18)
   → restricted migration/runtime/platform roles and credentials
-  → preflight each configured connection and verify the same PostgreSQL 18 endpoint
+  → verify each configured connection and the same PostgreSQL 18 endpoint
   → migrations
   → platform security/RLS bootstrap
   → verify runtime and platform executor connections

@@ -1457,3 +1457,31 @@ or reprioritize the current HR `IMMEDIATE NEXT STEP` above.
   readiness remains unverified until the documented safety checks are run
   against the dedicated integration cluster by an authorized operator.
 
+### Follow-up audit — current repository state
+
+- The HR module catalog is migration-driven: migration `0015_hr_module.sql`
+  registers `hr`, while reference-data seeding does not. When integration
+  migrations were skipped, setup previously lacked a readiness check and the
+  HR fixture could fail later with an unknown module code. Skipped-migration
+  setup now verifies every repository migration hash and the HR catalog entry
+  before any role setup.
+- Database provisioning now performs a read-only PostgreSQL 18/database
+  preflight through the configured operator connection before role changes,
+  then verifies all four dedicated connections. All four configured role
+  passwords must be distinct.
+- Repository validation passed: `pnpm run typecheck`, `pnpm run lint`,
+  `pnpm run test:unit` (65 files, 298 tests), targeted database/config tests
+  (4 files, 29 tests), `pnpm run docs:config`, `pnpm run build`, and scoped
+  `git diff --check`. The optional Prettier check reported formatting warnings
+  in 10 touched files; no broad formatting rewrite was applied.
+- Read-only connections to the four configured development roles returned
+  `ECONNREFUSED`. No PostgreSQL 18 server or integration target was available;
+  integration settings were absent. No database connection was established,
+  and no migration, provisioning, seed, role change, integration test, or
+  Docker start/stop operation was performed. Live roles, grants, migration
+  state, RLS state, and HR integration behavior therefore remain unverified.
+- This follow-up does not change the roadmap's HR `IMMEDIATE NEXT STEP`.
+  Database readiness is **PARTIALLY READY** pending operator-provided local
+  PostgreSQL infrastructure and a safely verified dedicated integration
+  target.
+

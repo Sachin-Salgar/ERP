@@ -223,6 +223,47 @@ async function readMigrationJournal(): Promise<Array<{ tag: string }>> {
   });
 }
 
+export async function assertMigrationsApplied(client: Pick<Client, 'query'>): Promise<void> {
+  const migrationDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
+  const journalEntries = await readMigrationJournal();
+  const journalTags = new Set(journalEntries.map((entry) => entry.tag));
+  if (journalTags.size !== journalEntries.length || journalEntries.length === 0) {
+    throw new Error('Migration journal is empty or contains duplicate migration tags.');
+  }
+
+  const sqlMigrationTags = readdirSync(migrationDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
+    .map((entry) => entry.name.slice(0, -4))
+    .sort();
+  const unjournaledMigrations = sqlMigrationTags.filter((tag) => !journalTags.has(tag));
+  if (unjournaledMigrations.length > 0) {
+    throw new Error(
+      `Migration SQL file(s) are not registered in _journal.json: ${unjournaledMigrations.join(', ')}`,
+    );
+  }
+
+  const expectedHashes = journalEntries.map(({ tag }) => {
+    const filePath = path.join(migrationDir, `${tag}.sql`);
+    if (!existsSync(filePath)) throw new Error(`Migration file not found for journal entry: ${tag}.sql`);
+    return createHash('sha256').update(readFileSync(filePath)).digest('hex');
+  });
+  const historyTable = await client.query<{ exists: boolean }>(
+    `SELECT to_regclass('public."${MIGRATION_TABLE}"') IS NOT NULL AS exists`,
+  );
+  if (!historyTable.rows[0]?.exists) {
+    throw new Error('Database migration history is missing; the schema is not ready to skip migrations.');
+  }
+
+  const appliedMigrations = await client.query<{ hash: string }>(
+    `SELECT hash FROM public."${MIGRATION_TABLE}"`,
+  );
+  const appliedHashes = new Set(appliedMigrations.rows.map(({ hash }) => hash));
+  const missingCount = expectedHashes.filter((hash) => !appliedHashes.has(hash)).length;
+  if (missingCount > 0) {
+    throw new Error(`Database is missing ${missingCount} repository migration(s); the schema is not current.`);
+  }
+}
+
 async function migrationAlreadyTracked(client: Client, hash: string): Promise<boolean> {
   const result = await client.query<{ hash: string }>(
     `SELECT 1 FROM public."${MIGRATION_TABLE}" WHERE hash = $1 LIMIT 1`,

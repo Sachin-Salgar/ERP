@@ -4,7 +4,7 @@ import { loadLocalEnvironment } from '../../src/config/environment.js';
 import { runMigrations } from '../../src/infrastructure/database/migrate.js';
 import { ensureProvisioningRoles } from '../../src/infrastructure/database/provision.js';
 import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/platform-security.js';
-import { executeIntegrationSetupSequence } from '../helpers/integration-setup.js';
+import { assertIntegrationSchemaReady, executeIntegrationSetupSequence } from '../helpers/integration-setup.js';
 import {
   connectVerifiedIntegrationAdmin,
   resolveIntegrationTarget,
@@ -31,6 +31,7 @@ beforeAll(async () => {
     process.env.INTEGRATION_PLATFORM_DATABASE_URL = target.platformUrl.toString();
 
     await executeIntegrationSetupSequence(process.env.SKIP_INTEGRATION_MIGRATIONS === 'true', {
+      assertExistingSchemaReady: () => assertIntegrationSchemaReady(client),
       establishRoles: () =>
         ensureProvisioningRoles(client, {
           provisioningUrl: target.adminUrl.toString(),

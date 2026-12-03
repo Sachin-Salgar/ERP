@@ -37,6 +37,7 @@ The provisioner receives four explicitly separated connections:
 - `PLATFORM_DATABASE_URL`: dedicated `erp_platform_executor` credential. Provisioning configures its password before verifying the executor connection; the URL is not the application runtime credential.
 
 The privileged provisioning connection must never be supplied to the running web application.
+All four configured database URLs must use distinct passwords.
 
 `PLATFORM_SECURITY_DATABASE_URL` is legacy configuration and must not be used by the canonical provisioning pipeline.
 
@@ -44,6 +45,8 @@ The privileged provisioning connection must never be supplied to the running web
 
 ```text
 Load `.env.local` for local commands without overriding inherited process/CI values
+  ↓
+Run a read-only PostgreSQL 18 check through the configured operator connection
   ↓
 Establish restricted `erp`, `erp_app`, and `erp_platform_executor` roles/passwords
   ↓

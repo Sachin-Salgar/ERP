@@ -56,7 +56,7 @@ These variables are used by development, testing, or PostgreSQL tooling but are 
 | `INTEGRATION_MIGRATION_DATABASE_URL` | Required integration migration URL using the dedicated `erp` role. |
 | `INTEGRATION_PLATFORM_DATABASE_URL` | Required integration platform URL using the dedicated `erp_platform_executor` role. |
 | `SECURITY_ROLE_PASSWORD` | Optional integration-only application-role password; if set, it must match `TEST_DATABASE_URL`. |
-| `SKIP_INTEGRATION_MIGRATIONS` | Skips migrations only; target validation, security bootstrap, and application/platform role connection checks still run. |
+| `SKIP_INTEGRATION_MIGRATIONS` | Skips migrations only when the dedicated integration database has the complete repository migration history and HR module catalog; readiness is checked before role changes, then security bootstrap and application/platform role connection checks run. |
 | `INTEGRATION_APPLICATION_DATABASE_URL` | Internal URL derived by integration setup for the application pool. Do not configure manually. |
 | `DATABASE_DOCKER_URL`, `PLATFORM_DATABASE_DOCKER_URL` | Runtime connection URLs for the Compose backend, using the PostgreSQL service hostname. |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Development PostgreSQL container initialization values consumed by `docker-compose.yml`; integration role credentials must not reuse development credentials. |
