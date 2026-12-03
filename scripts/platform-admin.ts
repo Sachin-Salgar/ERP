@@ -62,7 +62,9 @@ try {
       [identityId],
     );
   } else {
-    const identity = await client.query<{ id: string }>(`INSERT INTO identities (status) VALUES ('active') RETURNING id`);
+    const identity = await client.query<{ id: string }>(
+      `INSERT INTO identities (status) VALUES ('active') RETURNING id`,
+    );
     identityId = identity.rows[0].id;
     await client.query(
       `INSERT INTO auth_login_identifiers (identifier_type, identifier, tenant_id, user_id, identity_id, is_active)

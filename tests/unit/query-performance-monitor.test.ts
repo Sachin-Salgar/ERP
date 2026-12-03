@@ -61,4 +61,3 @@ describe('PostgresQueryPerformanceMonitor', () => {
     expect(snapshot.unavailableReason).toBe('insufficient-permission');
   });
 });
-

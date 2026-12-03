@@ -42,9 +42,8 @@ const checkPool = async (pool?: {
 const getHealthReport = async (fastify: Parameters<FastifyPluginAsync>[0]) => {
   const database = await checkPool(fastify.dbPool);
   const platformPool = fastify.platformDbPool ?? fastify.dbPool;
-  const platformDatabase = platformPool === fastify.dbPool
-    ? { ...database, shared: true }
-    : await checkPool(platformPool);
+  const platformDatabase =
+    platformPool === fastify.dbPool ? { ...database, shared: true } : await checkPool(platformPool);
   const ready = database.connected && platformDatabase.connected;
 
   return {

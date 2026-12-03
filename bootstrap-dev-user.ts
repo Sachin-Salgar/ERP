@@ -12,7 +12,9 @@ async function main() {
     throw new Error('bootstrap-dev-user.ts is a development-only utility and cannot run in production.');
   }
   if (process.env.DEV_BOOTSTRAP_ENABLED !== 'true') {
-    throw new Error('Development bootstrap is disabled. Set DEV_BOOTSTRAP_ENABLED=true only for an intentional local setup.');
+    throw new Error(
+      'Development bootstrap is disabled. Set DEV_BOOTSTRAP_ENABLED=true only for an intentional local setup.',
+    );
   }
 
   const databaseUrl = resolveDatabaseUrl(process.env);

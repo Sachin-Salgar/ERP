@@ -4,19 +4,21 @@ import type { Pool } from 'pg';
 import { PlatformRefreshTokenRotationService } from '../../src/application/services/platform-refresh-token-rotation-service.js';
 import type { TokenService } from '../../src/application/contracts/security.js';
 
-function createHarness(options: {
-  session?: Partial<{
-    id: string;
-    identity_id: string;
-    platform_membership_id: string;
-    refresh_token_hash: string;
-    is_active: boolean;
-    expires_at: Date;
-  }>;
-  replay?: boolean;
-  membershipActive?: boolean;
-  identityActive?: boolean;
-} = {}) {
+function createHarness(
+  options: {
+    session?: Partial<{
+      id: string;
+      identity_id: string;
+      platform_membership_id: string;
+      refresh_token_hash: string;
+      is_active: boolean;
+      expires_at: Date;
+    }>;
+    replay?: boolean;
+    membershipActive?: boolean;
+    identityActive?: boolean;
+  } = {},
+) {
   const session = {
     id: 'session-1',
     identity_id: 'identity-1',
@@ -30,18 +32,23 @@ function createHarness(options: {
   const query = vi.fn(async (sql: string) => {
     statements.push(sql);
     if (sql.includes('FROM user_sessions') && sql.includes('FOR UPDATE')) return { rows: [session], rowCount: 1 };
-    if (sql.includes('FROM platform_refresh_token_history')) return { rows: options.replay ? [{ '?column?': 1 }] : [], rowCount: options.replay ? 1 : 0 };
+    if (sql.includes('FROM platform_refresh_token_history'))
+      return { rows: options.replay ? [{ '?column?': 1 }] : [], rowCount: options.replay ? 1 : 0 };
     if (sql.includes('FROM platform_memberships')) {
       return options.membershipActive === false || options.identityActive === false
         ? { rows: [], rowCount: 0 }
-        : { rows: [{ id: 'membership-1', identity_id: 'identity-1', status: 'active', identity_status: 'active' }], rowCount: 1 };
+        : {
+            rows: [{ id: 'membership-1', identity_id: 'identity-1', status: 'active', identity_status: 'active' }],
+            rowCount: 1,
+          };
     }
     if (sql.includes('INSERT INTO platform_refresh_token_history')) return { rows: [], rowCount: 1 };
     if (sql.includes('UPDATE user_sessions')) return { rows: [], rowCount: 1 };
-    if (sql.includes('FROM identities x')) return {
-      rows: [{ id: 'identity-1', username: 'platform-admin', email: 'admin@example.com', status: 'active' }],
-      rowCount: 1,
-    };
+    if (sql.includes('FROM identities x'))
+      return {
+        rows: [{ id: 'identity-1', username: 'platform-admin', email: 'admin@example.com', status: 'active' }],
+        rowCount: 1,
+      };
     return { rows: [], rowCount: null };
   });
   const client = { query, release: vi.fn() };
@@ -58,12 +65,18 @@ function createHarness(options: {
       iat: 1,
       exp: Math.floor(Date.now() / 1000) + 60,
     }),
-    hashTokenValue: vi.fn((value: string) => value === 'old-refresh' ? 'old-hash' : 'new-hash'),
+    hashTokenValue: vi.fn((value: string) => (value === 'old-refresh' ? 'old-hash' : 'new-hash')),
     createRefreshToken: vi.fn().mockReturnValue('new-refresh'),
     createAccessToken: vi.fn().mockReturnValue('new-access'),
   } as unknown as TokenService;
 
-  return { service: new PlatformRefreshTokenRotationService(pool, tokenService), statements, query, client, tokenService };
+  return {
+    service: new PlatformRefreshTokenRotationService(pool, tokenService),
+    statements,
+    query,
+    client,
+    tokenService,
+  };
 }
 
 describe('PlatformRefreshTokenRotationService', () => {
@@ -97,7 +110,9 @@ describe('PlatformRefreshTokenRotationService', () => {
     const harness = createHarness({ membershipActive: false });
 
     await expect(harness.service.rotate('old-refresh')).rejects.toThrow(/invalid, expired, or revoked/i);
-    expect(harness.statements.some((sql) => sql.includes("termination_reason = 'platform_membership_inactive'"))).toBe(true);
+    expect(harness.statements.some((sql) => sql.includes("termination_reason = 'platform_membership_inactive'"))).toBe(
+      true,
+    );
     expect(harness.statements.at(-1)).toBe('COMMIT');
   });
 

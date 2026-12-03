@@ -72,9 +72,7 @@ describe('identity-based tenant authentication', () => {
     const result = await service.authenticate('alice@example.com', 'password');
 
     expect(result.success).toBe(true);
-    expect(repository.createSession).toHaveBeenCalledWith(
-      expect.objectContaining({ branchId: 'branch-1' }),
-    );
+    expect(repository.createSession).toHaveBeenCalledWith(expect.objectContaining({ branchId: 'branch-1' }));
   });
 
   it('fails closed when the same credentials match multiple active tenant accounts', async () => {

@@ -59,21 +59,37 @@ function buildSeed(name: string, suffix: string, permissions: string[]) {
       currency: 'USD',
       locale: 'en_US',
     },
-    Tenant: { code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10)}${suffix}`.slice(0, 18), name: `${name} ${suffix}`, fiscalCalendar: 'standard' },
-    branch: { code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)}${suffix}`.slice(0, 15), name: `${name} Branch ${suffix}`, city: 'Bengaluru', country: 'IN' },
+    Tenant: {
+      code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10)}${suffix}`.slice(0, 18),
+      name: `${name} ${suffix}`,
+      fiscalCalendar: 'standard',
+    },
+    branch: {
+      code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)}${suffix}`.slice(0, 15),
+      name: `${name} Branch ${suffix}`,
+      city: 'Bengaluru',
+      country: 'IN',
+    },
     administrator: {
       username: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}`.slice(0, 50),
       email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}@example.com`,
       password: 'Password123!',
     },
-    role: { code: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}`.slice(0, 20), name: `${name} Admin ${suffix}` },
+    role: {
+      code: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}`.slice(0, 20),
+      name: `${name} Admin ${suffix}`,
+    },
     permissions,
     subscriptionPlanName: 'Starter',
     initialFinancialYear: { name: `FY-${suffix}`, startDate: '2026-04-01', endDate: '2027-03-31' },
   };
 }
 
-async function login(app: Awaited<ReturnType<typeof createIntegrationApplication>>, seed: ReturnType<typeof buildSeed>, tenantId: string) {
+async function login(
+  app: Awaited<ReturnType<typeof createIntegrationApplication>>,
+  seed: ReturnType<typeof buildSeed>,
+  tenantId: string,
+) {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',

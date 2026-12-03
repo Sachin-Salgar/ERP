@@ -30,4 +30,3 @@ describe('TenantContextService', () => {
     await expect(service.bindTenant('invalid-tenant')).rejects.toThrow('Invalid tenant identifier');
   });
 });
-

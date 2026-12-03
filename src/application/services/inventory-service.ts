@@ -43,12 +43,7 @@ export class InventoryService {
     const page = input.page ?? 1;
     const pageSize = input.pageSize ?? 20;
     this.page(page, pageSize);
-    return this.repository.listWarehouses(
-      context.tenantId,
-      page,
-      pageSize,
-      input.search?.trim() || undefined,
-    );
+    return this.repository.listWarehouses(context.tenantId, page, pageSize, input.search?.trim() || undefined);
   }
   async updateWarehouse(
     context: InventoryContext,
@@ -80,13 +75,7 @@ export class InventoryService {
     this.page(page, pageSize);
     if (input.warehouseId) this.id(input.warehouseId, 'Warehouse ID');
     if (input.itemId) this.id(input.itemId, 'Item ID');
-    return this.repository.listStock(
-      context.tenantId,
-      page,
-      pageSize,
-      input.warehouseId,
-      input.itemId,
-    );
+    return this.repository.listStock(context.tenantId, page, pageSize, input.warehouseId, input.itemId);
   }
   async receive(
     context: InventoryContext,
@@ -183,9 +172,15 @@ export class InventoryService {
     this.validateContext(c);
     if (!(await this.modules.isModuleEnabled(c.tenantId, INVENTORY_MODULE_CODE)))
       throw new ForbiddenError('Inventory module is not enabled.');
-    if (this.authorization.hasBranchAccess && !(await this.authorization.hasBranchAccess(c.tenantId, c.userId, c.branchId)))
+    if (
+      this.authorization.hasBranchAccess &&
+      !(await this.authorization.hasBranchAccess(c.tenantId, c.userId, c.branchId))
+    )
       throw new ForbiddenError('User is not authorized for this branch.');
-    if (this.authorization.hasFinancialYearAccess && !(await this.authorization.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId)))
+    if (
+      this.authorization.hasFinancialYearAccess &&
+      !(await this.authorization.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId))
+    )
       throw new ForbiddenError('Financial Year is not valid for this branch.');
     if (!(await this.authorization.hasPermission(c.tenantId, c.userId, permission)))
       throw new ForbiddenError('Insufficient Inventory permission.');

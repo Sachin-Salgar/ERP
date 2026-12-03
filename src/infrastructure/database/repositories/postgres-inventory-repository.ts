@@ -32,12 +32,7 @@ export class PostgresInventoryRepository implements InventoryRepository {
     private readonly tenantContextKey = 'app.current_tenant_id',
   ) {}
 
-  async createWarehouse(input: {
-    tenantId: string;
-    code: string;
-    name: string;
-    actorUserId: string;
-  }) {
+  async createWarehouse(input: { tenantId: string; code: string; name: string; actorUserId: string }) {
     return this.withTenant(input.tenantId, input.actorUserId, async (client) => {
       const result = await client.query(
         `INSERT INTO inventory_warehouses
@@ -84,26 +79,13 @@ export class PostgresInventoryRepository implements InventoryRepository {
         `UPDATE inventory_warehouses SET name=$1,status=$2,updated_at=now(),updated_by=$3,version=version+1
          WHERE tenant_id=$4 AND id=$5 AND version=$6
          RETURNING ${warehouseColumns}`,
-        [
-          input.name,
-          input.status,
-          input.actorUserId,
-          input.tenantId,
-          input.warehouseId,
-          input.expectedVersion,
-        ],
+        [input.name, input.status, input.actorUserId, input.tenantId, input.warehouseId, input.expectedVersion],
       );
       return result.rows[0] ? this.mapWarehouse(result.rows[0]) : null;
     });
   }
 
-  async listStock(
-    tenantId: string,
-    page: number,
-    pageSize: number,
-    warehouseId?: string,
-    itemId?: string,
-  ) {
+  async listStock(tenantId: string, page: number, pageSize: number, warehouseId?: string, itemId?: string) {
     return this.withTenant(tenantId, undefined, async (client) => {
       const values: unknown[] = [tenantId];
       const filters = ['tenant_id=$1'];
@@ -334,13 +316,7 @@ export class PostgresInventoryRepository implements InventoryRepository {
       await client.query(
         `UPDATE inventory_stock SET reserved_quantity=reserved_quantity-$1,updated_at=now(),updated_by=$2,version=version+1
          WHERE tenant_id=$3 AND warehouse_id=$4 AND item_id=$5`,
-        [
-          reservation.quantity,
-          input.actorUserId,
-          input.tenantId,
-          reservation.warehouseId,
-          reservation.itemId,
-        ],
+        [reservation.quantity, input.actorUserId, input.tenantId, reservation.warehouseId, reservation.itemId],
       );
       const result = await client.query(
         `UPDATE inventory_reservations SET status='RELEASED',updated_at=now(),updated_by=$1,version=version+1
@@ -373,13 +349,7 @@ export class PostgresInventoryRepository implements InventoryRepository {
           updated_at=now(),updated_by=$2,version=version+1
          WHERE tenant_id=$3 AND warehouse_id=$4 AND item_id=$5
            AND on_hand_quantity >= $1 AND reserved_quantity >= $1`,
-        [
-          reservation.quantity,
-          input.actorUserId,
-          input.tenantId,
-          reservation.warehouseId,
-          reservation.itemId,
-        ],
+        [reservation.quantity, input.actorUserId, input.tenantId, reservation.warehouseId, reservation.itemId],
       );
       if (stockUpdate.rowCount !== 1) throw new ValidationError('Insufficient reserved stock for fulfillment.');
       await client.query(
@@ -501,10 +471,7 @@ export class PostgresInventoryRepository implements InventoryRepository {
     return this.mapReservation(result.rows[0]);
   }
 
-  private async findMovement(
-    client: PoolClient,
-    input: { tenantId: string; branchId: string; operationKey: string },
-  ) {
+  private async findMovement(client: PoolClient, input: { tenantId: string; branchId: string; operationKey: string }) {
     const result = await client.query(
       `SELECT ${movementColumns} FROM inventory_movements WHERE tenant_id=$1 AND branch_id=$2 AND operation_key=$3`,
       [input.tenantId, input.branchId, input.operationKey],

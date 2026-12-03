@@ -48,4 +48,3 @@ describe('API pagination', () => {
     ).toThrow('Unsupported sort field: id');
   });
 });
-

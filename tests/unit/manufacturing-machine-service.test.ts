@@ -29,16 +29,20 @@ describe('ManufacturingMachineService', () => {
       productionMachine: true,
     };
     const repository = { create: vi.fn().mockResolvedValue(machine) };
-    await expect(service(repository).create(context, {
-      code: ' laser-01 ',
-      name: ' Laser Welding Machine ',
-      productionMachine: true,
-    })).resolves.toMatchObject({ code: 'LASER-01', status: 'ACTIVE', productionMachine: true });
-    expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({
-      code: 'LASER-01',
-      name: 'Laser Welding Machine',
-      cutTimeApplicable: true,
-    }));
+    await expect(
+      service(repository).create(context, {
+        code: ' laser-01 ',
+        name: ' Laser Welding Machine ',
+        productionMachine: true,
+      }),
+    ).resolves.toMatchObject({ code: 'LASER-01', status: 'ACTIVE', productionMachine: true });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'LASER-01',
+        name: 'Laser Welding Machine',
+        cutTimeApplicable: true,
+      }),
+    );
   });
 
   it('rejects invalid manufacture year and stale updates', async () => {
@@ -46,11 +50,15 @@ describe('ManufacturingMachineService', () => {
       create: vi.fn(),
       update: vi.fn().mockResolvedValue(null),
     };
-    await expect(service(repository).create(context, { code: 'M1', name: 'Machine', manufactureYear: 1800 }))
-      .rejects.toThrow('Manufacture year is invalid.');
-    await expect(service(repository).update(context, '44444444-4444-4444-8444-444444444444', {
-      name: 'Machine', expectedVersion: 1,
-    })).rejects.toThrow('Machine not found or version is stale.');
+    await expect(
+      service(repository).create(context, { code: 'M1', name: 'Machine', manufactureYear: 1800 }),
+    ).rejects.toThrow('Manufacture year is invalid.');
+    await expect(
+      service(repository).update(context, '44444444-4444-4444-8444-444444444444', {
+        name: 'Machine',
+        expectedVersion: 1,
+      }),
+    ).rejects.toThrow('Machine not found or version is stale.');
   });
 
   it('revalidates branch access before reading machine records', async () => {

@@ -21,7 +21,8 @@ export const WORKFLOW_DOCUMENT_SOURCE_MODULES = {
   SALES_CREDIT_NOTE: 'sales',
 } as const;
 
-export type WorkflowSourceModule = (typeof WORKFLOW_DOCUMENT_SOURCE_MODULES)[keyof typeof WORKFLOW_DOCUMENT_SOURCE_MODULES];
+export type WorkflowSourceModule =
+  (typeof WORKFLOW_DOCUMENT_SOURCE_MODULES)[keyof typeof WORKFLOW_DOCUMENT_SOURCE_MODULES];
 
 export function workflowSourceModuleForDocumentType(documentType: string): WorkflowSourceModule | null {
   if (!Object.prototype.hasOwnProperty.call(WORKFLOW_DOCUMENT_SOURCE_MODULES, documentType)) return null;
@@ -82,10 +83,30 @@ export interface WorkflowModuleAccessPort {
 
 export interface WorkflowRepository {
   createDefinition(input: WorkflowDefinitionInput & { createdBy: string }): Promise<WorkflowDefinition>;
-  validateDefinition(tenantId: string, branchId: string, versionId: string, actorUserId: string): Promise<WorkflowDefinition | null>;
-  activateDefinition(tenantId: string, branchId: string, versionId: string, actorUserId: string): Promise<WorkflowDefinition | null>;
-  listDefinitions(tenantId: string, branchId: string, page: number, pageSize: number): Promise<{ items: WorkflowDefinition[]; total: number }>;
-  getActiveDefinition(tenantId: string, branchId: string, sourceModule: WorkflowSourceModule, documentType: string): Promise<WorkflowDefinition | null>;
+  validateDefinition(
+    tenantId: string,
+    branchId: string,
+    versionId: string,
+    actorUserId: string,
+  ): Promise<WorkflowDefinition | null>;
+  activateDefinition(
+    tenantId: string,
+    branchId: string,
+    versionId: string,
+    actorUserId: string,
+  ): Promise<WorkflowDefinition | null>;
+  listDefinitions(
+    tenantId: string,
+    branchId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: WorkflowDefinition[]; total: number }>;
+  getActiveDefinition(
+    tenantId: string,
+    branchId: string,
+    sourceModule: WorkflowSourceModule,
+    documentType: string,
+  ): Promise<WorkflowDefinition | null>;
   createInstance(
     context: ProcurementContext,
     definition: WorkflowDefinition,
@@ -120,7 +141,10 @@ export interface WorkflowRepository {
     documentStatus?: string;
     alreadyApplied?: boolean;
   }>;
-  createDelegation(context: ProcurementContext, input: { taskId: string; delegateUserId: string; validFrom: string; validTo: string }): Promise<WorkflowDelegation>;
+  createDelegation(
+    context: ProcurementContext,
+    input: { taskId: string; delegateUserId: string; validFrom: string; validTo: string },
+  ): Promise<WorkflowDelegation>;
   revokeDelegation(context: ProcurementContext, delegationId: string): Promise<boolean>;
   triggerEscalation(context: ProcurementContext, instanceId: string): Promise<boolean>;
 }
@@ -134,6 +158,16 @@ export interface ProcurementWorkflowPort {
     operationKey: string,
     options?: { requireActiveDefinition?: boolean },
   ): Promise<{ status: string }>;
-  onPurchaseOrderSubmitted(context: ProcurementContext, purchaseOrderId: string, expectedVersion: number, operationKey: string): Promise<{ status: string }>;
-  transitionPurchaseOrder(context: ProcurementContext, purchaseOrderId: string, status: 'APPROVED' | 'REJECTED' | 'DRAFT', expectedVersion: number): Promise<unknown>;
+  onPurchaseOrderSubmitted(
+    context: ProcurementContext,
+    purchaseOrderId: string,
+    expectedVersion: number,
+    operationKey: string,
+  ): Promise<{ status: string }>;
+  transitionPurchaseOrder(
+    context: ProcurementContext,
+    purchaseOrderId: string,
+    status: 'APPROVED' | 'REJECTED' | 'DRAFT',
+    expectedVersion: number,
+  ): Promise<unknown>;
 }

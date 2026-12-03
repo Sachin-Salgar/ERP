@@ -9,7 +9,6 @@ import type {
 } from '../../src/domain/contracts/repositories.js';
 import { ConflictError, ForbiddenError, ValidationError } from '../../src/domain/errors.js';
 
-
 const context = {
   tenantId: randomUUID(),
   branchId: randomUUID(),
@@ -213,11 +212,8 @@ describe('QuotationService', () => {
     const { service, repository } = createService();
     repository.value = { ...record('DRAFT'), versionNumber: 2 };
 
-    await expect(
-      service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
-    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
   });
-
-
 });
-

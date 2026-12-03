@@ -71,4 +71,3 @@ describe('OutboxDispatcher', () => {
     expect(transport.deliver.mock.calls[0]?.[0].id).toBe(transport.deliver.mock.calls[1]?.[0].id);
   });
 });
-

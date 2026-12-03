@@ -48,11 +48,14 @@ async function audit(
 }
 
 const platformAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
-  fastify.get('/platform/members', { preHandler: requirePlatformContext('platform.members.manage') }, async (request) => {
-    const platformPool = platformExecutor(request);
-    if (!platformPool) throw new Error('Platform database executor is not configured.');
-    const result = await platformPool.query(
-      `SELECT m.id, m.identity_id AS "identityId", m.status, m.created_at AS "createdAt",
+  fastify.get(
+    '/platform/members',
+    { preHandler: requirePlatformContext('platform.members.manage') },
+    async (request) => {
+      const platformPool = platformExecutor(request);
+      if (!platformPool) throw new Error('Platform database executor is not configured.');
+      const result = await platformPool.query(
+        `SELECT m.id, m.identity_id AS "identityId", m.status, m.created_at AS "createdAt",
               i.status AS "identityStatus",
               COALESCE(string_agg(DISTINCT r.code, ',' ORDER BY r.code), '') AS roles,
               COALESCE(json_agg(DISTINCT jsonb_build_object('id', r.id, 'code', r.code))
@@ -62,15 +65,19 @@ const platformAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
        LEFT JOIN platform_membership_roles mr ON mr.platform_membership_id = m.id
        LEFT JOIN platform_roles r ON r.id = mr.platform_role_id AND r.is_deleted = false
        GROUP BY m.id, i.status ORDER BY m.created_at DESC`,
-    );
-    return { success: true, members: result.rows };
-  });
+      );
+      return { success: true, members: result.rows };
+    },
+  );
 
-  fastify.get('/platform/identities', { preHandler: requirePlatformContext('platform.members.manage') }, async (request) => {
-    const platformPool = platformExecutor(request);
-    if (!platformPool) throw new Error('Platform database executor is not configured.');
-    const result = await platformPool.query(
-      `SELECT i.id, i.status,
+  fastify.get(
+    '/platform/identities',
+    { preHandler: requirePlatformContext('platform.members.manage') },
+    async (request) => {
+      const platformPool = platformExecutor(request);
+      if (!platformPool) throw new Error('Platform database executor is not configured.');
+      const result = await platformPool.query(
+        `SELECT i.id, i.status,
               MAX(CASE WHEN li.identifier_type = 'username' THEN li.identifier::text END) AS username,
               MAX(CASE WHEN li.identifier_type = 'email' THEN li.identifier::text END) AS email
          FROM identities i
@@ -83,9 +90,10 @@ const platformAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
           )
         GROUP BY i.id, i.status
         ORDER BY username, email`,
-    );
-    return { success: true, identities: result.rows };
-  });
+      );
+      return { success: true, identities: result.rows };
+    },
+  );
 
   fastify.post<{ Body: { identityId: string; roleIds?: string[] } }>(
     '/platform/members',
@@ -173,18 +181,22 @@ const platformAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
     },
   );
 
-  fastify.get('/platform/permissions', { preHandler: requirePlatformContext('platform.permissions.manage') }, async (request) => {
-    const platformPool = platformExecutor(request);
-    if (!platformPool) throw new Error('Platform database executor is not configured.');
-    const result = await platformPool.query(
-      `SELECT id, module_code AS "moduleCode", resource, action, scope,
+  fastify.get(
+    '/platform/permissions',
+    { preHandler: requirePlatformContext('platform.permissions.manage') },
+    async (request) => {
+      const platformPool = platformExecutor(request);
+      if (!platformPool) throw new Error('Platform database executor is not configured.');
+      const result = await platformPool.query(
+        `SELECT id, module_code AS "moduleCode", resource, action, scope,
               permission_key AS "permissionKey", display_name AS "displayName",
               description, is_system AS "isSystem"
          FROM platform_permissions
         ORDER BY module_code, resource, action, permission_key`,
-    );
-    return { success: true, permissions: result.rows };
-  });
+      );
+      return { success: true, permissions: result.rows };
+    },
+  );
 
   fastify.get('/platform/roles', { preHandler: requirePlatformContext('platform.roles.manage') }, async (request) => {
     const platformPool = platformExecutor(request);
@@ -340,28 +352,32 @@ const platformAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
     }
   });
 
-  fastify.get('/platform/audit/export', { preHandler: requirePlatformContext('platform.audit.export') }, async (request) => {
-    const platformPool = platformExecutor(request);
-    if (!platformPool) throw new Error('Platform database executor is not configured.');
-    const client = await platformPool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SELECT set_config('app.platform_audit_enabled', 'true', true)");
-      const result = await client.query(
-        `SELECT id, action, resource_type AS "resourceType", resource_id AS "resourceId",
+  fastify.get(
+    '/platform/audit/export',
+    { preHandler: requirePlatformContext('platform.audit.export') },
+    async (request) => {
+      const platformPool = platformExecutor(request);
+      if (!platformPool) throw new Error('Platform database executor is not configured.');
+      const client = await platformPool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.platform_audit_enabled', 'true', true)");
+        const result = await client.query(
+          `SELECT id, action, resource_type AS "resourceType", resource_id AS "resourceId",
                 actor_identity_id AS "actorIdentityId", actor_platform_membership_id AS "platformMembershipId",
                 target_tenant_id AS "targetTenantId", outcome, metadata, created_at AS "createdAt"
          FROM audit_events WHERE context_type = 'platform' ORDER BY created_at DESC`,
-      );
-      await client.query('COMMIT');
-      return { success: true, events: result.rows };
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-  });
+        );
+        await client.query('COMMIT');
+        return { success: true, events: result.rows };
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  );
 };
 
 export default platformAdministrationRoutes;

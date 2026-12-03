@@ -63,10 +63,7 @@ describe('PostgresAuditLogger', () => {
     });
 
     expect(pool.connect).not.toHaveBeenCalled();
-    expect(client.query).toHaveBeenCalledWith('SELECT set_config($1, $2, true)', [
-      'app.current_tenant_id',
-      TENANT_ID,
-    ]);
+    expect(client.query).toHaveBeenCalledWith('SELECT set_config($1, $2, true)', ['app.current_tenant_id', TENANT_ID]);
     expect(client.query).toHaveBeenCalledWith('SELECT set_config($1, $2, true)', [
       'app.current_tenant_id_context',
       JSON.stringify({ tenantId: TENANT_ID, userId: USER_ID }),
@@ -107,4 +104,3 @@ describe('filterMetadata', () => {
     expect(filterMetadata({ safe: true }, new Set())).toEqual({});
   });
 });
-

@@ -31,10 +31,7 @@ function resolveRoleNames(testRoleNames?: PlatformSecurityTestRoleNames): Platfo
   return testRoleNames;
 }
 
-export function renderPlatformSecuritySqlForRoles(
-  sql: string,
-  testRoleNames?: PlatformSecurityTestRoleNames,
-): string {
+export function renderPlatformSecuritySqlForRoles(sql: string, testRoleNames?: PlatformSecurityTestRoleNames): string {
   const roleNames = resolveRoleNames(testRoleNames);
   const replacements: Array<[string, string]> = [
     ['erp_platform_executor', roleNames.platformExecutor],
@@ -43,8 +40,7 @@ export function renderPlatformSecuritySqlForRoles(
     ['erp', roleNames.migration],
   ];
   return replacements.reduce(
-    (rendered, [canonicalName, testName]) =>
-      rendered.replace(new RegExp(`\\b${canonicalName}\\b`, 'g'), testName),
+    (rendered, [canonicalName, testName]) => rendered.replace(new RegExp(`\\b${canonicalName}\\b`, 'g'), testName),
     sql,
   );
 }
@@ -181,7 +177,15 @@ export async function verifyPlatformSecurity(
   const executor = roleByName.get(roleNames.platformExecutor);
   const erp = roleByName.get(roleNames.migration);
   const erpApp = roleByName.get(roleNames.application);
-  if (!owner || owner.rolcanlogin || owner.rolsuper || owner.rolcreatedb || owner.rolcreaterole || owner.rolreplication || owner.rolbypassrls) {
+  if (
+    !owner ||
+    owner.rolcanlogin ||
+    owner.rolsuper ||
+    owner.rolcreatedb ||
+    owner.rolcreaterole ||
+    owner.rolreplication ||
+    owner.rolbypassrls
+  ) {
     throw new Error(`${roleNames.procedureOwner} role attributes are not hardened.`);
   }
   if (
@@ -198,12 +202,12 @@ export async function verifyPlatformSecurity(
   if (
     requireErp &&
     (!erp ||
-     !erp.rolcanlogin ||
-     erp.rolsuper ||
-     erp.rolcreatedb ||
-     !erp.rolcreaterole ||
-     erp.rolreplication ||
-     erp.rolbypassrls)
+      !erp.rolcanlogin ||
+      erp.rolsuper ||
+      erp.rolcreatedb ||
+      !erp.rolcreaterole ||
+      erp.rolreplication ||
+      erp.rolbypassrls)
   ) {
     throw new Error(`${roleNames.migration} role attributes are not compatible with the production contract.`);
   }
@@ -229,12 +233,7 @@ export async function verifyPlatformSecurity(
          granted.rolname = ANY($1::text[])
          OR member.rolname = ANY($1::text[])
        )`,
-    [[
-      roleNames.migration,
-      roleNames.application,
-      roleNames.procedureOwner,
-      roleNames.platformExecutor,
-    ]],
+    [[roleNames.migration, roleNames.application, roleNames.procedureOwner, roleNames.platformExecutor]],
   );
   if (memberships.rowCount !== 0) throw new Error('Platform roles retain unintended memberships.');
 
@@ -275,7 +274,9 @@ export async function verifyPlatformSecurity(
       !fn.executor_allowed ||
       fn.public_allowed
     ) {
-      throw new Error(`Platform lifecycle function security invariants failed: ${JSON.stringify(functionSecurity.rows.map((fn) => ({ owner: fn.owner, securityDefiner: fn.prosecdef, config: fn.proconfig, erpAllowed: fn.erp_allowed, appAllowed: fn.erp_app_allowed, executorAllowed: fn.executor_allowed, publicAllowed: fn.public_allowed })))}`);
+      throw new Error(
+        `Platform lifecycle function security invariants failed: ${JSON.stringify(functionSecurity.rows.map((fn) => ({ owner: fn.owner, securityDefiner: fn.prosecdef, config: fn.proconfig, erpAllowed: fn.erp_allowed, appAllowed: fn.erp_app_allowed, executorAllowed: fn.executor_allowed, publicAllowed: fn.public_allowed })))}`,
+      );
     }
   }
   const unintendedFunctionGrants = await database.query(
@@ -304,13 +305,11 @@ export async function verifyPlatformSecurity(
     [[roleNames.migration, roleNames.application]],
   );
   if (defaultFunctionGrants.rowCount !== 0) {
-    throw new Error(
-      `Default privileges for ${roleNames.migration} and ${roleNames.application} are not hardened.`,
-    );
+    throw new Error(`Default privileges for ${roleNames.migration} and ${roleNames.application} are not hardened.`);
   }
 
   const privileges = await database.query<DedicatedRolePrivileges>(
-   `SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)
+    `SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)
              THEN has_database_privilege($1, current_database(), 'CONNECT')
              ELSE true END AS database_connect,
            has_database_privilege($2, current_database(), 'CONNECT') AS app_database_connect,
@@ -417,10 +416,11 @@ export async function verifyPlatformSecurity(
     { column_name: 'version', privilege_type: 'UPDATE' },
   ];
   if (
-    JSON.stringify(executorSessionColumnPrivileges.rows) !==
-    JSON.stringify(expectedExecutorSessionColumnPrivileges)
+    JSON.stringify(executorSessionColumnPrivileges.rows) !== JSON.stringify(expectedExecutorSessionColumnPrivileges)
   ) {
-    throw new Error(`${roleNames.platformExecutor} session update privileges do not match the refresh-token allowlist.`);
+    throw new Error(
+      `${roleNames.platformExecutor} session update privileges do not match the refresh-token allowlist.`,
+    );
   }
   const platformSessionPolicies = await database.query<{ policyname: string; cmd: string; roles: string }>(
     `SELECT policyname, cmd, array_to_string(ARRAY(SELECT unnest(roles) ORDER BY 1), ',') AS roles
@@ -473,7 +473,9 @@ export async function verifyPlatformSecurity(
     'version',
   ].map((column_name) => ({ column_name, privilege_type: 'INSERT' }));
   if (JSON.stringify(executorSessionInsertColumns.rows) !== JSON.stringify(expectedExecutorSessionInsertColumns)) {
-    throw new Error(`${roleNames.platformExecutor} session insert privileges do not match the platform-session allowlist.`);
+    throw new Error(
+      `${roleNames.platformExecutor} session insert privileges do not match the platform-session allowlist.`,
+    );
   }
 
   const auditPolicyRoles = await database.query<{ policyname: string; cmd: string; roles: string }>(
@@ -521,17 +523,20 @@ export async function verifyPlatformSecurity(
         AND rel.relname = ANY($1::text[])
         AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = $2)
       ORDER BY rel.relname, privilege.privilege_type`,
-    [[
-      'modules',
-      'platform_membership_roles',
-      'platform_memberships',
-      'platform_permissions',
-      'platform_role_permissions',
-      'platform_roles',
-      'platform_security_policy',
-      'tenant_modules',
-      'tenants',
-    ], roleNames.application],
+    [
+      [
+        'modules',
+        'platform_membership_roles',
+        'platform_memberships',
+        'platform_permissions',
+        'platform_role_permissions',
+        'platform_roles',
+        'platform_security_policy',
+        'tenant_modules',
+        'tenants',
+      ],
+      roleNames.application,
+    ],
   );
   const expectedApplicationGlobalTablePrivileges = [
     { table_name: 'modules', privilege_type: 'SELECT' },
@@ -539,8 +544,7 @@ export async function verifyPlatformSecurity(
     { table_name: 'tenants', privilege_type: 'SELECT' },
   ];
   if (
-    JSON.stringify(applicationGlobalTablePrivileges.rows) !==
-    JSON.stringify(expectedApplicationGlobalTablePrivileges)
+    JSON.stringify(applicationGlobalTablePrivileges.rows) !== JSON.stringify(expectedApplicationGlobalTablePrivileges)
   ) {
     throw new Error('erp_app global table privileges exceed the tenant runtime allowlist.');
   }
@@ -597,7 +601,9 @@ export async function verifyPlatformSecurity(
     'tenants:UPDATE',
     'users:SELECT',
   ];
-  if (ownerTables.rows.map((row) => `${row.table_name}:${row.privilege_type}`).join('|') !== expectedOwnerTables.join('|')) {
+  if (
+    ownerTables.rows.map((row) => `${row.table_name}:${row.privilege_type}`).join('|') !== expectedOwnerTables.join('|')
+  ) {
     throw new Error('Procedure-owner table privileges are not minimal.');
   }
   const sequencePrivileges = await database.query(
@@ -663,10 +669,7 @@ export async function verifyPlatformSecurity(
        AND relname = ANY($1::text[])`,
     [['users', 'branches', 'audit_events']],
   );
-  if (
-    rls.rows.length !== 3 ||
-    rls.rows.some((table) => !table.relrowsecurity || !table.relforcerowsecurity)
-  ) {
+  if (rls.rows.length !== 3 || rls.rows.some((table) => !table.relrowsecurity || !table.relforcerowsecurity)) {
     throw new Error('Tenant FORCE RLS invariants failed.');
   }
 }

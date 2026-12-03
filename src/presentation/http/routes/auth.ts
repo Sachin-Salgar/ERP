@@ -109,11 +109,13 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       const input = branchContextSchema.parse(request.body);
       if (!(await request.server.branchService.validateBranchAccess(request.tenantId, request.user.id, input.branchId)))
         throw new UnauthorizedError('Branch access is not authorized.');
-      if (!(await request.server.branchService.validateFinancialYear(
-        request.tenantId,
-        input.financialYearId,
-        input.branchId,
-      )))
+      if (
+        !(await request.server.branchService.validateFinancialYear(
+          request.tenantId,
+          input.financialYearId,
+          input.branchId,
+        ))
+      )
         throw new ValidationError('Financial Year is not valid for the selected branch.');
       const session = await request.server.authService.updateBranchContext(
         request.sessionId,
@@ -194,7 +196,10 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request) => {
       const body = authSchemas.loginRequest.parse(request.body);
-      const result = await request.server.unifiedAuthenticationService.authenticate(body.identifier.trim(), body.password);
+      const result = await request.server.unifiedAuthenticationService.authenticate(
+        body.identifier.trim(),
+        body.password,
+      );
       if (result.resolution === 'ZERO') {
         if (result.failureTenantId) {
           await recordSecurityEvent(request, {
@@ -219,7 +224,12 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       if (!result.authentication) throw new UnauthorizedError('Invalid credentials.');
       const authentication = result.authentication;
       if (result.context?.contextType === 'tenant') {
-        if (!authentication.user || !authentication.session || !authentication.accessToken || !authentication.refreshToken)
+        if (
+          !authentication.user ||
+          !authentication.session ||
+          !authentication.accessToken ||
+          !authentication.refreshToken
+        )
           throw new UnauthorizedError('Invalid credentials.');
         await recordSecurityEvent(request, {
           tenantId: authentication.user.tenantId,
@@ -260,7 +270,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     },
   );
   fastify.post<{
-    Body: {     pendingSelectionToken: string; contextRef: string };
+    Body: { pendingSelectionToken: string; contextRef: string };
   }>(
     '/auth/select-context',
     {
@@ -287,7 +297,12 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         throw new UnauthorizedError('Login context is invalid or expired.');
       const authentication = result.authentication;
       if (result.context.contextType === 'tenant') {
-        if (!authentication.user || !authentication.session || !authentication.accessToken || !authentication.refreshToken)
+        if (
+          !authentication.user ||
+          !authentication.session ||
+          !authentication.accessToken ||
+          !authentication.refreshToken
+        )
           throw new UnauthorizedError('Login context is invalid or expired.');
         return {
           success: true,
@@ -460,7 +475,12 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     async (request) => {
       if (!request.user || !request.tenantId) throw new UnauthorizedError('Authentication required.');
       const moduleCode = request.params.code.trim();
-      const module = await request.server.moduleAccessService.setTenantModule(request.tenantId, moduleCode, true, request.user.id);
+      const module = await request.server.moduleAccessService.setTenantModule(
+        request.tenantId,
+        moduleCode,
+        true,
+        request.user.id,
+      );
       return { success: true, enabled: true, module };
     },
   );

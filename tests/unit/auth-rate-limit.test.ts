@@ -50,4 +50,3 @@ describe('authentication rate limiting', () => {
     }
   });
 });
-

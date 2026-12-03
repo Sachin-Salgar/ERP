@@ -28,4 +28,3 @@ describe('security audit event adapter', () => {
     expect(JSON.stringify(record.mock.calls[0]?.[0])).not.toMatch(/password|token|secret|credential/i);
   });
 });
-

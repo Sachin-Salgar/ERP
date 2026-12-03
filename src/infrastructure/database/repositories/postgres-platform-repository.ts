@@ -174,21 +174,17 @@ export class PostgresPlatformRepository
 
     const contexts: Array<TenantLoginContext | PlatformLoginContext> = [];
     for (const row of membershipResult.rows) {
-      const userResult = await withTenantContext(
-        this.pool,
-        this.tenantContextKey,
-        row.tenantId,
-        (client) =>
-          client.query(
-            `SELECT id AS "userId", version AS "userSecurityVersion"
+      const userResult = await withTenantContext(this.pool, this.tenantContextKey, row.tenantId, (client) =>
+        client.query(
+          `SELECT id AS "userId", version AS "userSecurityVersion"
                FROM users
               WHERE tenant_id = $1
                 AND identity_id = $2
                 AND status = 'active'
                 AND is_deleted = false
               LIMIT 1`,
-            [row.tenantId, identityId],
-          ),
+          [row.tenantId, identityId],
+        ),
       );
       const user = userResult.rows[0];
       if (!user) continue;
@@ -297,7 +293,10 @@ export class PostgresPlatformRepository
     });
   }
 
-  async authorizePlatformLoginContext(identityId: string, platformMembershipId: string): Promise<PlatformLoginContext | null> {
+  async authorizePlatformLoginContext(
+    identityId: string,
+    platformMembershipId: string,
+  ): Promise<PlatformLoginContext | null> {
     const [result, credential] = await Promise.all([
       this.platformPool.query(
         `SELECT m.id AS "platformMembershipId",
@@ -1255,10 +1254,10 @@ export class PostgresPlatformRepository
     if (normalized.length === 0) return 0;
 
     return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
-      const user = await client.query(
-        'SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1',
-        [tenantId, userId],
-      );
+      const user = await client.query('SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1', [
+        tenantId,
+        userId,
+      ]);
       if (!user.rowCount) throw new NotFoundError('User not found.');
 
       const permissions = await client.query(
@@ -1298,10 +1297,10 @@ export class PostgresPlatformRepository
     if (normalized.length === 0) return 0;
 
     return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
-      const user = await client.query(
-        'SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1',
-        [tenantId, userId],
-      );
+      const user = await client.query('SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1', [
+        tenantId,
+        userId,
+      ]);
       if (!user.rowCount) throw new NotFoundError('User not found.');
 
       const permissions = await client.query(
@@ -1624,10 +1623,17 @@ export class PostgresPlatformRepository
     if (result.rows.length === 0) return null;
     const row = result.rows[0];
     return {
-      id: row.id, tenantId: row.tenantId, userId: row.userId, branchId: row.branchId ?? null,
-      financialYearId: row.financialYearId ?? null, accessTokenId: row.accessTokenId,
-      isActive: row.isActive, expiresAt: new Date(row.expiresAt), loginAt: new Date(row.loginAt),
-      lastActivityAt: new Date(row.lastActivityAt), revokedAt: row.revokedAt ? new Date(row.revokedAt) : null,
+      id: row.id,
+      tenantId: row.tenantId,
+      userId: row.userId,
+      branchId: row.branchId ?? null,
+      financialYearId: row.financialYearId ?? null,
+      accessTokenId: row.accessTokenId,
+      isActive: row.isActive,
+      expiresAt: new Date(row.expiresAt),
+      loginAt: new Date(row.loginAt),
+      lastActivityAt: new Date(row.lastActivityAt),
+      revokedAt: row.revokedAt ? new Date(row.revokedAt) : null,
       logoutAt: row.logoutAt ? new Date(row.logoutAt) : null,
     };
   }
@@ -1784,7 +1790,8 @@ export class PostgresPlatformRepository
             LIMIT 1`,
           [input.tenantId, input.defaultBranchId],
         );
-        if (access.rows.length === 0) throw new ValidationError('Default branch must be active and belong to the tenant.');
+        if (access.rows.length === 0)
+          throw new ValidationError('Default branch must be active and belong to the tenant.');
       }
       const userResult = await client.query(
         `INSERT INTO users (id, tenant_id, default_branch_id, username, email, password_hash, status, created_at, version)

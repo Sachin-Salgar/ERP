@@ -5,9 +5,9 @@ import { resolveCommercialLines } from '../../src/application/services/commercia
 
 describe('commercial calculation', () => {
   it('rejects discounts above the approved 50 percent cap', () => {
-    expect(() =>
-      calculateCommercialLine({ quantity: 1, unitPrice: 100, discountPercentage: 51 }),
-    ).toThrow('Discount percentage must be between 0 and 50.');
+    expect(() => calculateCommercialLine({ quantity: 1, unitPrice: 100, discountPercentage: 51 })).toThrow(
+      'Discount percentage must be between 0 and 50.',
+    );
   });
   it('applies price then one non-stacking percentage discount', () => {
     const line = calculateCommercialLine({ quantity: 2, unitPrice: 12.5, discountPercentage: 10 });
@@ -33,4 +33,3 @@ describe('commercial calculation', () => {
     });
   });
 });
-

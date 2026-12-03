@@ -108,7 +108,9 @@ function parseDatabaseUrl(value: string, label: string): URL {
     }
     return url;
   } catch {
-    throw new Error(`${label} must be a PostgreSQL URL with an explicit TCP host, port, database, username, and password and no connection options.`);
+    throw new Error(
+      `${label} must be a PostgreSQL URL with an explicit TCP host, port, database, username, and password and no connection options.`,
+    );
   }
 }
 
@@ -139,7 +141,9 @@ export function provisioningConfigFromEnv(env: NodeJS.ProcessEnv = process.env):
   });
   const provisioningRole = parsed[0].role;
   if (['erp', 'erp_app', 'erp_platform_executor'].includes(provisioningRole)) {
-    throw new Error('DB_PROVISIONING_DATABASE_URL must use a privileged operator role, not an application or migration role.');
+    throw new Error(
+      'DB_PROVISIONING_DATABASE_URL must use a privileged operator role, not an application or migration role.',
+    );
   }
   if (new Set(parsed.map(({ password }) => password)).size !== parsed.length) {
     throw new Error('Provisioning, migration, runtime, and platform credentials must be separate.');
@@ -183,7 +187,10 @@ async function ensureProvisioningRole(
   await client.query(`${operation} ${role} ${attributes} PASSWORD ${literal}`);
 }
 
-export async function ensureProvisioningRoles(client: ProvisioningQueryable, config: ProvisioningConfig): Promise<void> {
+export async function ensureProvisioningRoles(
+  client: ProvisioningQueryable,
+  config: ProvisioningConfig,
+): Promise<void> {
   const migrationPassword = decodeURIComponent(new URL(config.migrationUrl).password);
   const runtimePassword = decodeURIComponent(new URL(config.runtimeUrl).password);
   const platformPassword = decodeURIComponent(new URL(config.platformUrl).password);
@@ -194,9 +201,8 @@ export async function ensureProvisioningRoles(client: ProvisioningQueryable, con
     await ensureProvisioningRole(client, 'erp_app', runtimePassword);
     await ensureProvisioningRole(client, 'erp_platform_executor', platformPassword);
 
-    const databaseName = (
-      await client.query<{ database: string }>('SELECT current_database() AS database')
-    ).rows[0]?.database;
+    const databaseName = (await client.query<{ database: string }>('SELECT current_database() AS database')).rows[0]
+      ?.database;
     if (!databaseName) throw new Error('Unable to determine the provisioning database name.');
     const quotedDatabaseName = `"${databaseName.replaceAll('"', '""')}"`;
     await client.query(`GRANT CONNECT, CREATE ON DATABASE ${quotedDatabaseName} TO erp`);
@@ -253,7 +259,11 @@ async function inspectEndpoint(url: string, label: string, config: ProvisioningC
   }
 }
 
-function assertEndpoint(endpoint: Awaited<ReturnType<typeof inspectEndpoint>>, label: string, expectedRole: string): void {
+function assertEndpoint(
+  endpoint: Awaited<ReturnType<typeof inspectEndpoint>>,
+  label: string,
+  expectedRole: string,
+): void {
   if (endpoint.role !== expectedRole) {
     throw new Error(`${label} endpoint did not authenticate with its configured dedicated role.`);
   }
@@ -266,9 +276,7 @@ function assertEndpoint(endpoint: Awaited<ReturnType<typeof inspectEndpoint>>, l
   }
 }
 
-function assertSameServer(
-  endpoints: Array<Awaited<ReturnType<typeof inspectEndpoint>>>,
-): void {
+function assertSameServer(endpoints: Array<Awaited<ReturnType<typeof inspectEndpoint>>>): void {
   const first = endpoints[0];
   if (
     !first ||
@@ -279,7 +287,9 @@ function assertSameServer(
         endpoint.server_port !== first.server_port,
     )
   ) {
-    throw new Error('Provisioning, migration, runtime, and platform connections did not reach the same PostgreSQL endpoint.');
+    throw new Error(
+      'Provisioning, migration, runtime, and platform connections did not reach the same PostgreSQL endpoint.',
+    );
   }
 }
 

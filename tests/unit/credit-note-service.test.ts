@@ -5,7 +5,6 @@ import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { CreditNoteRecord, CreditNoteRepository } from '../../src/domain/contracts/repositories.js';
 import { ConflictError, ValidationError } from '../../src/domain/errors.js';
 
-
 const context: CreditNoteContext = {
   tenantId: randomUUID(),
   branchId: randomUUID(),
@@ -108,12 +107,9 @@ describe('CreditNoteService', () => {
     const { service, repository } = createService();
     repository.value = { ...record('DRAFT'), versionNumber: 2 };
 
-    await expect(
-      service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
-    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
     expect(repository.transitionCalls).toBe(0);
   });
-
-
 });
-

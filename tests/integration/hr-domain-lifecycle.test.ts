@@ -14,7 +14,9 @@ import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-p
 
 const hrPermissions = [
   ...HR_PERMISSION_INVENTORY.flatMap((entry) =>
-    entry.split('.').length === 3 ? [entry] : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
+    entry.split('.').length === 3
+      ? [entry]
+      : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
   ),
   'branch.read',
 ];
@@ -56,7 +58,13 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       department_id: dept.id,
       branch_id: tenant.branchId,
     });
-    const confirmed = await hrService.transitionEmployeeStatus(ctx, emp.id, 'ACTIVE', '2026-04-10', 'Probation complete');
+    const confirmed = await hrService.transitionEmployeeStatus(
+      ctx,
+      emp.id,
+      'ACTIVE',
+      '2026-04-10',
+      'Probation complete',
+    );
     expect(confirmed.employment_status).toBe('ACTIVE');
 
     const transferred = await hrService.transferEmployee(ctx, emp.id, {
@@ -76,8 +84,12 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
 
     // Attendance rules: duplicate punch, out < in, finalized lock, missing punch guard
     const attIn = await hrService.punch(ctx, emp.id, 'IN', '2026-07-02T09:00:00Z');
-    await expect(hrService.punch(ctx, emp.id, 'IN', '2026-07-02T09:00:00Z')).rejects.toThrow('Duplicate attendance punch');
-    await expect(hrService.punch(ctx, emp.id, 'OUT', '2026-07-02T08:00:00Z')).rejects.toThrow('cannot precede check-in');
+    await expect(hrService.punch(ctx, emp.id, 'IN', '2026-07-02T09:00:00Z')).rejects.toThrow(
+      'Duplicate attendance punch',
+    );
+    await expect(hrService.punch(ctx, emp.id, 'OUT', '2026-07-02T08:00:00Z')).rejects.toThrow(
+      'cannot precede check-in',
+    );
     await hrService.punch(ctx, emp.id, 'OUT', '2026-07-02T18:00:00Z');
     await hrService.finalizeAttendance(ctx, attIn.id);
     await expect(hrService.punch(ctx, emp.id, 'OUT', '2026-07-02T19:00:00Z')).rejects.toThrow('Finalized attendance');
@@ -124,7 +136,9 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
         days: 2,
       }),
     ).rejects.toThrow('Overlapping leave request');
-    await expect(hrService.encashLeave(ctx, emp.id, nonEncashableType.id, 2026, 1, 500)).rejects.toThrow('not encashable');
+    await expect(hrService.encashLeave(ctx, emp.id, nonEncashableType.id, 2026, 1, 500)).rejects.toThrow(
+      'not encashable',
+    );
 
     // Recruitment rules: requisition must be APPROVED before application, vacancy limit enforced
     const draftReq = await hrService.create(ctx, 'requisitions', {

@@ -166,7 +166,10 @@ const tenantAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
         if (!request.tenantId) throw new ValidationError('Tenant context is required.');
         if (request.params.userId === request.user?.id)
           throw new ForbiddenError('An administrator cannot remove or deactivate their own membership.');
-        const changed = await request.server.tenantAdministrationService[operation](request.tenantId, request.params.userId);
+        const changed = await request.server.tenantAdministrationService[operation](
+          request.tenantId,
+          request.params.userId,
+        );
         if (!changed) throw new NotFoundError('Tenant member not found.');
         await recordSecurityEvent(request, {
           tenantId: request.tenantId,
@@ -298,7 +301,9 @@ const tenantAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
     { preHandler: [requireAuth, requirePermission('tenant.member.update')] },
     async (request) => {
       if (!request.tenantId) throw new ValidationError('Tenant context is required.');
-      const member = (await request.server.tenantAdministrationService.listUsers(request.tenantId)).find((entry) => entry.id === request.params.userId);
+      const member = (await request.server.tenantAdministrationService.listUsers(request.tenantId)).find(
+        (entry) => entry.id === request.params.userId,
+      );
       if (!member) throw new NotFoundError('Tenant member not found.');
       await request.server.accountSecurityService.requestPasswordReset(member.email);
       await recordSecurityEvent(request, {
@@ -313,6 +318,5 @@ const tenantAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
       return { success: true, invited: true };
     },
   );
-
 };
 export default tenantAdministrationRoutes;

@@ -40,13 +40,9 @@ describe('platform security bootstrap transaction', () => {
     const client = createClient(statements);
 
     await expect(
-      runPlatformSecurityBootstrap(
-        client as unknown as Client,
-        undefined,
-        async () => {
-          throw new Error('intentional verification failure');
-        },
-      ),
+      runPlatformSecurityBootstrap(client as unknown as Client, undefined, async () => {
+        throw new Error('intentional verification failure');
+      }),
     ).rejects.toThrow('intentional verification failure');
     expect(statements).toEqual(['BEGIN', expect.stringContaining('CREATE OR REPLACE FUNCTION'), 'ROLLBACK']);
   });
@@ -63,7 +59,9 @@ describe('platform security bootstrap transaction', () => {
       },
     };
 
-    await expect(runPlatformSecurityBootstrap(client as unknown as Client)).rejects.toThrow('intentional bootstrap failure');
+    await expect(runPlatformSecurityBootstrap(client as unknown as Client)).rejects.toThrow(
+      'intentional bootstrap failure',
+    );
     expect(statements).toEqual(['BEGIN', expect.stringContaining('CREATE OR REPLACE FUNCTION'), 'ROLLBACK']);
   });
 
@@ -296,10 +294,7 @@ describe('platform security bootstrap transaction', () => {
 
     expect(() => assertPlatformExecutorTablePrivileges(allowed)).not.toThrow();
     expect(() =>
-      assertPlatformExecutorTablePrivileges([
-        ...allowed,
-        { table_name: 'tenant_users', privilege_type: 'DELETE' },
-      ]),
+      assertPlatformExecutorTablePrivileges([...allowed, { table_name: 'tenant_users', privilege_type: 'DELETE' }]),
     ).toThrow('table privileges do not match');
   });
 });

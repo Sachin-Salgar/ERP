@@ -163,4 +163,3 @@ describe('CustomerService', () => {
     ).rejects.toBeInstanceOf(ConflictError);
   });
 });
-

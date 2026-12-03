@@ -36,4 +36,3 @@ describe('security boolean environment parsing', () => {
     ).toThrow();
   });
 });
-

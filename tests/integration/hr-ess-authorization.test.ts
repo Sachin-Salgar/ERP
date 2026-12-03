@@ -13,10 +13,7 @@ import {
   login,
   seed,
 } from './authorization-proof-fixtures.js';
-import {
-  quotePostgresIdentifier,
-  withVerifiedIntegrationAdminCleanup,
-} from '../helpers/integration-cleanup.js';
+import { quotePostgresIdentifier, withVerifiedIntegrationAdminCleanup } from '../helpers/integration-cleanup.js';
 
 const hrPermissions = HR_PERMISSION_INVENTORY.flatMap((entry) =>
   entry.split('.').length === 3 ? [entry] : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
@@ -271,10 +268,11 @@ describe('HR ESS authorization proof', () => {
       userAId,
       userAId,
     );
-    await value.adminPool.query(
-      'UPDATE hr_payslips SET payroll_run_id=$1 WHERE tenant_id=$2 AND id=$3',
-      [initialPayslipA.runId, tenant.tenantId, initialPayslipB.payslipId],
-    );
+    await value.adminPool.query('UPDATE hr_payslips SET payroll_run_id=$1 WHERE tenant_id=$2 AND id=$3', [
+      initialPayslipA.runId,
+      tenant.tenantId,
+      initialPayslipB.payslipId,
+    ]);
     expect(
       (
         await value.app.inject({
@@ -623,9 +621,7 @@ describe('HR ESS authorization proof', () => {
       url: '/api/v1/ess/me',
       headers: headers(tokenA, tenant.tenantId),
     });
-    expect(releasedProfile.json().payslips.map((slip: { id: string }) => slip.id)).toContain(
-      initialPayslipA.payslipId,
-    );
+    expect(releasedProfile.json().payslips.map((slip: { id: string }) => slip.id)).toContain(initialPayslipA.payslipId);
     const releasedProfileB = await value.app.inject({
       method: 'GET',
       url: '/api/v1/ess/me',
@@ -1049,10 +1045,10 @@ describe('HR ESS authorization proof', () => {
     expect(approvalReplay.json().result.alreadyApplied).toBe(true);
     expect(
       (
-        await value.adminPool.query<{ status: string }>(
-          'SELECT status FROM hr_payslips WHERE tenant_id=$1 AND id=$2',
-          [tenant.tenantId, approvalPayslip.payslipId],
-        )
+        await value.adminPool.query<{ status: string }>('SELECT status FROM hr_payslips WHERE tenant_id=$1 AND id=$2', [
+          tenant.tenantId,
+          approvalPayslip.payslipId,
+        ])
       ).rows[0].status,
     ).toBe('FINALIZED');
     const grantReleaseToEmployee = await value.app.inject({
@@ -1063,15 +1059,9 @@ describe('HR ESS authorization proof', () => {
     });
     expect(grantReleaseToEmployee.statusCode).toBe(200);
     const userAUsername = (
-      await value.adminPool.query<{ username: string }>(
-        'SELECT username FROM users WHERE id=$1',
-        [userAId],
-      )
+      await value.adminPool.query<{ username: string }>('SELECT username FROM users WHERE id=$1', [userAId])
     ).rows[0].username;
-    const tokenGrantedRelease = await tokenForUser(
-      userAUsername,
-      'EmployeePassword123!',
-    );
+    const tokenGrantedRelease = await tokenForUser(userAUsername, 'EmployeePassword123!');
     const revokeReleaseFromEmployee = await value.app.inject({
       method: 'DELETE',
       url: `/api/v1/rbac/users/${userAId}/permissions`,
@@ -1104,9 +1094,7 @@ describe('HR ESS authorization proof', () => {
       }),
     ]);
     expect(explicitReleases.every((response) => response.statusCode === 200)).toBe(true);
-    expect(
-      explicitReleases.every((response) => response.json().payslip.status === 'RELEASED'),
-    ).toBe(true);
+    expect(explicitReleases.every((response) => response.json().payslip.status === 'RELEASED')).toBe(true);
     expect(
       (
         await value.adminPool.query(

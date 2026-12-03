@@ -41,19 +41,11 @@ export function createIntegrationSecurityFixture(databasePrefix: string): Integr
   };
 }
 
-export function mapIntegrationSecuritySql(
-  sql: string,
-  roleNames: PlatformSecurityTestRoleNames,
-): string {
+export function mapIntegrationSecuritySql(sql: string, roleNames: PlatformSecurityTestRoleNames): string {
   return renderPlatformSecuritySqlForRoles(sql, roleNames);
 }
 
-export function integrationRoleUrl(
-  baseUrl: URL,
-  databaseName: string,
-  roleName: string,
-  password: string,
-): string {
+export function integrationRoleUrl(baseUrl: URL, databaseName: string, roleName: string, password: string): string {
   const url = new URL(baseUrl);
   url.pathname = `/${databaseName}`;
   url.username = roleName;

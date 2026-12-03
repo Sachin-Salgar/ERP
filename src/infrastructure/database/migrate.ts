@@ -18,11 +18,9 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
     (await tableExists(client, 'platform_memberships')) &&
     (await tableExists(client, 'audit_events')) &&
     (await functionExists(client, 'platform_update_tenant_status(uuid,text)')) &&
-    (
-      (await policyExists(client, 'audit_events', 'audit_events_context_visibility_policy')) ||
+    ((await policyExists(client, 'audit_events', 'audit_events_context_visibility_policy')) ||
       ((await policyExists(client, 'audit_events', 'audit_events_tenant_context_policy')) &&
-        (await policyExists(client, 'audit_events', 'audit_events_platform_context_policy')))
-    ),
+        (await policyExists(client, 'audit_events', 'audit_events_platform_context_policy')))),
   '0001_customer_master': (client) => tableExists(client, 'customers'),
   '0002_sales': (client) => tableExists(client, 'sales_quotations'),
   '0003_inventory': (client) => tableExists(client, 'inventory_items'),
@@ -237,9 +235,7 @@ export async function assertMigrationsApplied(client: Pick<Client, 'query'>): Pr
     .sort();
   const unjournaledMigrations = sqlMigrationTags.filter((tag) => !journalTags.has(tag));
   if (unjournaledMigrations.length > 0) {
-    throw new Error(
-      `Migration SQL file(s) are not registered in _journal.json: ${unjournaledMigrations.join(', ')}`,
-    );
+    throw new Error(`Migration SQL file(s) are not registered in _journal.json: ${unjournaledMigrations.join(', ')}`);
   }
 
   const expectedHashes = journalEntries.map(({ tag }) => {
@@ -254,9 +250,7 @@ export async function assertMigrationsApplied(client: Pick<Client, 'query'>): Pr
     throw new Error('Database migration history is missing; the schema is not ready to skip migrations.');
   }
 
-  const appliedMigrations = await client.query<{ hash: string }>(
-    `SELECT hash FROM public."${MIGRATION_TABLE}"`,
-  );
+  const appliedMigrations = await client.query<{ hash: string }>(`SELECT hash FROM public."${MIGRATION_TABLE}"`);
   const appliedHashes = new Set(appliedMigrations.rows.map(({ hash }) => hash));
   const missingCount = expectedHashes.filter((hash) => !appliedHashes.has(hash)).length;
   if (missingCount > 0) {

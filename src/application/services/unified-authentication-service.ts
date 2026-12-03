@@ -83,8 +83,7 @@ function makeSnapshot(
 } {
   const offered = [...resolved.contexts].sort(compareUsableLoginContexts).map((context) => {
     const existing = existingReferences?.find(
-      (reference) =>
-        reference.contextType === context.contextType && reference.contextId === context.contextId,
+      (reference) => reference.contextType === context.contextType && reference.contextId === context.contextId,
     );
     return {
       context,
@@ -218,7 +217,8 @@ export class UnifiedAuthenticationService {
       return {
         resolution: 'ZERO',
         failureTenantId: failedTenant?.tenantId,
-        reason: failedState?.lockedUntil && failedState.lockedUntil.getTime() > Date.now() ? 'ACCOUNT_LOCKED' : undefined,
+        reason:
+          failedState?.lockedUntil && failedState.lockedUntil.getTime() > Date.now() ? 'ACCOUNT_LOCKED' : undefined,
       } as UnifiedLoginResult & { reason?: string };
     }
     await this.repository.resetFailedIdentityLogin?.(credential.identityId);
@@ -252,10 +252,7 @@ export class UnifiedAuthenticationService {
     };
   }
 
-  async selectContext(
-    pendingSelectionToken: string,
-    contextRef: string,
-  ): Promise<UnifiedLoginResult> {
+  async selectContext(pendingSelectionToken: string, contextRef: string): Promise<UnifiedLoginResult> {
     const parsed = splitChallengeToken(pendingSelectionToken);
     if (!parsed) return { resolution: 'ZERO' };
     const consumed = await this.repository.consumePendingLoginChallenge(
@@ -269,8 +266,7 @@ export class UnifiedAuthenticationService {
     const offeredContext = consumed.contextSnapshot.contexts.find((context) => context.contextRef === contextRef);
     if (!offeredContext) return { resolution: 'ZERO' };
     const selected = resolved.contexts.find(
-      (context) =>
-        context.contextType === offeredContext.contextType && context.contextId === offeredContext.contextId,
+      (context) => context.contextType === offeredContext.contextType && context.contextId === offeredContext.contextId,
     );
     if (
       !selected ||

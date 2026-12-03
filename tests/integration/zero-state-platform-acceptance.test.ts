@@ -161,16 +161,7 @@ describe('fresh zero-state platform acceptance', () => {
       `SELECT permission_key
        FROM permissions
        WHERE permission_key = ANY($1::text[])`,
-      [
-        [
-          'tenant.manage',
-          'branch.manage',
-          'user.manage',
-          'role.manage',
-          'permission.manage',
-          'session.manage',
-        ],
-      ],
+      [['tenant.manage', 'branch.manage', 'user.manage', 'role.manage', 'permission.manage', 'session.manage']],
     );
     expect(retiredPermissions.rows).toEqual([]);
     const sessionColumn = await setupPool.query(
@@ -218,12 +209,13 @@ describe('fresh zero-state platform acceptance', () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await setupPool.query(`UPDATE platform_roles SET code = 'platform_owner' WHERE code LIKE 'platform_owner_missing_%'`);
+      await setupPool.query(
+        `UPDATE platform_roles SET code = 'platform_owner' WHERE code LIKE 'platform_owner_missing_%'`,
+      );
     }
-    const failedIdentity = await setupPool.query(
-      `SELECT 1 FROM auth_login_identifiers WHERE identifier = $1::citext`,
-      [failedEmail],
-    );
+    const failedIdentity = await setupPool.query(`SELECT 1 FROM auth_login_identifiers WHERE identifier = $1::citext`, [
+      failedEmail,
+    ]);
     expect(failedIdentity.rowCount).toBe(0);
     const failedMembership = await setupPool.query(
       `SELECT 1 FROM platform_memberships m JOIN identities i ON i.id = m.identity_id
@@ -288,10 +280,9 @@ describe('fresh zero-state platform acceptance', () => {
     expect(platformLogin.statusCode, platformLogin.body).toBe(200);
     const platformToken = platformLogin.json().accessToken as string;
     const platformSessionId = app!.jwtTokenService.verifyAccessToken(platformToken).sessionId;
-    const tenantRolePlatformSessionRead = await appPool!.query(
-      'SELECT id FROM user_sessions WHERE id = $1',
-      [platformSessionId],
-    );
+    const tenantRolePlatformSessionRead = await appPool!.query('SELECT id FROM user_sessions WHERE id = $1', [
+      platformSessionId,
+    ]);
     expect(tenantRolePlatformSessionRead.rows).toEqual([]);
     const tenantRolePlatformSessionUpdate = await appPool!.query(
       'UPDATE user_sessions SET last_activity_at = NOW() WHERE id = $1 RETURNING id',
@@ -334,10 +325,7 @@ describe('fresh zero-state platform acceptance', () => {
     const revokedPlatformSession = await setupPool.query<{
       is_active: boolean;
       termination_reason: string | null;
-    }>(
-      'SELECT is_active, termination_reason FROM user_sessions WHERE id = $1',
-      [platformSessionId],
-    );
+    }>('SELECT is_active, termination_reason FROM user_sessions WHERE id = $1', [platformSessionId]);
     expect(revokedPlatformSession.rows[0]).toMatchObject({
       is_active: false,
       termination_reason: 'refresh_token_reuse',
@@ -422,13 +410,15 @@ describe('fresh zero-state platform acceptance', () => {
     const tenantToken = tenantLogin.json().accessToken as string;
     // Tenant-scoped identities must not be able to call platform tenant provisioning.
     expect(
-      (await request('POST', '/api/v1/tenants', tenantToken, {
-        name: `Unauthorized tenant ${suffix}`,
-        subdomain: `unauthorized-${suffix}`,
-        slug: `unauthorized-${suffix}`,
-        administrator: { username: `unauthorized-${suffix}`, email: `unauthorized-${suffix}@example.com`, password },
-        branch: { name: 'Unauthorized branch' },
-      })).statusCode,
+      (
+        await request('POST', '/api/v1/tenants', tenantToken, {
+          name: `Unauthorized tenant ${suffix}`,
+          subdomain: `unauthorized-${suffix}`,
+          slug: `unauthorized-${suffix}`,
+          administrator: { username: `unauthorized-${suffix}`, email: `unauthorized-${suffix}@example.com`, password },
+          branch: { name: 'Unauthorized branch' },
+        })
+      ).statusCode,
     ).toBe(404);
     const tenantAdminRole = await setupPool!.query<{ id: string }>(
       `SELECT id FROM roles WHERE tenant_id = $1 AND code = 'tenant_admin' AND is_deleted = false LIMIT 1`,
@@ -460,7 +450,9 @@ describe('fresh zero-state platform acceptance', () => {
     const platformCustomers = await request('GET', '/api/v1/customers', reauthenticatedPlatformToken);
     expect(platformCustomers.statusCode).not.toBe(200);
     expect((await request('GET', '/api/v1/inventory/items', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
-    expect((await request('GET', '/api/v1/sales/reports/document-summary', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
+    expect(
+      (await request('GET', '/api/v1/sales/reports/document-summary', reauthenticatedPlatformToken)).statusCode,
+    ).not.toBe(200);
     expect((await request('GET', '/api/v1/purchases', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
     const tenantAToken = tenantToken;
     const tenantId = tenantLogin.json().user.tenantId as string;
@@ -474,11 +466,7 @@ describe('fresh zero-state platform acceptance', () => {
       headers: { authorization: `Bearer ${tenantAToken}`, 'x-tenant-id': tenantB },
     });
     expect(headerSpoof.statusCode).toBe(200);
-    expect(
-      headerSpoof
-        .json()
-        .customers.every((entry: { tenantId: string }) => entry.tenantId === tenantId),
-    ).toBe(true);
+    expect(headerSpoof.json().customers.every((entry: { tenantId: string }) => entry.tenantId === tenantId)).toBe(true);
     const alteredJwt = `${tenantAToken.slice(0, -1)}${tenantAToken.endsWith('a') ? 'b' : 'a'}`;
     expect((await request('GET', '/api/v1/customers', alteredJwt)).statusCode).toBe(401);
 
@@ -502,10 +490,9 @@ describe('fresh zero-state platform acceptance', () => {
     expect((await request('GET', '/api/v1/platform/tenants', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
     expect((await request('GET', '/api/v1/customers', tenantAToken)).statusCode).toBe(200);
 
-    const rollbackTenant = await setupPool.query<{ name: string }>(
-      'SELECT name FROM tenants WHERE id = $1',
-      [tenantId],
-    );
+    const rollbackTenant = await setupPool.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [
+      tenantId,
+    ]);
     const originalTenantName = rollbackTenant.rows[0]?.name;
     if (!originalTenantName) throw new Error('Zero-state rollback fixture tenant is missing.');
 
@@ -529,10 +516,9 @@ describe('fresh zero-state platform acceptance', () => {
         );
       }),
     ).rejects.toThrow();
-    const rolledBackTenant = await setupPool.query<{ name: string }>(
-      'SELECT name FROM tenants WHERE id = $1',
-      [tenantId],
-    );
+    const rolledBackTenant = await setupPool.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [
+      tenantId,
+    ]);
     expect(rolledBackTenant.rows[0]?.name).toBe(originalTenantName);
   });
 });

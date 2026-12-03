@@ -117,7 +117,9 @@ describe('OrderService', () => {
     expect(audit.actions).toEqual(['order.confirmed']);
 
     repository.value = record('DRAFT');
-    await expect(service.update(context, repository.value.id, { notes: 'Updated', expectedVersion: 1 })).resolves.toMatchObject({
+    await expect(
+      service.update(context, repository.value.id, { notes: 'Updated', expectedVersion: 1 }),
+    ).resolves.toMatchObject({
       notes: 'Updated',
       versionNumber: 2,
     });
@@ -133,9 +135,9 @@ describe('OrderService', () => {
       new Audit(),
       { runInTransaction: async <T>(callback: () => Promise<T>) => callback() },
     );
-    await expect(staleService.update(context, staleRepository.value.id, { notes: 'Stale', expectedVersion: 1 })).rejects.toBeInstanceOf(
-      ConflictError,
-    );
+    await expect(
+      staleService.update(context, staleRepository.value.id, { notes: 'Stale', expectedVersion: 1 }),
+    ).rejects.toBeInstanceOf(ConflictError);
 
     repository.value = record('CONFIRMED');
     await expect(service.transition(context, repository.value.id, 'CONFIRMED', 1)).rejects.toBeInstanceOf(
@@ -166,12 +168,9 @@ describe('OrderService', () => {
     const { service, repository } = createService();
     repository.value = { ...record('DRAFT'), versionNumber: 2 };
 
-    await expect(
-      service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
-    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
     expect(repository.transitionCalls).toBe(0);
   });
-
-
 });
-

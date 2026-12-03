@@ -1,10 +1,7 @@
 import { Client } from 'pg';
 
 import { loadLocalEnvironment } from '../../src/config/environment.js';
-import {
-  resolveIntegrationTarget,
-  type IntegrationTarget,
-} from './integration-target.js';
+import { resolveIntegrationTarget, type IntegrationTarget } from './integration-target.js';
 
 export type IntegrationCleanupClient = Pick<Client, 'connect' | 'query' | 'end'>;
 
@@ -15,13 +12,7 @@ type IntegrationCleanupDependencies = {
 
 const systemIdentifierQuery = 'SELECT system_identifier FROM pg_control_system()';
 const protectedDatabaseNames = new Set(['newerp', 'newerp_test']);
-const protectedRoleNames = new Set([
-  'postgres',
-  'erp',
-  'erp_app',
-  'erp_platform_executor',
-  'erp_procedure_owner',
-]);
+const protectedRoleNames = new Set(['postgres', 'erp', 'erp_app', 'erp_platform_executor', 'erp_procedure_owner']);
 
 export function quotePostgresIdentifier(identifier: string): string {
   if (!identifier || identifier.includes('\0')) {
@@ -50,8 +41,7 @@ export async function withVerifiedIntegrationAdminCleanup<T>(
   const target = resolveIntegrationTarget(dependencies.env ?? process.env);
   const createClient =
     dependencies.createClient ??
-    ((connectionString: string) =>
-      new Client({ connectionString, ssl: false, connectionTimeoutMillis: 5000 }));
+    ((connectionString: string) => new Client({ connectionString, ssl: false, connectionTimeoutMillis: 5000 }));
   const client = createClient(target.adminUrl.toString());
   let connected = false;
 
@@ -60,7 +50,9 @@ export async function withVerifiedIntegrationAdminCleanup<T>(
       await client.connect();
       connected = true;
     } catch {
-      throw new Error('Integration cleanup aborted because the validated administrative connection could not be established.');
+      throw new Error(
+        'Integration cleanup aborted because the validated administrative connection could not be established.',
+      );
     }
 
     let systemIdentifier: unknown;
@@ -75,7 +67,9 @@ export async function withVerifiedIntegrationAdminCleanup<T>(
       throw new Error('Integration cleanup aborted because the PostgreSQL system identifier is missing or invalid.');
     }
     if (systemIdentifier !== target.expectedSystemIdentifier) {
-      throw new Error('Integration cleanup aborted because the PostgreSQL system identifier does not match the configured target.');
+      throw new Error(
+        'Integration cleanup aborted because the PostgreSQL system identifier does not match the configured target.',
+      );
     }
 
     return await cleanup(client, target);

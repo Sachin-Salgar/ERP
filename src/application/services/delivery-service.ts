@@ -104,12 +104,7 @@ export class DeliveryService {
   async get(context: DeliveryContext, id: string) {
     await this.authorize(context, DELIVERY_PERMISSIONS.read);
     this.id(id, 'Delivery ID');
-    const delivery = await this.repository.getById(
-      context.tenantId,
-      context.branchId,
-      context.financialYearId,
-      id,
-    );
+    const delivery = await this.repository.getById(context.tenantId, context.branchId, context.financialYearId, id);
     if (!delivery) throw new NotFoundError('Delivery not found.');
     return delivery;
   }
@@ -205,9 +200,15 @@ export class DeliveryService {
       this.id(value, label);
     if (!(await this.modules.isModuleEnabled(context.tenantId, 'sales')))
       throw new ForbiddenError('Sales module is not enabled.');
-    if (this.auth.hasBranchAccess && !(await this.auth.hasBranchAccess(context.tenantId, context.userId, context.branchId)))
+    if (
+      this.auth.hasBranchAccess &&
+      !(await this.auth.hasBranchAccess(context.tenantId, context.userId, context.branchId))
+    )
       throw new ForbiddenError('User is not authorized for this branch.');
-    if (this.auth.hasFinancialYearAccess && !(await this.auth.hasFinancialYearAccess(context.tenantId, context.financialYearId, context.branchId)))
+    if (
+      this.auth.hasFinancialYearAccess &&
+      !(await this.auth.hasFinancialYearAccess(context.tenantId, context.financialYearId, context.branchId))
+    )
       throw new ForbiddenError('Financial Year is not valid for this branch.');
     if (!(await this.auth.hasPermission(context.tenantId, context.userId, permission)))
       throw new ForbiddenError('Insufficient delivery permission.');

@@ -49,12 +49,19 @@ const permissions = [
 ];
 
 function seed(name: string, suffix: string) {
-  const slug = `${name}-${suffix}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 55);
+  const slug = `${name}-${suffix}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 55);
   return {
     tenant: { name, displayName: name, subdomain: slug, slug, timezone: 'UTC', currency: 'USD', locale: 'en_US' },
     Tenant: { code: `HR${suffix}`.slice(0, 18), name, fiscalCalendar: 'standard' },
     branch: { code: `HRB${suffix}`.slice(0, 15), name: 'HR Branch', city: 'Pune', country: 'IN' },
-    administrator: { username: `hr-${suffix}`.slice(0, 40), email: `hr-${suffix}@example.com`, password: 'Password123!' },
+    administrator: {
+      username: `hr-${suffix}`.slice(0, 40),
+      email: `hr-${suffix}@example.com`,
+      password: 'Password123!',
+    },
     role: { code: `hr-${suffix}`.slice(0, 20), name: 'HR Admin' },
     permissions,
     subscriptionPlanName: 'Starter',
@@ -101,7 +108,13 @@ describe('HR module integration proof', () => {
     const tenantBSeed = seed('HR Tenant B', `${suffix}b`);
     const tenantA = await tenantBootstrap.bootstrapTenant(tenantASeed);
     const tenantB = await tenantBootstrap.bootstrapTenant(tenantBSeed);
-    await enableTenantModulesForFixture(pool, tenantA.tenantId, ['crm', 'sales', 'purchase', 'inventory', 'manufacturing']);
+    await enableTenantModulesForFixture(pool, tenantA.tenantId, [
+      'crm',
+      'sales',
+      'purchase',
+      'inventory',
+      'manufacturing',
+    ]);
 
     const config = parseAppConfig({
       ...process.env,
@@ -126,9 +139,7 @@ describe('HR module integration proof', () => {
     const headersB = headers(tokenB, tenantB.tenantId);
 
     expect(await app.moduleAccessService.isModuleEnabled(tenantA.tenantId, 'hr')).toBe(false);
-    expect(
-      (await app.inject({ method: 'GET', url: '/api/v1/hr/employees', headers: headersA })).statusCode,
-    ).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/hr/employees', headers: headersA })).statusCode).toBe(403);
     const employeeRowsBeforeRegistration = await adminPool.query(
       'SELECT id FROM public.hr_employees WHERE tenant_id = $1',
       [tenantA.tenantId],
@@ -296,10 +307,10 @@ describe('HR module integration proof', () => {
     expect(
       (await app.inject({ method: 'GET', url: `/api/v1/hr/employees/${employeeId}`, headers: headersA })).statusCode,
     ).toBe(403);
-    const retained = await adminPool.query(
-      'SELECT id FROM public.hr_employees WHERE tenant_id = $1 AND id = $2',
-      [tenantA.tenantId, employeeId],
-    );
+    const retained = await adminPool.query('SELECT id FROM public.hr_employees WHERE tenant_id = $1 AND id = $2', [
+      tenantA.tenantId,
+      employeeId,
+    ]);
     expect(retained.rowCount).toBe(1);
 
     const reenableA = await app.inject({ method: 'POST', url: '/api/v1/auth/modules/hr/enable', headers: headersA });

@@ -161,12 +161,7 @@ export class PostgresItemMasterRepository implements ItemRepository {
     );
   }
 
-  private async mutate(
-    tenantId: string,
-    actorUserId: string,
-    query: string,
-    values: unknown[],
-  ) {
+  private async mutate(tenantId: string, actorUserId: string, query: string, values: unknown[]) {
     return withTenantContext(
       this.pool,
       this.tenantContextKey,

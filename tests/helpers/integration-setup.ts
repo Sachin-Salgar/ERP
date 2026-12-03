@@ -19,10 +19,7 @@ export async function assertHrModuleCatalogReady(client: IntegrationSetupQueryab
     throw new Error('Integration database module catalog is missing; migration 0015 has not been applied.');
   }
 
-  const moduleCatalog = await client.query<{ code: string }>(
-    'SELECT code FROM public.modules WHERE code = $1',
-    ['hr'],
-  );
+  const moduleCatalog = await client.query<{ code: string }>('SELECT code FROM public.modules WHERE code = $1', ['hr']);
   if (moduleCatalog.rows.length !== 1) {
     throw new Error(
       'SKIP_INTEGRATION_MIGRATIONS=true requires the HR module catalog entry from migration 0015; rerun with migrations enabled against the dedicated integration database.',

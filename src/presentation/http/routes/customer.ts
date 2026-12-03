@@ -91,9 +91,13 @@ const customerRoutes: FastifyPluginAsync = async (fastify) => {
     async (request) => {
       const context = requireTenant(request);
       const customerId = requestParam(request.params, 'id') ?? '';
-      await request.server.customerService.softDelete(context, customerId, typeof request.query === 'object' && request.query !== null && 'expectedVersion' in request.query
-        ? Number((request.query as Record<string, unknown>).expectedVersion)
-        : undefined);
+      await request.server.customerService.softDelete(
+        context,
+        customerId,
+        typeof request.query === 'object' && request.query !== null && 'expectedVersion' in request.query
+          ? Number((request.query as Record<string, unknown>).expectedVersion)
+          : undefined,
+      );
       return { success: true, deleted: true };
     },
   );

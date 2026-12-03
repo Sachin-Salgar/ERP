@@ -5,7 +5,6 @@ import type { AuditLogger } from '../../src/application/contracts/audit.js';
 import type { InvoiceRecord, InvoiceRepository } from '../../src/domain/contracts/repositories.js';
 import { ConflictError, ValidationError } from '../../src/domain/errors.js';
 
-
 const context: InvoiceContext = {
   tenantId: randomUUID(),
   branchId: randomUUID(),
@@ -126,9 +125,7 @@ function createService(options: { creditDays?: number | null; customerTermsAvail
       },
       { submitSalesDocument: async () => ({ status: 'POSTED' as const, reference: 'finance-reference' }) },
       undefined,
-      options.customerTermsAvailable === false
-        ? undefined
-        : { getCreditDays: async () => creditDays },
+      options.customerTermsAvailable === false ? undefined : { getCreditDays: async () => creditDays },
     ),
   };
 }
@@ -205,12 +202,9 @@ describe('InvoiceService', () => {
     const { service, repository } = createService();
     repository.value = { ...record('DRAFT'), versionNumber: 2 };
 
-    await expect(
-      service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
-    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
     expect(repository.transitionCalls).toBe(0);
   });
-
-
 });
-

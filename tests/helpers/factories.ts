@@ -57,4 +57,3 @@ export async function expectRejectsWithCode(operation: Promise<unknown>, expecte
 
   throw new Error(`Expected operation to reject with code ${expectedCode}.`);
 }
-

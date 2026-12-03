@@ -171,49 +171,105 @@ async function main() {
     );
 
     const adminPermissions = [
-      'tenant.read', 'branch.read', 'branch.create', 'branch.update', 'branch.activate', 'branch.deactivate',
-      'user.read', 'user.create', 'user.update', 'user.activate', 'user.deactivate',
-      'role.read', 'role.create', 'role.update', 'role.activate', 'role.deactivate',
-      'role_permission.read', 'role_permission.grant', 'role_permission.revoke', 'permission.read',
+      'tenant.read',
+      'branch.read',
+      'branch.create',
+      'branch.update',
+      'branch.activate',
+      'branch.deactivate',
+      'user.read',
+      'user.create',
+      'user.update',
+      'user.activate',
+      'user.deactivate',
+      'role.read',
+      'role.create',
+      'role.update',
+      'role.activate',
+      'role.deactivate',
+      'role_permission.read',
+      'role_permission.grant',
+      'role_permission.revoke',
+      'permission.read',
       'workflow.configuration.manage',
-      'security.session.read', 'security.session.revoke', 'security.session.revoke_all',
-      'customer.read', 'customer.create', 'customer.update', 'customer.delete',
-      'hr.employee.read', 'hr.employee.create', 'hr.employee.update',
-      'hr.employee_document.read', 'hr.employee_document.create',
-      'hr.compliance_task.read', 'hr.compliance.update',
-      'hr.department.read', 'hr.department.create',
+      'security.session.read',
+      'security.session.revoke',
+      'security.session.revoke_all',
+      'customer.read',
+      'customer.create',
+      'customer.update',
+      'customer.delete',
+      'hr.employee.read',
+      'hr.employee.create',
+      'hr.employee.update',
+      'hr.employee_document.read',
+      'hr.employee_document.create',
+      'hr.compliance_task.read',
+      'hr.compliance.update',
+      'hr.department.read',
+      'hr.department.create',
       'hr.employment_history.read',
-      'hr.attendance.read', 'hr.attendance.create', 'hr.attendance.update',
-      'hr.leave_type.read', 'hr.leave_type.create',
-      'hr.leave_balance.read', 'hr.leave_balance.create',
-      'hr.leave_request.read', 'hr.leave_request.create',
-      'hr.recruitment_requisition.read', 'hr.recruitment_requisition.create',
+      'hr.attendance.read',
+      'hr.attendance.create',
+      'hr.attendance.update',
+      'hr.leave_type.read',
+      'hr.leave_type.create',
+      'hr.leave_balance.read',
+      'hr.leave_balance.create',
+      'hr.leave_request.read',
+      'hr.leave_request.create',
+      'hr.recruitment_requisition.read',
+      'hr.recruitment_requisition.create',
       'hr.recruitment_requisition.update',
-      'hr.job_opening.read', 'hr.job_opening.create',
-      'hr.candidate.read', 'hr.candidate.create',
-      'hr.application.read', 'hr.application.create',
-      'hr.candidate_screening.read', 'hr.candidate_screening.create',
-      'hr.interview.read', 'hr.interview.create',
-      'hr.interview_evaluation.read', 'hr.interview_evaluation.create',
-      'hr.job_offer.read', 'hr.job_offer.create', 'hr.job_offer.update',
-      'hr.onboarding.read', 'hr.onboarding.create',
-      'hr.salary_structure.read', 'hr.salary_structure.create',
-      'hr.employee_salary.read', 'hr.employee_salary.create',
-      'hr.payroll_period.read', 'hr.payroll_period.create',
-      'hr.payroll_run.read', 'hr.payroll_run.create', 'hr.payroll_run.update',
-      'hr.payslip.read', 'hr.payslip.update', 'hr.payroll.calculate', 'hr.payroll.close',
-      'hr.payroll.payslip.release', 'hr.payroll.payslip.release_policy.update',
+      'hr.job_opening.read',
+      'hr.job_opening.create',
+      'hr.candidate.read',
+      'hr.candidate.create',
+      'hr.application.read',
+      'hr.application.create',
+      'hr.candidate_screening.read',
+      'hr.candidate_screening.create',
+      'hr.interview.read',
+      'hr.interview.create',
+      'hr.interview_evaluation.read',
+      'hr.interview_evaluation.create',
+      'hr.job_offer.read',
+      'hr.job_offer.create',
+      'hr.job_offer.update',
+      'hr.onboarding.read',
+      'hr.onboarding.create',
+      'hr.salary_structure.read',
+      'hr.salary_structure.create',
+      'hr.employee_salary.read',
+      'hr.employee_salary.create',
+      'hr.payroll_period.read',
+      'hr.payroll_period.create',
+      'hr.payroll_run.read',
+      'hr.payroll_run.create',
+      'hr.payroll_run.update',
+      'hr.payslip.read',
+      'hr.payslip.update',
+      'hr.payroll.calculate',
+      'hr.payroll.close',
+      'hr.payroll.payslip.release',
+      'hr.payroll.payslip.release_policy.update',
     ];
     const limitedPermissions = ['branch.read', 'user.read'];
     for (const permissionKey of [...new Set([...adminPermissions, ...limitedPermissions])]) {
       const [resource, action] = permissionKey.split('.');
-      const moduleCode =
-        permissionKey.startsWith('hr.') ? 'hr' :
-        permissionKey.startsWith('workflow.') ? 'workflow' :
-        resource === 'tenant' ? 'tenant-configuration' :
-        resource === 'user' ? 'user-management' :
-        resource === 'branch' ? 'branch' :
-        resource === 'customer' ? 'crm' : 'security';
+      const moduleCode = permissionKey.startsWith('hr.')
+        ? 'hr'
+        : permissionKey.startsWith('workflow.')
+          ? 'workflow'
+          : resource === 'tenant'
+            ? 'tenant-configuration'
+            : resource === 'user'
+              ? 'user-management'
+              : resource === 'branch'
+                ? 'branch'
+                : resource === 'customer'
+                  ? 'crm'
+                  : 'security';
       await client.query(
         `INSERT INTO permissions (id, module_code, resource, action, scope, permission_key, display_name, description, is_system)
          VALUES ($1, $2, $3, $4, 'tenant', $5, $5, $6, false)

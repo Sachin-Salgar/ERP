@@ -3,6 +3,7 @@ name: investigate
 description: Investigate an ERP task without changing files
 disable-model-invocation: true
 ---
+
 # Investigate ERP Task
 
 Investigate the user's request using the repository-aware workflow.

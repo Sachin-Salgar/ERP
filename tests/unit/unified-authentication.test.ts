@@ -158,12 +158,11 @@ describe('unified authentication', () => {
     expect(repository.createPlatformSession).not.toHaveBeenCalled();
     expect(tenantAuthenticationService.authenticateTenantContext).not.toHaveBeenCalled();
     expect(repository.resolveUsableLoginContexts).toHaveBeenCalledWith(identityId);
-    expect(repository.createPendingLoginChallenge.mock.calls[0][0].contextSnapshot.contexts.map(
-      (context: { contextType: string; contextId: string }) => `${context.contextType}:${context.contextId}`,
-    )).toEqual([
-      `platform:${platformMembershipId}`,
-      `tenant:${tenantMembershipId}`,
-    ]);
+    expect(
+      repository.createPendingLoginChallenge.mock.calls[0][0].contextSnapshot.contexts.map(
+        (context: { contextType: string; contextId: string }) => `${context.contextType}:${context.contextId}`,
+      ),
+    ).toEqual([`platform:${platformMembershipId}`, `tenant:${tenantMembershipId}`]);
     expect(repository.createPendingLoginChallenge.mock.calls[0][0].contextSnapshot.contexts[1]).toMatchObject({
       userId: tenantContext().userId,
       userSecurityVersion: tenantContext().userSecurityVersion,
@@ -201,7 +200,14 @@ describe('unified authentication', () => {
     const contextRef = login.contexts!.find((context) => context.type === 'tenant')!.contextRef;
     expect((await service.selectContext(`${login.pendingSelectionToken}x`, contextRef)).resolution).toBe('ZERO');
     expect((await service.selectContext(login.pendingSelectionToken!, 'not-a-reference')).resolution).toBe('ZERO');
-    expect((await service.selectContext(login.pendingSelectionToken!, Buffer.from(`tenant:${platformMembershipId}`, 'utf8').toString('base64url'))).resolution).toBe('ZERO');
+    expect(
+      (
+        await service.selectContext(
+          login.pendingSelectionToken!,
+          Buffer.from(`tenant:${platformMembershipId}`, 'utf8').toString('base64url'),
+        )
+      ).resolution,
+    ).toBe('ZERO');
   });
 
   it('fails closed when authoritative contexts change after challenge creation', async () => {

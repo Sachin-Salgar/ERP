@@ -40,4 +40,3 @@ export async function withRollbackTransaction<T>(
 export async function closeIntegrationPool(pool: Pool | undefined): Promise<void> {
   if (pool) await pool.end();
 }
-

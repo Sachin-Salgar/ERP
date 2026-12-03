@@ -56,14 +56,9 @@ describe('HR domain validation rules', () => {
       ),
     ).toThrow('Cannot transition employee status from TERMINATED to ACTIVE');
 
-    expect(() =>
-      validateHrUpdatePayload(
-        'attendance',
-        { finalized: true },
-        { status: 'ABSENT' },
-        uuidV7(),
-      ),
-    ).toThrow('Finalized attendance records cannot be modified');
+    expect(() => validateHrUpdatePayload('attendance', { finalized: true }, { status: 'ABSENT' }, uuidV7())).toThrow(
+      'Finalized attendance records cannot be modified',
+    );
   });
 
   it('validates recruitment, attendance correction, leave, and payroll payloads', () => {
@@ -119,12 +114,7 @@ describe('HR domain validation rules', () => {
 
   it('prevents editing finalized workflow-managed HR records', () => {
     expect(() =>
-      validateHrUpdatePayload(
-        'leaveRequests',
-        { status: 'APPROVED' },
-        { reason: 'Edit after approval' },
-        uuidV7(),
-      ),
+      validateHrUpdatePayload('leaveRequests', { status: 'APPROVED' }, { reason: 'Edit after approval' }, uuidV7()),
     ).toThrow('cannot be edited');
   });
 

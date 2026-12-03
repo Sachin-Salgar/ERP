@@ -47,25 +47,31 @@ describe('HR Authorization and Branch-Scope Proof', () => {
 
     // Missing HR permission denied for sensitive employee & payroll endpoints
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: '/api/v1/hr/employees',
-        headers: headers(missingToken, value.missing.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/employees',
+          headers: headers(missingToken, value.missing.tenantId),
+        })
+      ).statusCode,
     ).toBe(403);
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: '/api/v1/hr/payslips',
-        headers: headers(missingToken, value.missing.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/payslips',
+          headers: headers(missingToken, value.missing.tenantId),
+        })
+      ).statusCode,
     ).toBe(403);
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: '/api/v1/hr/employeeSalary',
-        headers: headers(missingToken, value.missing.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/employeeSalary',
+          headers: headers(missingToken, value.missing.tenantId),
+        })
+      ).statusCode,
     ).toBe(403);
 
     // Create Branch A1 employee and sensitive salary / leave / loan / reimbursement / correction records
@@ -161,35 +167,41 @@ describe('HR Authorization and Branch-Scope Proof', () => {
 
     // Cross-tenant read & update denied
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: `/api/v1/hr/employees/${empA1Id}`,
-        headers: headers(tokenB, hrAdminB.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: `/api/v1/hr/employees/${empA1Id}`,
+          headers: headers(tokenB, hrAdminB.tenantId),
+        })
+      ).statusCode,
     ).toBe(404);
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: `/api/v1/hr/employeeSalary/${empSalaryId}`,
-        headers: headers(tokenB, hrAdminB.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: `/api/v1/hr/employeeSalary/${empSalaryId}`,
+          headers: headers(tokenB, hrAdminB.tenantId),
+        })
+      ).statusCode,
     ).toBe(404);
 
     // Cross-tenant create referencing Tenant A's employee_id fails
     expect(
-      (await value.app.inject({
-        method: 'POST',
-        url: '/api/v1/hr/payrollLoans',
-        headers: headers(tokenB, hrAdminB.tenantId),
-        payload: {
-          employee_id: empA1Id,
-          loan_type: 'ADVANCE',
-          principal: 1000,
-          installment_amount: 100,
-          outstanding: 1000,
-          start_date: '2026-05-01',
-        },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: '/api/v1/hr/payrollLoans',
+          headers: headers(tokenB, hrAdminB.tenantId),
+          payload: {
+            employee_id: empA1Id,
+            loan_type: 'ADVANCE',
+            principal: 1000,
+            installment_amount: 100,
+            outstanding: 1000,
+            start_date: '2026-05-01',
+          },
+        })
+      ).statusCode,
     ).toBe(404);
 
     // Switch Tenant A user to authorized Branch A2
@@ -205,76 +217,91 @@ describe('HR Authorization and Branch-Scope Proof', () => {
        VALUES ($1, $2, $3, 'HR Branch A2', 'active', false, false, 'Bengaluru', 'IN', 'UTC')`,
       [branchA2Id, hrAdminA.tenantId, `HRA2-${branchA2Id.slice(0, 8)}`],
     );
-    await value.adminPool.query(
-      `INSERT INTO user_branch_access (tenant_id, user_id, branch_id) VALUES ($1, $2, $3)`,
-      [hrAdminA.tenantId, hrAdminA.userId, branchA2Id],
-    );
+    await value.adminPool.query(`INSERT INTO user_branch_access (tenant_id, user_id, branch_id) VALUES ($1, $2, $3)`, [
+      hrAdminA.tenantId,
+      hrAdminA.userId,
+      branchA2Id,
+    ]);
     await value.adminPool.query(`UPDATE financial_years SET branch_id = $1 WHERE id = $2 AND tenant_id = $3`, [
       branchA2Id,
       fyA2Id,
       hrAdminA.tenantId,
     ]);
     expect(
-      (await value.app.inject({
-        method: 'POST',
-        url: '/api/v1/auth/context/branch',
-        headers: headers(tokenA, hrAdminA.tenantId),
-        payload: { branchId: branchA2Id, financialYearId: fyA2Id },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/context/branch',
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload: { branchId: branchA2Id, financialYearId: fyA2Id },
+        })
+      ).statusCode,
     ).toBe(200);
 
     // Authorized Branch A2 user cannot read/update/delete Branch A1 employee, salary, loan, or requisition
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: `/api/v1/hr/employees/${empA1Id}`,
-        headers: headers(tokenA, hrAdminA.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: `/api/v1/hr/employees/${empA1Id}`,
+          headers: headers(tokenA, hrAdminA.tenantId),
+        })
+      ).statusCode,
     ).toBe(404);
     expect(
-      (await value.app.inject({
-        method: 'PATCH',
-        url: `/api/v1/hr/employees/${empA1Id}`,
-        headers: headers(tokenA, hrAdminA.tenantId),
-        payload: { first_name: 'Tampered' },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'PATCH',
+          url: `/api/v1/hr/employees/${empA1Id}`,
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload: { first_name: 'Tampered' },
+        })
+      ).statusCode,
     ).toBe(404);
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: `/api/v1/hr/employeeSalary/${empSalaryId}`,
-        headers: headers(tokenA, hrAdminA.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: `/api/v1/hr/employeeSalary/${empSalaryId}`,
+          headers: headers(tokenA, hrAdminA.tenantId),
+        })
+      ).statusCode,
     ).toBe(404);
     expect(
-      (await value.app.inject({
-        method: 'PATCH',
-        url: `/api/v1/hr/payrollLoans/${loanId}`,
-        headers: headers(tokenA, hrAdminA.tenantId),
-        payload: { principal: 99999 },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'PATCH',
+          url: `/api/v1/hr/payrollLoans/${loanId}`,
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload: { principal: 99999 },
+        })
+      ).statusCode,
     ).toBe(404);
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: `/api/v1/hr/requisitions/${requisitionId}`,
-        headers: headers(tokenA, hrAdminA.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: `/api/v1/hr/requisitions/${requisitionId}`,
+          headers: headers(tokenA, hrAdminA.tenantId),
+        })
+      ).statusCode,
     ).toBe(404);
 
     // Attempting to create employee-scoped record in Branch A2 for Branch A1's employee fails
     expect(
-      (await value.app.inject({
-        method: 'POST',
-        url: '/api/v1/hr/payrollReimbursements',
-        headers: headers(tokenA, hrAdminA.tenantId),
-        payload: {
-          employee_id: empA1Id,
-          category: 'TRAVEL',
-          amount: 500,
-          description: 'Cross-branch attempt',
-        },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: '/api/v1/hr/payrollReimbursements',
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload: {
+            employee_id: empA1Id,
+            category: 'TRAVEL',
+            amount: 500,
+            description: 'Cross-branch attempt',
+          },
+        })
+      ).statusCode,
     ).toBe(404);
 
     // Authorized create in Branch A2 succeeds
@@ -382,33 +409,39 @@ describe('HR Authorization and Branch-Scope Proof', () => {
     const xbSuffix = uuidV7().slice(0, 8);
     const crossBranchEmail = `xbranch.${xbSuffix}@example.com`;
     expect(
-      (await value.app.inject({
-        method: 'POST',
-        url: `/api/v1/hr/employees/${empA1Id}/grant-access`,
-        headers: headers(tokenA, hrAdminA.tenantId),
-        payload: { username: `xb.${xbSuffix}`, email: crossBranchEmail, password: grantPassword },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/employees/${empA1Id}/grant-access`,
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload: { username: `xb.${xbSuffix}`, email: crossBranchEmail, password: grantPassword },
+        })
+      ).statusCode,
     ).toBe(404);
     expect(
-      (await value.app.inject({
-        method: 'POST',
-        url: `/api/v1/hr/employees/${rollbackEmpId}/grant-access`,
-        headers: headers(tokenA, hrAdminA.tenantId),
-        payload: {
-          username: `xb2.${xbSuffix}`,
-          email: crossBranchEmail,
-          password: grantPassword,
-          defaultBranchId: hrAdminA.branchId,
-        },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/employees/${rollbackEmpId}/grant-access`,
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload: {
+            username: `xb2.${xbSuffix}`,
+            email: crossBranchEmail,
+            password: grantPassword,
+            defaultBranchId: hrAdminA.branchId,
+          },
+        })
+      ).statusCode,
     ).toBe(403);
     expect(
-      (await value.app.inject({
-        method: 'POST',
-        url: `/api/v1/hr/employees/${rollbackEmpId}/grant-access`,
-        headers: headers(tokenB, hrAdminB.tenantId),
-        payload: { username: `xt.${xbSuffix}`, email: crossBranchEmail, password: grantPassword },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: `/api/v1/hr/employees/${rollbackEmpId}/grant-access`,
+          headers: headers(tokenB, hrAdminB.tenantId),
+          payload: { username: `xt.${xbSuffix}`, email: crossBranchEmail, password: grantPassword },
+        })
+      ).statusCode,
     ).toBe(404);
     expect(
       (
@@ -502,12 +535,14 @@ describe('HR Authorization and Branch-Scope Proof', () => {
 
     // Same-tenant candidate + approved requisition succeeds
     expect(
-      (await value.app.inject({
-        method: 'POST',
-        url: '/api/v1/hr/applications',
-        headers: headers(tokenA, hrAdminA.tenantId),
-        payload: { candidate_id: candAId, requisition_id: reqA2Id },
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: '/api/v1/hr/applications',
+          headers: headers(tokenA, hrAdminA.tenantId),
+          payload: { candidate_id: candAId, requisition_id: reqA2Id },
+        })
+      ).statusCode,
     ).toBe(200);
 
     // Cross-tenant candidate, cross-tenant requisition, and nonexistent candidate all fail & persist 0 rows
@@ -517,12 +552,14 @@ describe('HR Authorization and Branch-Scope Proof', () => {
       { candidate_id: uuidV7(), requisition_id: reqA2Id },
     ]) {
       expect(
-        (await value.app.inject({
-          method: 'POST',
-          url: '/api/v1/hr/applications',
-          headers: headers(tokenA, hrAdminA.tenantId),
-          payload,
-        })).statusCode,
+        (
+          await value.app.inject({
+            method: 'POST',
+            url: '/api/v1/hr/applications',
+            headers: headers(tokenA, hrAdminA.tenantId),
+            payload,
+          })
+        ).statusCode,
       ).toBe(404);
     }
     expect(
@@ -631,9 +668,9 @@ describe('HR Authorization and Branch-Scope Proof', () => {
     expect((await hrService.list(contextB, 'complianceTasks', 1, 100)).items.map((task) => task.employee_id)).toEqual([
       employeeB.json().record.id,
     ]);
-    await expect(
-      hrService.complianceSweep({ ...contextA1, branchId: unauthorizedBranchId }, 30),
-    ).rejects.toThrow('not authorized for this branch');
+    await expect(hrService.complianceSweep({ ...contextA1, branchId: unauthorizedBranchId }, 30)).rejects.toThrow(
+      'not authorized for this branch',
+    );
 
     // Revoking Branch A2 access denies subsequent Branch A2 HR reads
     await value.adminPool.query(
@@ -641,11 +678,13 @@ describe('HR Authorization and Branch-Scope Proof', () => {
       [hrAdminA.tenantId, hrAdminA.userId, branchA2Id],
     );
     expect(
-      (await value.app.inject({
-        method: 'GET',
-        url: '/api/v1/hr/employees',
-        headers: headers(tokenA, hrAdminA.tenantId),
-      })).statusCode,
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/employees',
+          headers: headers(tokenA, hrAdminA.tenantId),
+        })
+      ).statusCode,
     ).toBe(403);
   });
 });

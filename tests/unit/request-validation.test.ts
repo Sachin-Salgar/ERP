@@ -20,23 +20,24 @@ async function validationApp(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: s
 }
 
 describe('route request validation', () => {
-  it.each([
-    ['/rbac/roles', {}],
-  ] as const)('rejects invalid create body for %s before the handler', async (url, payload) => {
-    const { app, wasHandlerCalled } = await validationApp('POST', url);
-    try {
-      const response = await app.inject({
-        method: 'POST',
-        url,
-        headers: { 'content-type': 'application/json' },
-        payload: JSON.stringify(payload),
-      });
-      expect(response.statusCode).toBe(400);
-      expect(wasHandlerCalled()).toBe(false);
-    } finally {
-      await app.close();
-    }
-  });
+  it.each([['/rbac/roles', {}]] as const)(
+    'rejects invalid create body for %s before the handler',
+    async (url, payload) => {
+      const { app, wasHandlerCalled } = await validationApp('POST', url);
+      try {
+        const response = await app.inject({
+          method: 'POST',
+          url,
+          headers: { 'content-type': 'application/json' },
+          payload: JSON.stringify(payload),
+        });
+        expect(response.statusCode).toBe(400);
+        expect(wasHandlerCalled()).toBe(false);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it.each([['/rbac/roles/invalid']] as const)(
     'rejects malformed identifiers for %s before the handler',
@@ -102,4 +103,3 @@ describe('route request validation', () => {
     }
   });
 });
-

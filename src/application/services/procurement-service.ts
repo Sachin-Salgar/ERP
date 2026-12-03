@@ -218,9 +218,7 @@ export class ProcurementService {
       return {
         ...value,
         status: workflowResult.status,
-        ...(purchaseOrder
-          ? { purchaseOrder: { ...purchaseOrder, status: workflowResult.status } }
-          : {}),
+        ...(purchaseOrder ? { purchaseOrder: { ...purchaseOrder, status: workflowResult.status } } : {}),
         workflow: workflowResult,
       };
     });
@@ -456,9 +454,15 @@ export class ProcurementService {
       this.id(value, label);
     if (!(await this.modules.isModuleEnabled(c.tenantId, PROCUREMENT_MODULE_CODE)))
       throw new ForbiddenError('Procurement module is not enabled.');
-    if (this.authorization.hasBranchAccess && !(await this.authorization.hasBranchAccess(c.tenantId, c.userId, c.branchId)))
+    if (
+      this.authorization.hasBranchAccess &&
+      !(await this.authorization.hasBranchAccess(c.tenantId, c.userId, c.branchId))
+    )
       throw new ForbiddenError('User is not authorized for this branch.');
-    if (this.authorization.hasFinancialYearAccess && !(await this.authorization.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId)))
+    if (
+      this.authorization.hasFinancialYearAccess &&
+      !(await this.authorization.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId))
+    )
       throw new ForbiddenError('Financial Year is not valid for this branch.');
     if (!(await this.authorization.hasPermission(c.tenantId, c.userId, p)))
       throw new ForbiddenError('Insufficient Procurement permission.');

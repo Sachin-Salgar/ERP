@@ -3,6 +3,7 @@ name: refresh-repository-context
 description: Refresh deterministic ERP repository context before large AI tasks
 disable-model-invocation: true
 ---
+
 # Refresh Repository Context
 
 Use this workflow when repository structure or documentation may have changed, or when generated context is missing/stale.

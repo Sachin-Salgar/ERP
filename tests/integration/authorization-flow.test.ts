@@ -345,4 +345,3 @@ describe('Authorization RBAC vertical slice', () => {
     expect(staleLogin.statusCode).toBe(401);
   });
 });
-

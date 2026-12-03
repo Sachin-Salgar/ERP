@@ -16,10 +16,10 @@ export class PostgresQuotationRepository implements QuotationRepository {
       this.key,
       i.tenantId,
       async (c) => {
-        const customer = await c.query(
-          'SELECT 1 FROM customers WHERE id=$1 AND tenant_id=$2 AND is_deleted=false',
-          [i.customerId, i.tenantId],
-        );
+        const customer = await c.query('SELECT 1 FROM customers WHERE id=$1 AND tenant_id=$2 AND is_deleted=false', [
+          i.customerId,
+          i.tenantId,
+        ]);
         if (!customer.rows[0]) throw new ValidationError('Customer must belong to the active tenant.');
         const n = await c.query(
           `INSERT INTO code_counters(tenant_id,entity_type,scope_key,last_value) VALUES($1,'sales_quotation',$2,1) ON CONFLICT(tenant_id,entity_type,scope_key) DO UPDATE SET last_value=code_counters.last_value+1 RETURNING last_value`,
@@ -84,10 +84,10 @@ export class PostgresQuotationRepository implements QuotationRepository {
       this.key,
       i.tenantId,
       async (c) => {
-        const customer = await c.query(
-          'SELECT 1 FROM customers WHERE id=$1 AND tenant_id=$2 AND is_deleted=false',
-          [i.customerId, i.tenantId],
-        );
+        const customer = await c.query('SELECT 1 FROM customers WHERE id=$1 AND tenant_id=$2 AND is_deleted=false', [
+          i.customerId,
+          i.tenantId,
+        ]);
         if (!customer.rows[0]) throw new ValidationError('Customer must belong to the active tenant.');
         const r = await c.query(
           `UPDATE sales_quotations SET customer_id=$1,quotation_date=$2,valid_until=$3,notes=$4,subtotal=$5,discount_total=$6,total=$7,updated_at=now(),updated_by=$8,version_number=version_number+1 WHERE tenant_id=$9 AND branch_id=$10 AND financial_year_id=$11 AND id=$12 AND status='DRAFT' AND is_deleted=false AND version_number=$13 RETURNING ${C}`,
@@ -118,15 +118,7 @@ export class PostgresQuotationRepository implements QuotationRepository {
     return this.mutate(
       i,
       `UPDATE sales_quotations SET status=$1,updated_at=now(),updated_by=$2,version_number=version_number+1 WHERE tenant_id=$3 AND branch_id=$4 AND financial_year_id=$5 AND id=$6 AND is_deleted=false AND version_number=$7 RETURNING ${C}`,
-      [
-        i.status,
-        i.actorUserId,
-        i.tenantId,
-        i.branchId,
-        i.financialYearId,
-        i.quotationId,
-        i.expectedVersion,
-      ],
+      [i.status, i.actorUserId, i.tenantId, i.branchId, i.financialYearId, i.quotationId, i.expectedVersion],
     );
   }
   async softDelete(i: any) {

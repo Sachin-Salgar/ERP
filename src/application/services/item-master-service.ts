@@ -157,12 +157,7 @@ export class ItemMasterService {
 
   private async authorize(context: ItemMasterContext, permission: ItemMasterPermission): Promise<void> {
     this.validateContext(context);
-    if (
-      !(await this.moduleAccessService.isModuleEnabled(
-        context.tenantId,
-        ITEM_MASTER_MODULE_CODE,
-      ))
-    ) {
+    if (!(await this.moduleAccessService.isModuleEnabled(context.tenantId, ITEM_MASTER_MODULE_CODE))) {
       throw new ForbiddenError('Inventory module is not enabled for this tenant.');
     }
     if (!(await this.authorizationService.hasPermission(context.tenantId, context.userId, permission))) {

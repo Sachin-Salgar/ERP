@@ -126,16 +126,17 @@ export async function seedPlatformAdmin(
         FOR UPDATE`,
       [identityId],
     );
-    const anotherActivePlatformAdmin = activeMembershipForIdentity.rowCount === 1
-      ? { rowCount: 0 }
-      : await client.query<{ identity_id: string }>(
-          `SELECT identity_id
+    const anotherActivePlatformAdmin =
+      activeMembershipForIdentity.rowCount === 1
+        ? { rowCount: 0 }
+        : await client.query<{ identity_id: string }>(
+            `SELECT identity_id
              FROM platform_memberships
             WHERE status = 'active' AND identity_id <> $1
             LIMIT 1
             FOR UPDATE`,
-          [identityId],
-        );
+            [identityId],
+          );
     assertPlatformAdminSeedTarget({
       isNewIdentity: created,
       identityAlreadyHasActivePlatformMembership: activeMembershipForIdentity.rowCount === 1,
@@ -195,7 +196,8 @@ export async function seedPlatformAdmin(
             LIMIT 1`,
           [identityId],
         )
-      ).rows[0]?.id ?? '';
+      ).rows[0]?.id ??
+      '';
 
     if (!membershipId) throw new Error('Unable to establish platform membership.');
 

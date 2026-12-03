@@ -71,4 +71,3 @@ describe('TaxService', () => {
     await expect(missing.calculate(context, { amount: 10, asOf: '2026-09-05' })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
-

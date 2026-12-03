@@ -25,14 +25,7 @@ function createService(overrides?: {
     isModuleEnabled: vi.fn(overrides?.isModuleEnabled ?? (async () => true)),
   };
   const audit = { record: vi.fn(async () => undefined) };
-  const service = new HrService(
-    {} as Pool,
-    'app.current_tenant_id',
-    authorization,
-    modules,
-    transactionRunner,
-    audit,
-  );
+  const service = new HrService({} as Pool, 'app.current_tenant_id', authorization, modules, transactionRunner, audit);
   return { service, authorization, modules };
 }
 
@@ -62,9 +55,9 @@ describe('HR generic mutation safeguards', () => {
   it('revalidates the current branch access before HR reads', async () => {
     const { service } = createService({ hasBranchAccess: async () => false });
 
-    await expect(
-      service.list({ ...contextNoBranch, branchId: uuidV7() }, 'employees'),
-    ).rejects.toThrow('not authorized for this branch');
+    await expect(service.list({ ...contextNoBranch, branchId: uuidV7() }, 'employees')).rejects.toThrow(
+      'not authorized for this branch',
+    );
   });
 
   it('fails closed when branch context is missing for branch-scoped and employee-scoped resources', async () => {
@@ -128,12 +121,10 @@ describe('HR generic mutation safeguards', () => {
         gross: 1000,
       }),
     ).rejects.toThrow('generated through payroll calculation');
-    await expect(
-      service.update(branchContext, 'payslips', payslipId, { status: 'RELEASED' }),
-    ).rejects.toThrow('controlled release or correction operation');
-    await expect(service.remove(branchContext, 'payslips', payslipId)).rejects.toThrow(
-      'explicit withdrawal operation',
+    await expect(service.update(branchContext, 'payslips', payslipId, { status: 'RELEASED' })).rejects.toThrow(
+      'controlled release or correction operation',
     );
+    await expect(service.remove(branchContext, 'payslips', payslipId)).rejects.toThrow('explicit withdrawal operation');
   });
 
   it('does not allow generic leave-request creation to set an approval status', async () => {
@@ -154,9 +145,9 @@ describe('HR generic mutation safeguards', () => {
     await expect(
       service.create(branchContext, 'accessHistory', { employee_id: uuidV7(), action: 'GRANT' }),
     ).rejects.toThrow('append-only');
-    await expect(
-      service.update(branchContext, 'accessHistory', uuidV7(), { reason: 'tamper' }),
-    ).rejects.toThrow('append-only');
+    await expect(service.update(branchContext, 'accessHistory', uuidV7(), { reason: 'tamper' })).rejects.toThrow(
+      'append-only',
+    );
   });
 
   it('requires branch context before submitting an HR record to workflow', async () => {
@@ -177,9 +168,9 @@ describe('HR generic mutation safeguards', () => {
       workflow,
     );
 
-    await expect(
-      service.submitForApproval(contextNoBranch, 'leaveRequests', uuidV7()),
-    ).rejects.toThrow('Branch context is required');
+    await expect(service.submitForApproval(contextNoBranch, 'leaveRequests', uuidV7())).rejects.toThrow(
+      'Branch context is required',
+    );
     expect(workflow.listInstances).not.toHaveBeenCalled();
     expect(workflow.onDocumentSubmitted).not.toHaveBeenCalled();
   });

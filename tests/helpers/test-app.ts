@@ -24,4 +24,3 @@ export async function createTestApp(pool: Pool) {
 
   return createApplication(config, pool);
 }
-

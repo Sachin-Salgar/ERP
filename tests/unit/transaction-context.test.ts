@@ -80,4 +80,3 @@ describe('transaction context and tenant RLS boundary', () => {
     expect(mock.query).toHaveBeenCalledWith('ROLLBACK');
   });
 });
-

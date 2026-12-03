@@ -34,9 +34,7 @@ describe('ModuleAccessService', () => {
   it('returns enabled=true for every accessible module', async () => {
     const { service } = createService([{ rows: [moduleRow] }]);
 
-    await expect(service.listAccessibleModules('tenant-1')).resolves.toEqual([
-      { ...moduleRow, enabled: true },
-    ]);
+    await expect(service.listAccessibleModules('tenant-1')).resolves.toEqual([{ ...moduleRow, enabled: true }]);
   });
 
   it('creates a missing entitlement row when enabling a tenant module', async () => {
@@ -53,17 +51,16 @@ describe('ModuleAccessService', () => {
   it('returns enabled=true when enabling a tenant module', async () => {
     const { service } = createService([{ rows: [moduleRow] }, { rows: [{ enabled: true }] }]);
 
-    await expect(service.setTenantModule('tenant-1', 'sales', true, 'user-1')).resolves.toEqual(
-      { ...moduleRow, enabled: true },
-    );
+    await expect(service.setTenantModule('tenant-1', 'sales', true, 'user-1')).resolves.toEqual({
+      ...moduleRow,
+      enabled: true,
+    });
   });
 
   it('returns null when disabling a tenant module', async () => {
     const { service, query } = createService([{ rows: [moduleRow] }, { rows: [{ enabled: false }] }]);
 
-    await expect(
-      service.setTenantModule('tenant-1', 'sales', false, 'user-1'),
-    ).resolves.toBeNull();
+    await expect(service.setTenantModule('tenant-1', 'sales', false, 'user-1')).resolves.toBeNull();
     expect(query.mock.calls[1][0]).toContain('UPDATE tenant_modules');
   });
 
@@ -72,10 +69,9 @@ describe('ModuleAccessService', () => {
       { rows: [{ ...moduleRow, code: 'core', name: 'Core Platform', isCore: true }] },
     ]);
 
-    await expect(
-      service.setTenantModule('tenant-1', 'core', false, 'user-1'),
-    ).rejects.toThrow('Core modules cannot be disabled.');
+    await expect(service.setTenantModule('tenant-1', 'core', false, 'user-1')).rejects.toThrow(
+      'Core modules cannot be disabled.',
+    );
     expect(query).toHaveBeenCalledTimes(1);
   });
 });
-

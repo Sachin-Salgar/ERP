@@ -89,11 +89,7 @@ describe('PostgreSQL platform security boundary', () => {
         await verified.client.query(`CREATE ROLE ${quotePostgresIdentifier(roleName)} ${attributes}`);
         createdRoles.add(roleName);
       }
-      await setIntegrationTestRolePassword(
-        verified.client,
-        fixture.roleNames.migration,
-        fixture.passwords.migration,
-      );
+      await setIntegrationTestRolePassword(verified.client, fixture.roleNames.migration, fixture.passwords.migration);
       await setIntegrationTestRolePassword(
         verified.client,
         fixture.roleNames.application,
@@ -130,10 +126,7 @@ describe('PostgreSQL platform security boundary', () => {
     admin = new Pool({ connectionString: adminUrl, ssl: false });
     const client = await admin.connect();
     try {
-      await mapQuery(
-        client,
-        'GRANT erp_procedure_owner, erp_platform_executor TO erp_app WITH ADMIN OPTION',
-      );
+      await mapQuery(client, 'GRANT erp_procedure_owner, erp_platform_executor TO erp_app WITH ADMIN OPTION');
       await client.query(
         `GRANT ${quotePostgresIdentifier(fixture.reverseMembershipRole)}
          TO ${quotePostgresIdentifier(fixture.roleNames.procedureOwner)}`,
@@ -177,7 +170,9 @@ describe('PostgreSQL platform security boundary', () => {
 
       await mapQuery(client, 'GRANT SELECT, INSERT, UPDATE, DELETE ON customers TO erp_app');
       await mapQuery(client, 'ALTER FUNCTION public.platform_update_tenant_status(uuid, text) OWNER TO erp');
-      await mapQuery(client, `
+      await mapQuery(
+        client,
+        `
         CREATE OR REPLACE FUNCTION public.platform_update_tenant_status(target_tenant uuid, requested_status text)
         RETURNS void
         LANGUAGE plpgsql
@@ -188,9 +183,14 @@ describe('PostgreSQL platform security boundary', () => {
           RAISE EXCEPTION 'intentional test drift';
         END;
         $$;
-      `);
-      await mapQuery(client, 'GRANT EXECUTE ON FUNCTION public.platform_update_tenant_status(uuid, text) TO erp, erp_app');
-      await mapQuery(client,
+      `,
+      );
+      await mapQuery(
+        client,
+        'GRANT EXECUTE ON FUNCTION public.platform_update_tenant_status(uuid, text) TO erp, erp_app',
+      );
+      await mapQuery(
+        client,
         'REVOKE EXECUTE ON FUNCTION public.platform_update_tenant_status(uuid, text) FROM erp_platform_executor',
       );
       await mapQuery(client, 'GRANT erp_procedure_owner, erp_platform_executor TO erp_app WITH ADMIN OPTION');
@@ -370,8 +370,9 @@ describe('PostgreSQL platform security boundary', () => {
       { table_name: 'platform_refresh_token_history', privilege_type: 'INSERT' },
       { table_name: 'platform_refresh_token_history', privilege_type: 'SELECT' },
       { table_name: 'user_sessions', privilege_type: 'SELECT' },
-    ].sort((left, right) =>
-      left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
+    ].sort(
+      (left, right) =>
+        left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
     );
     expect(executorTables.rows).toEqual(expectedExecutorTableGrants);
 
@@ -468,21 +469,12 @@ describe('PostgreSQL platform security boundary', () => {
       {
         policyname: 'audit_events_platform_context_policy',
         cmd: 'ALL',
-        roles: [
-          fixture.roleNames.platformExecutor,
-          fixture.roleNames.procedureOwner,
-        ]
-          .sort()
-          .join(','),
+        roles: [fixture.roleNames.platformExecutor, fixture.roleNames.procedureOwner].sort().join(','),
       },
       {
         policyname: 'audit_events_tenant_context_policy',
         cmd: 'ALL',
-        roles: [
-          fixture.roleNames.application,
-          fixture.roleNames.platformExecutor,
-          fixture.roleNames.procedureOwner,
-        ]
+        roles: [fixture.roleNames.application, fixture.roleNames.platformExecutor, fixture.roleNames.procedureOwner]
           .sort()
           .join(','),
       },
@@ -494,17 +486,19 @@ describe('PostgreSQL platform security boundary', () => {
        WHERE grantee = 'erp_app'
          AND table_name = ANY($1::text[])
        ORDER BY table_name, privilege_type`,
-      [[
-        'modules',
-        'platform_membership_roles',
-        'platform_memberships',
-        'platform_permissions',
-        'platform_role_permissions',
-        'platform_roles',
-        'platform_security_policy',
-        'tenant_modules',
-        'tenants',
-      ]],
+      [
+        [
+          'modules',
+          'platform_membership_roles',
+          'platform_memberships',
+          'platform_permissions',
+          'platform_role_permissions',
+          'platform_roles',
+          'platform_security_policy',
+          'tenant_modules',
+          'tenants',
+        ],
+      ],
     );
     expect(appGlobalPrivileges.rows).toEqual([
       { table_name: 'modules', privilege_type: 'SELECT' },
@@ -520,17 +514,19 @@ describe('PostgreSQL platform security boundary', () => {
          AND privilege_type = 'UPDATE'
        ORDER BY column_name`,
     );
-    expect(appTenantUpdateColumns.rows).toEqual([
-      'currency',
-      'deleted_at',
-      'display_name',
-      'is_deleted',
-      'locale',
-      'name',
-      'status',
-      'timezone',
-      'updated_at',
-    ].map((column_name) => ({ column_name, privilege_type: 'UPDATE' })));
+    expect(appTenantUpdateColumns.rows).toEqual(
+      [
+        'currency',
+        'deleted_at',
+        'display_name',
+        'is_deleted',
+        'locale',
+        'name',
+        'status',
+        'timezone',
+        'updated_at',
+      ].map((column_name) => ({ column_name, privilege_type: 'UPDATE' })),
+    );
 
     const executor = new Pool({ connectionString: roleUrl('erp_platform_executor'), ssl: false });
     try {

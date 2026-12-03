@@ -93,10 +93,9 @@ const platformTenantRoutes: FastifyPluginAsync = async (fastify) => {
         if (!enabled && module.isCore) {
           throw new ValidationError('Core modules cannot be disabled.');
         }
-        const tenantResult = await client.query(
-          'SELECT id FROM tenants WHERE id = $1 AND is_deleted = false LIMIT 1',
-          [tenantId],
-        );
+        const tenantResult = await client.query('SELECT id FROM tenants WHERE id = $1 AND is_deleted = false LIMIT 1', [
+          tenantId,
+        ]);
         if (tenantResult.rowCount !== 1) throw new NotFoundError('Tenant not found.');
         const result = await client.query(
           `INSERT INTO tenant_modules

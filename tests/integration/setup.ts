@@ -67,7 +67,7 @@ beforeAll(async () => {
         adminConnectionClosed = true;
         await verifyIntegrationRoleConnection(target, target.testUrl, 'erp_app', identity);
         await verifyIntegrationRoleConnection(target, target.platformUrl, 'erp_platform_executor', identity);
-      }
+      },
     });
   } finally {
     if (!adminConnectionClosed) await client.end();

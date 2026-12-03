@@ -117,4 +117,3 @@ describe('machine-derived permission inventory', () => {
     expect(result.rows.find((module) => module.code === 'hr')).toMatchObject({ isCore: false, enabled: false });
   });
 });
-

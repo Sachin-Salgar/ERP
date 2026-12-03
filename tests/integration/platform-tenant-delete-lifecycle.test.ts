@@ -83,4 +83,3 @@ describe('platform tenant delete lifecycle procedure', () => {
     }
   });
 });
-

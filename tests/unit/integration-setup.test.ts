@@ -15,9 +15,7 @@ describe('integration setup migration skipping', () => {
       .mockResolvedValueOnce({ rows: [] });
     const client = { query } as unknown as Pick<Client, 'query'>;
 
-    await expect(assertHrModuleCatalogReady(client)).rejects.toThrow(
-      'HR module catalog entry from migration 0015',
-    );
+    await expect(assertHrModuleCatalogReady(client)).rejects.toThrow('HR module catalog entry from migration 0015');
     expect(query).toHaveBeenCalledTimes(2);
   });
 
@@ -25,9 +23,7 @@ describe('integration setup migration skipping', () => {
     const query = vi.fn().mockResolvedValue({ rows: [{ exists: false }] });
     const client = { query } as unknown as Pick<Client, 'query'>;
 
-    await expect(assertIntegrationSchemaReady(client)).rejects.toThrow(
-      'Database migration history is missing',
-    );
+    await expect(assertIntegrationSchemaReady(client)).rejects.toThrow('Database migration history is missing');
     expect(query).toHaveBeenCalledTimes(1);
   });
 
@@ -42,12 +38,7 @@ describe('integration setup migration skipping', () => {
       verifyRuntimeRoles: async () => void calls.push('verify-runtime-roles'),
     });
 
-    expect(calls).toEqual([
-      'assert-existing-schema-ready',
-      'establish-roles',
-      'bootstrap',
-      'verify-runtime-roles',
-    ]);
+    expect(calls).toEqual(['assert-existing-schema-ready', 'establish-roles', 'bootstrap', 'verify-runtime-roles']);
   });
 
   it('does not establish roles when the skipped schema is not ready', async () => {
@@ -80,11 +71,6 @@ describe('integration setup migration skipping', () => {
       verifyRuntimeRoles: async () => void calls.push('verify-runtime-roles'),
     });
 
-    expect(calls).toEqual([
-      'establish-roles',
-      'migrate',
-      'bootstrap',
-      'verify-runtime-roles',
-    ]);
+    expect(calls).toEqual(['establish-roles', 'migrate', 'bootstrap', 'verify-runtime-roles']);
   });
 });

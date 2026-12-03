@@ -19,8 +19,7 @@ function localEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv 
     TEST_DATABASE_URL: 'postgresql://erp_app:integration-app-secret@127.0.0.1:5433/newerp_test',
     INTEGRATION_ADMIN_DATABASE_URL: 'postgresql://postgres:integration-admin-secret@127.0.0.1:5433/newerp_test',
     INTEGRATION_MIGRATION_DATABASE_URL: 'postgresql://erp:migration-secret@127.0.0.1:5433/newerp_test',
-    INTEGRATION_PLATFORM_DATABASE_URL:
-      'postgresql://erp_platform_executor:platform-secret@127.0.0.1:5433/newerp_test',
+    INTEGRATION_PLATFORM_DATABASE_URL: 'postgresql://erp_platform_executor:platform-secret@127.0.0.1:5433/newerp_test',
     SECURITY_ROLE_PASSWORD: 'integration-app-secret',
     ...overrides,
   } as NodeJS.ProcessEnv;
@@ -194,8 +193,7 @@ describe('integration PostgreSQL target validation', () => {
     expect(() =>
       resolveIntegrationTarget(
         localEnvironment({
-          INTEGRATION_ADMIN_DATABASE_URL:
-            'postgresql://postgres:integration-admin-secret@127.0.0.1:5432/newerp_test',
+          INTEGRATION_ADMIN_DATABASE_URL: 'postgresql://postgres:integration-admin-secret@127.0.0.1:5432/newerp_test',
         }),
       ),
     ).toThrow('INTEGRATION_ADMIN_DATABASE_URL must target');
@@ -214,16 +212,14 @@ describe('integration PostgreSQL target validation', () => {
     expect(() =>
       resolveIntegrationTarget(
         localEnvironment({
-          TEST_DATABASE_URL:
-            'postgresql://erp_app:integration-app-secret@127.0.0.1:5433/newerp_test?host=127.0.0.1',
+          TEST_DATABASE_URL: 'postgresql://erp_app:integration-app-secret@127.0.0.1:5433/newerp_test?host=127.0.0.1',
         }),
       ),
     ).toThrow('no connection options');
     try {
       resolveIntegrationTarget(
         localEnvironment({
-          TEST_DATABASE_URL:
-            'postgresql://erp_app:integration-app-secret@127.0.0.1:5433/newerp_test?host=127.0.0.1',
+          TEST_DATABASE_URL: 'postgresql://erp_app:integration-app-secret@127.0.0.1:5433/newerp_test?host=127.0.0.1',
         }),
       );
     } catch (error) {
@@ -233,9 +229,7 @@ describe('integration PostgreSQL target validation', () => {
   });
 
   it('rejects generic PG variables, development endpoints, and shared credentials', () => {
-    expect(() => resolveIntegrationTarget(localEnvironment({ PGHOST: '127.0.0.1' }))).toThrow(
-      'PGHOST is not accepted',
-    );
+    expect(() => resolveIntegrationTarget(localEnvironment({ PGHOST: '127.0.0.1' }))).toThrow('PGHOST is not accepted');
     expect(() =>
       resolveIntegrationTarget(
         localEnvironment({
@@ -253,17 +247,16 @@ describe('integration PostgreSQL target validation', () => {
     expect(() =>
       resolveIntegrationTarget(
         localEnvironment({
-          INTEGRATION_ADMIN_DATABASE_URL:
-            'postgresql://postgres:integration-app-secret@127.0.0.1:5433/newerp_test',
+          INTEGRATION_ADMIN_DATABASE_URL: 'postgresql://postgres:integration-app-secret@127.0.0.1:5433/newerp_test',
         }),
       ),
     ).toThrow('credentials must be separate');
   });
 
   it('rejects integration credentials reused as development container credentials', () => {
-    expect(() =>
-      resolveIntegrationTarget(localEnvironment({ POSTGRES_PASSWORD: 'platform-secret' })),
-    ).toThrow('must not be shared');
+    expect(() => resolveIntegrationTarget(localEnvironment({ POSTGRES_PASSWORD: 'platform-secret' }))).toThrow(
+      'must not be shared',
+    );
   });
 
   it('rejects a mismatched pinned cluster identifier, PostgreSQL version, or database identity', () => {

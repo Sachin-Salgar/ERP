@@ -82,20 +82,22 @@ describe('HR leave workflow decision idempotency', () => {
     let failAfterWorkflowCreation = true;
     const workflow = {
       listInstances: vi.fn(async () => instances),
-      onDocumentSubmitted: vi.fn(async (
-        _context: unknown,
-        _documentType: string,
-        _documentId: string,
-        _expectedVersion: number,
-        _operationKey: string,
-      ) => {
-        instances.unshift({ status: 'RUNNING' });
-        if (failAfterWorkflowCreation) {
-          failAfterWorkflowCreation = false;
-          throw new Error('Simulated lost workflow response after instance creation.');
-        }
-        return { status: 'RUNNING' };
-      }),
+      onDocumentSubmitted: vi.fn(
+        async (
+          _context: unknown,
+          _documentType: string,
+          _documentId: string,
+          _expectedVersion: number,
+          _operationKey: string,
+        ) => {
+          instances.unshift({ status: 'RUNNING' });
+          if (failAfterWorkflowCreation) {
+            failAfterWorkflowCreation = false;
+            throw new Error('Simulated lost workflow response after instance creation.');
+          }
+          return { status: 'RUNNING' };
+        },
+      ),
     };
     const transactionRunner = new UnitOfWork(pool);
     const service = new HrService(
@@ -136,9 +138,9 @@ describe('HR leave workflow decision idempotency', () => {
       reason: 'Annual leave',
     });
 
-    await expect(
-      service.submitForApproval(context, 'leaveRequests', leaveRequest.id),
-    ).rejects.toThrow('Simulated lost workflow response');
+    await expect(service.submitForApproval(context, 'leaveRequests', leaveRequest.id)).rejects.toThrow(
+      'Simulated lost workflow response',
+    );
     await service.submitForApproval(context, 'leaveRequests', leaveRequest.id);
     await service.submitForApproval(context, 'leaveRequests', leaveRequest.id);
     expect(workflow.onDocumentSubmitted).toHaveBeenCalledTimes(1);
@@ -192,8 +194,8 @@ describe('HR leave workflow decision idempotency', () => {
     ]);
     expect(firstPayrollDecision.status).toBe('APPROVED');
     expect(replayedPayrollDecision.status).toBe('APPROVED');
-    await expect(
-      service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'REJECTED'),
-    ).rejects.toThrow('HR record already has a different final workflow decision.');
+    await expect(service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'REJECTED')).rejects.toThrow(
+      'HR record already has a different final workflow decision.',
+    );
   });
 });

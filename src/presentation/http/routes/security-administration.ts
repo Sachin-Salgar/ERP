@@ -17,8 +17,16 @@ const auditQuery = z.object({
   action: z.string().trim().min(1).max(160).optional(),
   resourceType: z.string().trim().min(1).max(120).optional(),
   resourceId: z.string().trim().min(1).max(255).optional(),
-  from: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
-  to: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+  from: z
+    .string()
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .optional(),
+  to: z
+    .string()
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .optional(),
   correlationId: z.string().trim().min(1).max(255).optional(),
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),

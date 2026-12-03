@@ -1,8 +1,9 @@
 ---
 name: implement-feature
-description: "Implement a clear ERP feature using repository authority, existing patterns, and mandatory validation"
+description: 'Implement a clear ERP feature using repository authority, existing patterns, and mandatory validation'
 disable-model-invocation: true
 ---
+
 # Implement ERP Feature
 
 Use `.ai/workflows/feature-development.md` and the `erp-feature-development` skill when relevant.

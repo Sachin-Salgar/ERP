@@ -864,10 +864,7 @@ export function requiresBranchContext(scope: HrResourceScope): boolean {
   return scope !== 'tenant_wide';
 }
 
-export function buildHrScopePredicate(
-  scope: HrResourceScope,
-  branchParam: string,
-): string | null {
+export function buildHrScopePredicate(scope: HrResourceScope, branchParam: string): string | null {
   switch (scope) {
     case 'tenant_wide':
       return null;
@@ -1028,7 +1025,8 @@ export async function validateHrParentReferences(
       WHERE s.id = $1 AND s.tenant_id = $2`;
     if (branchId) {
       params.push(branchId);
-      sql += ' AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3) AND (v.id IS NULL OR v.branch_id IS NULL OR v.branch_id = $3)';
+      sql +=
+        ' AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3) AND (v.id IS NULL OR v.branch_id IS NULL OR v.branch_id = $3)';
     }
     const found = await client.query(sql, params);
     if (!found.rowCount) {
@@ -1060,7 +1058,8 @@ export async function validateHrParentReferences(
       WHERE rq.id = $1 AND rq.tenant_id = $2`;
     if (branchId) {
       params.push(branchId);
-      sql += ' AND (rq.branch_id = $3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3)))';
+      sql +=
+        ' AND (rq.branch_id = $3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3)))';
     }
     const found = await client.query(sql, params);
     if (!found.rowCount) {
@@ -1077,7 +1076,8 @@ export async function validateHrParentReferences(
       WHERE ap.id = $1 AND ap.tenant_id = $2`;
     if (branchId) {
       params.push(branchId);
-      sql += ' AND (rq.branch_id = $3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3)))';
+      sql +=
+        ' AND (rq.branch_id = $3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3)))';
     }
     const found = await client.query(sql, params);
     if (!found.rowCount) {
@@ -1095,7 +1095,8 @@ export async function validateHrParentReferences(
       WHERE iv.id = $1 AND iv.tenant_id = $2`;
     if (branchId) {
       params.push(branchId);
-      sql += ' AND (rq.branch_id = $3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3)))';
+      sql +=
+        ' AND (rq.branch_id = $3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3)))';
     }
     const found = await client.query(sql, params);
     if (!found.rowCount) {
@@ -1105,10 +1106,10 @@ export async function validateHrParentReferences(
 
   if (input.candidate_id !== undefined && input.candidate_id !== null) {
     const candidateId = requireValidUuid(input.candidate_id, 'candidate_id');
-    const found = await client.query(
-      'SELECT id FROM public.hr_candidates WHERE id = $1 AND tenant_id = $2',
-      [candidateId, tenantId],
-    );
+    const found = await client.query('SELECT id FROM public.hr_candidates WHERE id = $1 AND tenant_id = $2', [
+      candidateId,
+      tenantId,
+    ]);
     if (!found.rowCount) {
       throw new NotFoundError('Candidate not found.');
     }
@@ -1212,10 +1213,10 @@ export async function validateHrParentReferences(
         throw new NotFoundError('Attendance import batch not found in current branch.');
       }
     } else if (meta.table === 'hr_training_enrollments') {
-      const found = await client.query(
-        'SELECT id FROM public.hr_training_batches WHERE id = $1 AND tenant_id = $2',
-        [batchId, tenantId],
-      );
+      const found = await client.query('SELECT id FROM public.hr_training_batches WHERE id = $1 AND tenant_id = $2', [
+        batchId,
+        tenantId,
+      ]);
       if (!found.rowCount) {
         throw new NotFoundError('Training batch not found.');
       }

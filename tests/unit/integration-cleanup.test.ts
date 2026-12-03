@@ -32,11 +32,13 @@ function localEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv 
   } as NodeJS.ProcessEnv;
 }
 
-function fakeClient(options: {
-  connectError?: Error;
-  queryError?: Error;
-  identityRows?: Array<{ system_identifier?: string | null }>;
-} = {}): {
+function fakeClient(
+  options: {
+    connectError?: Error;
+    queryError?: Error;
+    identityRows?: Array<{ system_identifier?: string | null }>;
+  } = {},
+): {
   client: IntegrationCleanupClient;
   statements: string[];
   connect: ReturnType<typeof vi.fn>;

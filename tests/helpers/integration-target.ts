@@ -121,7 +121,9 @@ function configuredDatabaseUrls(env: NodeJS.ProcessEnv): Array<{ name: string; u
 function assertNoGenericPostgresEnvironment(env: NodeJS.ProcessEnv): void {
   const present = genericPostgresEnvironment.find((name) => env[name]?.trim());
   if (present) {
-    throw new Error(`${present} is not accepted for integration tests; configure the explicit integration URLs instead.`);
+    throw new Error(
+      `${present} is not accepted for integration tests; configure the explicit integration URLs instead.`,
+    );
   }
 }
 
@@ -156,18 +158,18 @@ export function resolveIntegrationTarget(env: NodeJS.ProcessEnv = process.env): 
       expectedPort !== localTarget.port ||
       expectedDatabase !== localTarget.database
     ) {
-      throw new Error('Local integration tests require 127.0.0.1:5433/newerp_test, separate from development PostgreSQL.');
+      throw new Error(
+        'Local integration tests require 127.0.0.1:5433/newerp_test, separate from development PostgreSQL.',
+      );
     }
   } else {
     const serviceHost = required('INTEGRATION_SERVICE_HOST', env);
     const servicePort = parsePort(required('INTEGRATION_SERVICE_PORT', env), 'INTEGRATION_SERVICE_PORT');
     const serviceDatabase = required('INTEGRATION_SERVICE_DATABASE', env);
-    if (
-      expectedHost !== serviceHost ||
-      expectedPort !== servicePort ||
-      expectedDatabase !== serviceDatabase
-    ) {
-      throw new Error('Integration URLs must match the explicitly configured CI PostgreSQL service endpoint and database.');
+    if (expectedHost !== serviceHost || expectedPort !== servicePort || expectedDatabase !== serviceDatabase) {
+      throw new Error(
+        'Integration URLs must match the explicitly configured CI PostgreSQL service endpoint and database.',
+      );
     }
   }
 
@@ -177,7 +179,10 @@ export function resolveIntegrationTarget(env: NodeJS.ProcessEnv = process.env): 
     required('INTEGRATION_MIGRATION_DATABASE_URL', env),
     'INTEGRATION_MIGRATION_DATABASE_URL',
   );
-  const platformUrl = parseDatabaseUrl(required('INTEGRATION_PLATFORM_DATABASE_URL', env), 'INTEGRATION_PLATFORM_DATABASE_URL');
+  const platformUrl = parseDatabaseUrl(
+    required('INTEGRATION_PLATFORM_DATABASE_URL', env),
+    'INTEGRATION_PLATFORM_DATABASE_URL',
+  );
   const urls = [
     ['TEST_DATABASE_URL', testUrl, 'erp_app'],
     ['INTEGRATION_ADMIN_DATABASE_URL', adminUrl, undefined],
@@ -214,10 +219,7 @@ export function resolveIntegrationTarget(env: NodeJS.ProcessEnv = process.env): 
   ) {
     throw new Error('Integration URLs must match the dedicated PostgreSQL instance initialization settings.');
   }
-  if (
-    env.SECURITY_ROLE_PASSWORD &&
-    env.SECURITY_ROLE_PASSWORD !== decodeURIComponent(testUrl.password)
-  ) {
+  if (env.SECURITY_ROLE_PASSWORD && env.SECURITY_ROLE_PASSWORD !== decodeURIComponent(testUrl.password)) {
     throw new Error('SECURITY_ROLE_PASSWORD must match the configured TEST_DATABASE_URL password.');
   }
 
@@ -330,7 +332,8 @@ export async function connectVerifiedIntegrationAdmin(
               (SELECT system_identifier::text FROM pg_control_system()) AS system_identifier`,
     );
     const row = result.rows[0];
-    if (!row) throw new Error('Configured integration PostgreSQL identity does not match the pinned PostgreSQL 18 target.');
+    if (!row)
+      throw new Error('Configured integration PostgreSQL identity does not match the pinned PostgreSQL 18 target.');
     const identity: IntegrationClusterInfo = {
       database: row.database,
       role: row.role,
@@ -343,10 +346,7 @@ export async function connectVerifiedIntegrationAdmin(
     return { client, identity };
   } catch (error) {
     await client.end().catch(() => undefined);
-    if (
-      error instanceof Error &&
-      error.message.startsWith('Configured integration PostgreSQL identity')
-    ) {
+    if (error instanceof Error && error.message.startsWith('Configured integration PostgreSQL identity')) {
       throw error;
     }
     throw new Error(
@@ -382,10 +382,7 @@ export async function verifyIntegrationRoleConnection(
     if (!identity) throw new Error(`${expectedRole} did not connect to the verified integration PostgreSQL cluster.`);
     assertIntegrationRoleInfo(target, expectedRole, cluster, identity);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.startsWith(`${expectedRole} did not connect`)
-    ) {
+    if (error instanceof Error && error.message.startsWith(`${expectedRole} did not connect`)) {
       throw error;
     }
     throw new Error(`Unable to verify the ${expectedRole} connection to the integration PostgreSQL cluster.`);

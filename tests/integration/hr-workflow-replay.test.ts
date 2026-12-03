@@ -16,7 +16,9 @@ import { withTenantContext } from '../../src/infrastructure/database/tenant-cont
 
 const hrPermissions = [
   ...HR_PERMISSION_INVENTORY.flatMap((entry) =>
-    entry.split('.').length === 3 ? [entry] : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
+    entry.split('.').length === 3
+      ? [entry]
+      : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
   ),
   'branch.read',
   'user.create',
@@ -174,11 +176,13 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
       approvalRequired: true,
       allowCorrection: true,
       allowDelegation: false,
-      levels: [{
-        levelNumber: 1,
-        completionPolicy: 'ANY',
-        approverUserIds: [tenant.userId, reviewerId],
-      }],
+      levels: [
+        {
+          levelNumber: 1,
+          completionPolicy: 'ANY',
+          approverUserIds: [tenant.userId, reviewerId],
+        },
+      ],
     });
     await workflowService.validateDefinition(ctx, def.versionId);
     await workflowService.activateDefinition(ctx, def.versionId);
@@ -190,9 +194,7 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     });
     expect(definitionsResponse.statusCode).toBe(200);
     expect(definitionsResponse.json().items).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ documentType: 'HR_RECRUITMENT_REQUISITION' }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ documentType: 'HR_RECRUITMENT_REQUISITION' })]),
     );
 
     const reqRes = await value.app.inject({
@@ -256,10 +258,10 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     });
     expect(selfApproval.statusCode).toBe(403);
     expect(selfApproval.json().error.message).toContain('recorded requester different from the approver');
-    await value.adminPool.query(
-      'UPDATE workflow_instances SET created_by = NULL WHERE id = $1 AND tenant_id = $2',
-      [instances[0].id, tenant.tenantId],
-    );
+    await value.adminPool.query('UPDATE workflow_instances SET created_by = NULL WHERE id = $1 AND tenant_id = $2', [
+      instances[0].id,
+      tenant.tenantId,
+    ]);
     const approvalWithoutRequester = await value.app.inject({
       method: 'POST',
       url: `/api/v1/workflow/instances/${instances[0].id}/tasks/${requesterTask!.id}/decision`,
@@ -270,12 +272,13 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
         operationKey: `unowned-approve-${uuidV7()}`,
       },
     });
-    await value.adminPool.query(
-      'UPDATE workflow_instances SET created_by = $3 WHERE id = $1 AND tenant_id = $2',
-      [instances[0].id, tenant.tenantId, tenant.userId],
-    );
+    await value.adminPool.query('UPDATE workflow_instances SET created_by = $3 WHERE id = $1 AND tenant_id = $2', [
+      instances[0].id,
+      tenant.tenantId,
+      tenant.userId,
+    ]);
     expect(approvalWithoutRequester.statusCode).toBe(403);
-    const unchangedInstance = await workflowService.getInstance(ctx, instances[0].id) as {
+    const unchangedInstance = (await workflowService.getInstance(ctx, instances[0].id)) as {
       status: string;
       version: number;
     };
@@ -304,7 +307,11 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
 
     const resubmitReq = await hrService.submitForApproval(ctx, 'requisitions', requisitionId, 1);
     expect(resubmitReq.result.status).toBe('RUNNING');
-    const instances2 = (await workflowService.listInstances(ctx, 'HR_RECRUITMENT_REQUISITION', requisitionId)) as Array<{
+    const instances2 = (await workflowService.listInstances(
+      ctx,
+      'HR_RECRUITMENT_REQUISITION',
+      requisitionId,
+    )) as Array<{
       id: string;
       version: number;
     }>;
@@ -374,15 +381,20 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
       hrService.applyWorkflowDecision(ctx, 'HR_ATTENDANCE_CORRECTION', corrCreate.id, 'REJECTED'),
     ).rejects.toThrow('different final workflow decision');
 
-    const attendanceCount = await withTenantContext(value.pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
-      const res = await client.query<{ count: string; source: string }>(
-        `SELECT count(*)::text AS count, MAX(source) AS source
+    const attendanceCount = await withTenantContext(
+      value.pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) => {
+        const res = await client.query<{ count: string; source: string }>(
+          `SELECT count(*)::text AS count, MAX(source) AS source
            FROM public.hr_attendance
           WHERE tenant_id = $1 AND employee_id = $2 AND attendance_date = '2026-08-10'`,
-        [tenant.tenantId, employeeId],
-      );
-      return res.rows[0];
-    });
+          [tenant.tenantId, employeeId],
+        );
+        return res.rows[0];
+      },
+    );
     expect(attendanceCount).toEqual({ count: '1', source: 'CORRECTION' });
 
     const regCreate = await hrService.create(ctx, 'attendanceRegularizations', {
@@ -413,9 +425,9 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     expect(er1.status).toBe('APPROVED');
     expect(er2.status).toBe('APPROVED');
     expect(er1.resolved_at).toBeTruthy();
-    await expect(
-      hrService.applyWorkflowDecision(ctx, 'HR_EMPLOYEE_REQUEST', empReq.id, 'REJECTED'),
-    ).rejects.toThrow('different final workflow decision');
+    await expect(hrService.applyWorkflowDecision(ctx, 'HR_EMPLOYEE_REQUEST', empReq.id, 'REJECTED')).rejects.toThrow(
+      'different final workflow decision',
+    );
 
     // 4 & 5. HR_PAYROLL_REIMBURSEMENT and HR_PAYROLL_LOAN + verify payroll calculation side effect
     const structure = await hrService.create(ctx, 'salaryStructures', {
@@ -475,9 +487,9 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     ]);
     expect(loan1.status).toBe('APPROVED');
     expect(loan2.status).toBe('APPROVED');
-    await expect(
-      hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_LOAN', loan.id, 'REJECTED'),
-    ).rejects.toThrow('different final workflow decision');
+    await expect(hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_LOAN', loan.id, 'REJECTED')).rejects.toThrow(
+      'different final workflow decision',
+    );
 
     // Re-calculate payroll: reimbursement (2500) and loan installment (1500) applied once
     const postCalc = await hrService.calculatePayroll(ctx, preRun.id);
@@ -486,12 +498,12 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
     expect(Number(postCalc.net_total)).toBe(41000);
 
     // Invalid & unauthorized callback checks across the 5 document types
-    await expect(
-      hrService.applyWorkflowDecision(ctx, 'HR_UNKNOWN_DOC', uuidV7(), 'APPROVED'),
-    ).rejects.toThrow('Unsupported HR workflow document');
-    await expect(
-      hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_LOAN', 'not-a-uuid', 'APPROVED'),
-    ).rejects.toThrow('Invalid HR document id');
+    await expect(hrService.applyWorkflowDecision(ctx, 'HR_UNKNOWN_DOC', uuidV7(), 'APPROVED')).rejects.toThrow(
+      'Unsupported HR workflow document',
+    );
+    await expect(hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_LOAN', 'not-a-uuid', 'APPROVED')).rejects.toThrow(
+      'Invalid HR document id',
+    );
     await expect(
       hrService.applyWorkflowDecision(
         { tenantId: tenant.tenantId, userId: tenant.userId, branchId: unauthorizedBranchId },

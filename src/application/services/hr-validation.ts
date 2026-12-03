@@ -457,9 +457,16 @@ export function validateHrUpdatePayload(
   }
 
   if (
-    ['leaveRequests', 'attendanceCorrections', 'attendanceRegularizations', 'employeeRequests', 'payrollReimbursements', 'payrollLoans', 'requisitions', 'payrollRuns'].includes(
-      kind,
-    ) &&
+    [
+      'leaveRequests',
+      'attendanceCorrections',
+      'attendanceRegularizations',
+      'employeeRequests',
+      'payrollReimbursements',
+      'payrollLoans',
+      'requisitions',
+      'payrollRuns',
+    ].includes(kind) &&
     ['APPROVED', 'REJECTED', 'CLOSED', 'REVERSED'].includes(String(current.status ?? ''))
   ) {
     throw new ValidationError(`Finalized ${kind} record (${String(current.status)}) cannot be edited.`);

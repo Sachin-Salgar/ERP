@@ -28,4 +28,3 @@ describe('API versioning contract', () => {
     expect(response.headers['x-api-version-policy']).toBe('path');
   });
 });
-

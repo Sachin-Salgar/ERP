@@ -8,7 +8,13 @@ import {
   type SalesReturnPermission,
   type SalesReturnStatus,
 } from '../../domain/contracts/sales-return.js';
-import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../domain/errors.js';
 import type { InventoryDependencyPort } from '../../domain/contracts/inventory.js';
 import type { WorkflowService } from './workflow-service.js';
 
@@ -45,15 +51,9 @@ export class SalesReturnService {
     await this.authorize(context, SALES_RETURN_PERMISSIONS.approve);
     this.id(id, 'Return ID');
     this.version(expectedVersion);
-    if (!this.workflowRef?.current)
-      throw new ValidationError('Workflow service is not configured.');
+    if (!this.workflowRef?.current) throw new ValidationError('Workflow service is not configured.');
     return this.tx.runInTransaction(async () => {
-      const current = await this.repository.getById(
-        context.tenantId,
-        context.branchId,
-        context.financialYearId,
-        id,
-      );
+      const current = await this.repository.getById(context.tenantId, context.branchId, context.financialYearId, id);
       if (!current) throw new NotFoundError('Sales Return not found.');
       if (current.versionNumber !== expectedVersion)
         throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
@@ -76,19 +76,9 @@ export class SalesReturnService {
   ) {
     this.id(id, 'Return ID');
     return this.tx.runInTransaction(async () => {
-      const current = await this.repository.getById(
-        context.tenantId,
-        context.branchId,
-        context.financialYearId,
-        id,
-      );
+      const current = await this.repository.getById(context.tenantId, context.branchId, context.financialYearId, id);
       if (!current) throw new NotFoundError('Sales Return not found.');
-      const target =
-        status === 'APPROVED'
-          ? 'APPROVED'
-          : status === 'REJECTED'
-            ? 'REJECTED'
-            : 'REQUESTED';
+      const target = status === 'APPROVED' ? 'APPROVED' : status === 'REJECTED' ? 'REJECTED' : 'REQUESTED';
       if (current.status === target) return current;
       if (expectedVersion !== undefined && current.versionNumber !== expectedVersion)
         throw new ConflictError('Document changed after workflow submission; approval was not applied.');
@@ -170,12 +160,7 @@ export class SalesReturnService {
   async get(context: SalesReturnContext, id: string) {
     await this.authorize(context, SALES_RETURN_PERMISSIONS.read);
     this.id(id, 'Return ID');
-    const value = await this.repository.getById(
-      context.tenantId,
-      context.branchId,
-      context.financialYearId,
-      id,
-    );
+    const value = await this.repository.getById(context.tenantId, context.branchId, context.financialYearId, id);
     if (!value) throw new NotFoundError('Sales Return not found.');
     return value;
   }
@@ -294,7 +279,10 @@ export class SalesReturnService {
       throw new ForbiddenError('Sales module is not enabled.');
     if (this.auth.hasBranchAccess && !(await this.auth.hasBranchAccess(c.tenantId, c.userId, c.branchId)))
       throw new ForbiddenError('User is not authorized for this branch.');
-    if (this.auth.hasFinancialYearAccess && !(await this.auth.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId)))
+    if (
+      this.auth.hasFinancialYearAccess &&
+      !(await this.auth.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId))
+    )
       throw new ForbiddenError('Financial Year is not valid for this branch.');
     if (!(await this.auth.hasPermission(c.tenantId, c.userId, p)))
       throw new ForbiddenError('Insufficient Sales Return permission.');

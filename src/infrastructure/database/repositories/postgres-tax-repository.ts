@@ -30,9 +30,9 @@ export class PostgresTaxRepository implements TaxRepository {
       this.key,
       t,
       async (c) =>
-        (
-          await c.query(`SELECT ${C} FROM tax_rules WHERE tenant_id=$1 ORDER BY code,id`, [t])
-        ).rows.map((r) => this.map(r)),
+        (await c.query(`SELECT ${C} FROM tax_rules WHERE tenant_id=$1 ORDER BY code,id`, [t])).rows.map((r) =>
+          this.map(r),
+        ),
       {},
     );
   }

@@ -18,7 +18,9 @@ import {
 
 const hrPermissions = [
   ...HR_PERMISSION_INVENTORY.flatMap((entry) =>
-    entry.split('.').length === 3 ? [entry] : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
+    entry.split('.').length === 3
+      ? [entry]
+      : [`${entry}.create`, `${entry}.read`, `${entry}.update`, `${entry}.delete`],
   ),
   'branch.read',
   'user.create',
@@ -306,7 +308,8 @@ describe('HR and Workflow submission transaction contract', () => {
       interruptedAttempt.mockRestore();
     }
 
-    if (!createdInstanceId) throw new Error('The interrupted transaction did not create its expected Workflow instance.');
+    if (!createdInstanceId)
+      throw new Error('The interrupted transaction did not create its expected Workflow instance.');
     expect(await workflowInstances(documentId)).toHaveLength(0);
     expect(await auditCount(createdInstanceId)).toBe(0);
     expect(await escalationJobCount(createdInstanceId)).toBe(0);
@@ -363,21 +366,10 @@ describe('HR and Workflow submission transaction contract', () => {
     );
     expect(decision).toMatchObject({ documentStatus: 'APPROVED' });
 
-    const replay = await workflow.decideDocument(
-      state.reviewerContext,
-      instance.id,
-      taskId,
-      'APPROVE',
-      1,
-      callbackKey,
-    );
+    const replay = await workflow.decideDocument(state.reviewerContext, instance.id, taskId, 'APPROVE', 1, callbackKey);
     expect(replay).toMatchObject({ documentStatus: 'APPROVED', alreadyApplied: true });
 
-    const recovered = await state.value.app.hrService.submitForApproval(
-      state.context,
-      'leaveRequests',
-      documentId,
-    );
+    const recovered = await state.value.app.hrService.submitForApproval(state.context, 'leaveRequests', documentId);
     expect(recovered.result.status).toBe('APPROVED');
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
       status: 'APPROVED',
@@ -427,9 +419,9 @@ describe('HR and Workflow submission transaction contract', () => {
       state.value.app.workflowService,
     );
 
-    await expect(
-      interruptedService.submitForApproval(state.context, 'leaveRequests', documentId),
-    ).rejects.toThrow('Simulated process termination after commit.');
+    await expect(interruptedService.submitForApproval(state.context, 'leaveRequests', documentId)).rejects.toThrow(
+      'Simulated process termination after commit.',
+    );
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
       status: 'SUBMITTED',
     });
@@ -502,14 +494,7 @@ describe('HR and Workflow submission transaction contract', () => {
       const { instanceId, taskId } = await instanceReady;
       const callbackKey = `hr-callback-recovery-${uuidV7()}`;
       await expect(
-        workflow.decideDocument(
-          state.reviewerContext,
-          instanceId,
-          taskId,
-          'APPROVE',
-          1,
-          callbackKey,
-        ),
+        workflow.decideDocument(state.reviewerContext, instanceId, taskId, 'APPROVE', 1, callbackKey),
       ).rejects.toThrow('Workflow instance not found.');
       expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
         status: 'PENDING',
@@ -578,11 +563,7 @@ describe('HR and Workflow submission transaction contract', () => {
 
     expect(await workflowInstances(documentId)).toHaveLength(0);
     expect(
-      await state.value.app.workflowService.listInstances(
-        state.otherContext,
-        'HR_LEAVE_REQUEST',
-        documentId,
-      ),
+      await state.value.app.workflowService.listInstances(state.otherContext, 'HR_LEAVE_REQUEST', documentId),
     ).toHaveLength(0);
     expect(await state.value.app.hrService.get(state.context, 'leaveRequests', documentId)).toMatchObject({
       status: 'PENDING',

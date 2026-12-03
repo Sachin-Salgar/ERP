@@ -147,7 +147,6 @@ class FakeAuthRepository {
   async invalidateAllSessions() {
     return 0;
   }
-
 }
 
 class FakeAuthorizationRepository {
@@ -257,12 +256,7 @@ describe('Phase 2 platform security services', () => {
     ]) {
       expect(keys.has(key)).toBe(true);
     }
-    for (const legacyKey of [
-      'branch.manage',
-      'role.manage',
-      'permission.manage',
-      'session.manage',
-    ]) {
+    for (const legacyKey of ['branch.manage', 'role.manage', 'permission.manage', 'session.manage']) {
       expect(keys.has(legacyKey)).toBe(false);
     }
   });
