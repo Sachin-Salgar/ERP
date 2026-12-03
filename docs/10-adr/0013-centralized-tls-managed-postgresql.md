@@ -6,6 +6,16 @@
 **Approved By**: Project Owner  
 **Scope**: Centralized PostgreSQL connection configuration, endpoint selection, and transport security for application runtime and operational tooling
 
+## Approved Baseline Amendment — 2026-12-03
+
+The original approval identified PostgreSQL 17 in its local-development
+implementation note. This approved amendment establishes PostgreSQL 18 as the
+single tested major-version baseline for project-controlled development,
+integration/browser testing, and CI environments. No broader major-version
+range is supported by this decision. The amendment changes the version
+baseline only; it does not select a managed provider or change the centralized
+endpoint and TLS policy below.
+
 ## Context
 
 The ERP connects to PostgreSQL in local development, automated test environments, and managed or otherwise non-local deployments. These environments require consistent connection behavior without embedding deployment-specific credentials or provider assumptions in application code.
@@ -23,8 +33,9 @@ PostgreSQL connection creation remains centralized in `src/infrastructure/databa
 
 The configured `DATABASE_URL` determines the endpoint consumed by the application without requiring the application to distinguish Internal from External URLs:
 
-* Local development uses PostgreSQL 17 hosted on the developer machine or an equivalent local test service. Local connections may use `disable` because they remain on the local development boundary.
+* Project-controlled local development and automated test environments use PostgreSQL 18, hosted on the developer machine or an equivalent local test service. Local connections may use `disable` because they remain on the local development boundary.
 * Future managed deployments select their provider endpoint and TLS mode through environment configuration. The application must not require a specific provider or endpoint class.
+* Project-managed PostgreSQL deployments use the PostgreSQL 18 baseline. Provider and endpoint selection remain deployment concerns.
 * The configured environment selects the connection behavior; the application does not infer it from a hostname or provider.
 
 For any connection where TLS is configured, certificate validation remains mandatory with `rejectUnauthorized: true`. Certificate verification must never be disabled for a TLS connection. The centralized factory applies the configured transport policy without inferring policy from a hostname.
@@ -75,11 +86,17 @@ This decision changes connection configuration only. It does not alter database 
 
 ## Validation Evidence
 
-- Local PostgreSQL 17 development uses the centralized connection factory; managed endpoint validation remains deployment-specific.
+- PostgreSQL 18 is the project-controlled baseline; the centralized connection factory and managed endpoint validation remain deployment-specific.
 - The application runtime and `scripts/seed-custom-tenant.ts` use the centralized connection factory.
 - The application runtime, migrations, and operational seed tooling use the shared database transport policy.
+- Local Compose and the PostgreSQL CI services use PostgreSQL 18. Existing extensions and migrations are retained without introducing PostgreSQL 18-only SQL.
 - Provider documentation remains relevant only when a future managed deployment is selected.
 - No migration or schema change is required by this decision.
+
+## Decision History
+
+- 2026-09-03: the original approved connection-policy decision recorded PostgreSQL 17 for local development.
+- 2026-12-03: the approved baseline amendment above supersedes that version note with PostgreSQL 18; the original connection and TLS decisions remain in force.
 
 ## Related Documents
 

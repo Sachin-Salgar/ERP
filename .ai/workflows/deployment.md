@@ -28,7 +28,10 @@ Never copy secrets between local, CI, or hosted frontend configuration. Vercel r
 
 ### Platform procedures
 `PLATFORM_DATABASE_URL` must identify `erp_platform_executor`.
-`erp_platform_executor` may execute only explicitly approved platform procedures and must not receive broad table/sequence privileges.
+`erp_platform_executor` must retain the exact platform-administration table,
+session-column, and lifecycle-function allowlists in
+`docs/03-database/16-security-architecture.md`; it must not receive additional
+table or sequence privileges.
 
 ### Database provisioning
 Read `.ai/contracts/database-provisioning.md` before any database/deployment change.

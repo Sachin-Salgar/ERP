@@ -4,77 +4,176 @@ import { createDatabaseClientOptions } from './connection.js';
 import { runMigrations } from './migrate.js';
 import { runPlatformSecurityBootstrapFromUrl } from './platform-security-bootstrap.js';
 import { seedPlatformAdmin } from './platform-admin-seed.js';
+import { loadLocalEnvironment } from '../../config/environment.js';
 
-type ProvisioningConfig = {
+export type ProvisioningConfig = {
   provisioningUrl: string;
   migrationUrl: string;
   runtimeUrl: string;
+  platformUrl: string;
   sslMode: 'disable' | 'require';
   sslCa?: string;
 };
 
-function required(name: string): string {
-  const value = process.env[name]?.trim();
+type ProvisioningRole = 'erp' | 'erp_app' | 'erp_platform_executor';
+export type ProvisioningQueryable = Pick<Client, 'query'>;
+
+export type ProvisioningSequenceOperations = {
+  establishRoles: () => Promise<void>;
+  preflight: () => Promise<void>;
+  migrate: () => Promise<void>;
+  securityBootstrap: () => Promise<void>;
+  verifyRuntimeConnections: () => Promise<void>;
+  seedPlatformAdmin: () => Promise<void>;
+  finalVerification: () => Promise<void>;
+};
+
+export async function executeProvisioningSequence(operations: ProvisioningSequenceOperations): Promise<void> {
+  await operations.establishRoles();
+  await operations.preflight();
+  await operations.migrate();
+  await operations.securityBootstrap();
+  await operations.verifyRuntimeConnections();
+  await operations.seedPlatformAdmin();
+  await operations.finalVerification();
+}
+
+function required(name: string, env: NodeJS.ProcessEnv): string {
+  const value = env[name]?.trim();
   if (!value) throw new Error(`${name} is required for database provisioning.`);
   return value;
 }
 
-function sslMode(): 'disable' | 'require' {
-  return process.env.DATABASE_SSL_MODE === 'disable' ? 'disable' : 'require';
-}
-
-function configFromEnv(): ProvisioningConfig {
-  return {
-    provisioningUrl: required('DB_PROVISIONING_DATABASE_URL'),
-    migrationUrl: required('DB_MIGRATION_DATABASE_URL'),
-    runtimeUrl: required('DATABASE_URL'),
-    sslMode: sslMode(),
-    sslCa: process.env.DATABASE_SSL_CA,
-  };
-}
-
-async function ensureMigrationRole(config: ProvisioningConfig): Promise<void> {
-  const migration = new URL(config.migrationUrl);
-  const migrationRole = decodeURIComponent(migration.username);
-  const migrationPassword = decodeURIComponent(migration.password);
-
-  if (migrationRole !== 'erp') {
-    throw new Error(`DB_MIGRATION_DATABASE_URL must use the canonical migration role "erp", received "${migrationRole}".`);
-  }
-
-  const client = new Client(createDatabaseClientOptions(config.provisioningUrl, config.sslMode, config.sslCa));
+function parseDatabaseUrl(value: string, label: string): URL {
   try {
-    await client.connect();
-    const existing = await client.query<{ rolname: string; rolcanlogin: boolean; rolcreaterole: boolean }>(
-      'SELECT rolname, rolcanlogin, rolcreaterole FROM pg_roles WHERE rolname = $1',
-      ['erp'],
-    );
-
-    if (existing.rows.length === 0) {
-      const passwordLiteral = await client.query<{ value: string }>('SELECT quote_literal($1) AS value', [migrationPassword]);
-      await client.query(
-        `CREATE ROLE erp LOGIN NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD ${passwordLiteral.rows[0].value}`,
-      );
-      console.log('Created canonical migration role: erp');
-    } else {
-      // Normalize the role before migrations run. In particular, an existing
-      // superuser role must never execute migrations and only be downgraded
-      // later by the security bootstrap.
-      await client.query(
-        'ALTER ROLE erp LOGIN NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS',
-      );
+    const url = new URL(value);
+    const database = decodeURIComponent(url.pathname.slice(1));
+    const username = decodeURIComponent(url.username);
+    const password = decodeURIComponent(url.password);
+    const port = Number(url.port);
+    if (
+      !['postgres:', 'postgresql:'].includes(url.protocol) ||
+      !url.hostname ||
+      !/^\d+$/.test(url.port) ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535 ||
+      !database ||
+      database.includes('/') ||
+      !username ||
+      !password ||
+      value.includes('?') ||
+      value.includes('#') ||
+      url.search ||
+      url.hash
+    ) {
+      throw new Error('invalid');
     }
+    return url;
+  } catch {
+    throw new Error(`${label} must be a PostgreSQL URL with an explicit TCP host, port, database, username, and password and no connection options.`);
+  }
+}
 
-    // PostgreSQL 15+ no longer grants CREATE on the public schema to PUBLIC.
-    // The canonical migration role must be able to create the migration table
-    // and application objects before the later security bootstrap hardens access.
+export function provisioningConfigFromEnv(env: NodeJS.ProcessEnv = process.env): ProvisioningConfig {
+  const config: ProvisioningConfig = {
+    provisioningUrl: required('DB_PROVISIONING_DATABASE_URL', env),
+    migrationUrl: required('DB_MIGRATION_DATABASE_URL', env),
+    runtimeUrl: required('DATABASE_URL', env),
+    platformUrl: required('PLATFORM_DATABASE_URL', env),
+    sslMode: env.DATABASE_SSL_MODE === 'disable' ? 'disable' : 'require',
+    sslCa: env.DATABASE_SSL_CA,
+  };
+  const urls = [
+    ['DB_PROVISIONING_DATABASE_URL', config.provisioningUrl, undefined],
+    ['DB_MIGRATION_DATABASE_URL', config.migrationUrl, 'erp'],
+    ['DATABASE_URL', config.runtimeUrl, 'erp_app'],
+    ['PLATFORM_DATABASE_URL', config.platformUrl, 'erp_platform_executor'],
+  ] as const;
+  const parsed = urls.map(([label, value, expectedRole]) => {
+    const url = parseDatabaseUrl(value, label);
+    const role = decodeURIComponent(url.username);
+    if (expectedRole && role !== expectedRole) {
+      throw new Error(`${label} must use the dedicated ${expectedRole} role.`);
+    }
+    return { label, url, role, password: decodeURIComponent(url.password) };
+  });
+  const provisioningRole = parsed[0].role;
+  if (['erp', 'erp_app', 'erp_platform_executor'].includes(provisioningRole)) {
+    throw new Error('DB_PROVISIONING_DATABASE_URL must use a privileged operator role, not an application or migration role.');
+  }
+  if (parsed[0].password === parsed[2].password || parsed[0].password === parsed[3].password) {
+    throw new Error('Provisioning and runtime/platform role credentials must be separate.');
+  }
+  const firstUrl = parsed[0].url;
+  const firstDatabase = decodeURIComponent(firstUrl.pathname.slice(1));
+  const sameEndpoint = parsed.every(({ url }) => {
+    const database = decodeURIComponent(url.pathname.slice(1));
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    const firstHost = firstUrl.hostname.toLowerCase().replace(/\.$/, '');
+    return host === firstHost && Number(url.port) === Number(firstUrl.port) && database === firstDatabase;
+  });
+  if (!sameEndpoint) {
+    throw new Error('All provisioning URLs must target the same explicit PostgreSQL host, port, and database.');
+  }
+  return config;
+}
+
+async function ensureProvisioningRole(
+  client: ProvisioningQueryable,
+  role: ProvisioningRole,
+  password: string,
+): Promise<void> {
+  const attributes =
+    role === 'erp'
+      ? 'LOGIN NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS'
+      : 'LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS';
+  const existing = await client.query<{ rolname: string }>('SELECT rolname FROM pg_roles WHERE rolname = $1', [role]);
+  const passwordLiteral = await client.query<{ value: string }>('SELECT quote_literal($1) AS value', [password]);
+  const literal = passwordLiteral.rows[0]?.value;
+  if (!literal) throw new Error(`Unable to prepare credentials for the ${role} role.`);
+  const operation = existing.rows.length === 0 ? 'CREATE ROLE' : 'ALTER ROLE';
+  await client.query(`${operation} ${role} ${attributes} PASSWORD ${literal}`);
+}
+
+export async function ensureProvisioningRoles(client: ProvisioningQueryable, config: ProvisioningConfig): Promise<void> {
+  const migrationPassword = decodeURIComponent(new URL(config.migrationUrl).password);
+  const runtimePassword = decodeURIComponent(new URL(config.runtimeUrl).password);
+  const platformPassword = decodeURIComponent(new URL(config.platformUrl).password);
+
+  await client.query('BEGIN');
+  try {
+    await ensureProvisioningRole(client, 'erp', migrationPassword);
+    await ensureProvisioningRole(client, 'erp_app', runtimePassword);
+    await ensureProvisioningRole(client, 'erp_platform_executor', platformPassword);
+
     const databaseName = (
       await client.query<{ database: string }>('SELECT current_database() AS database')
     ).rows[0]?.database;
     if (!databaseName) throw new Error('Unable to determine the provisioning database name.');
     const quotedDatabaseName = `"${databaseName.replaceAll('"', '""')}"`;
     await client.query(`GRANT CONNECT, CREATE ON DATABASE ${quotedDatabaseName} TO erp`);
+    await client.query(`GRANT CONNECT ON DATABASE ${quotedDatabaseName} TO erp_app, erp_platform_executor`);
     await client.query('GRANT USAGE, CREATE ON SCHEMA public TO erp');
+    await client.query('COMMIT');
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackError) {
+      throw new AggregateError(
+        [error, rollbackError],
+        'Provisioning role setup failed and transaction rollback could not be confirmed.',
+      );
+    }
+    throw error;
+  }
+}
+
+async function bootstrapProvisioningRoles(config: ProvisioningConfig): Promise<void> {
+  const client = new Client(createDatabaseClientOptions(config.provisioningUrl, config.sslMode, config.sslCa));
+  try {
+    await client.connect();
+    await ensureProvisioningRoles(client, config);
   } finally {
     await client.end();
   }
@@ -88,13 +187,63 @@ async function inspectEndpoint(url: string, label: string, config: ProvisioningC
       database: string;
       role: string;
       server_version: string;
-    }>('SELECT current_database() AS database, current_user AS role, current_setting(\'server_version\') AS server_version');
+      server_version_num: string;
+      server_address: string | null;
+      server_port: number | null;
+    }>(
+      `SELECT current_database() AS database,
+              current_user AS role,
+              current_setting('server_version') AS server_version,
+              current_setting('server_version_num') AS server_version_num,
+              inet_server_addr()::text AS server_address,
+              inet_server_port() AS server_port`,
+    );
     const row = result.rows[0];
     if (!row) throw new Error(`Unable to inspect ${label} database endpoint.`);
     return row;
   } finally {
     await client.end();
   }
+}
+
+function assertEndpoint(endpoint: Awaited<ReturnType<typeof inspectEndpoint>>, label: string, expectedRole: string): void {
+  if (endpoint.role !== expectedRole) {
+    throw new Error(`${label} endpoint did not authenticate with its configured dedicated role.`);
+  }
+  const version = Number(endpoint.server_version_num);
+  if (version < 180000 || version >= 190000) {
+    throw new Error(`${label} endpoint is not running the PostgreSQL 18 project baseline.`);
+  }
+  if (!endpoint.server_address || !endpoint.server_port) {
+    throw new Error(`${label} endpoint did not use an identifiable TCP connection.`);
+  }
+}
+
+function assertSameServer(
+  endpoints: Array<Awaited<ReturnType<typeof inspectEndpoint>>>,
+): void {
+  const first = endpoints[0];
+  if (
+    !first ||
+    endpoints.some(
+      (endpoint) =>
+        endpoint.database !== first.database ||
+        endpoint.server_address !== first.server_address ||
+        endpoint.server_port !== first.server_port,
+    )
+  ) {
+    throw new Error('Provisioning, migration, runtime, and platform connections did not reach the same PostgreSQL endpoint.');
+  }
+}
+
+async function verifyRuntimeConnections(config: ProvisioningConfig): Promise<void> {
+  const [runtime, platform] = await Promise.all([
+    inspectEndpoint(config.runtimeUrl, 'runtime', config),
+    inspectEndpoint(config.platformUrl, 'platform executor', config),
+  ]);
+  assertEndpoint(runtime, 'Runtime', 'erp_app');
+  assertEndpoint(platform, 'Platform executor', 'erp_platform_executor');
+  assertSameServer([runtime, platform]);
 }
 
 async function verifyProvisionedDatabase(config: ProvisioningConfig): Promise<void> {
@@ -144,47 +293,85 @@ async function verifyProvisionedDatabase(config: ProvisioningConfig): Promise<vo
 }
 
 export async function provisionDatabase(): Promise<void> {
-  const config = configFromEnv();
+  loadLocalEnvironment('development');
+  const config = provisioningConfigFromEnv();
 
-  console.log('==> Database provisioning: bootstrap migration role');
-  await ensureMigrationRole(config);
+  await executeProvisioningSequence({
+    establishRoles: async () => {
+      console.log('==> Database provisioning: establish restricted roles and credentials');
+      await bootstrapProvisioningRoles(config);
+    },
+    preflight: async () => {
+      console.log('==> Database provisioning: preflight');
+      const [provisioning, migration, runtime, platform] = await Promise.all([
+        inspectEndpoint(config.provisioningUrl, 'provisioning', config),
+        inspectEndpoint(config.migrationUrl, 'migration', config),
+        inspectEndpoint(config.runtimeUrl, 'runtime', config),
+        inspectEndpoint(config.platformUrl, 'platform executor', config),
+      ]);
 
-  console.log('==> Database provisioning: preflight');
-  const [provisioning, migration, runtime] = await Promise.all([
-    inspectEndpoint(config.provisioningUrl, 'provisioning', config),
-    inspectEndpoint(config.migrationUrl, 'migration', config),
-    inspectEndpoint(config.runtimeUrl, 'runtime', config),
-  ]);
+      assertEndpoint(provisioning, 'Provisioning', decodeURIComponent(new URL(config.provisioningUrl).username));
+      assertEndpoint(migration, 'Migration', 'erp');
+      assertEndpoint(runtime, 'Runtime', 'erp_app');
+      assertEndpoint(platform, 'Platform executor', 'erp_platform_executor');
+      assertSameServer([provisioning, migration, runtime, platform]);
 
-  if (provisioning.database !== migration.database || provisioning.database !== runtime.database) {
-    throw new Error(
-      `Database endpoint mismatch: provisioning=${provisioning.database}, migration=${migration.database}, runtime=${runtime.database}.`,
-    );
-  }
-
-  console.log(
-    `Database ${provisioning.database} / PostgreSQL ${provisioning.server_version} preflight passed.`,
-  );
-  console.log(`Provisioning role: ${provisioning.role}; migration role: ${migration.role}; runtime role: ${runtime.role}`);
-
-  console.log('==> Database provisioning: migrations');
-  await runMigrations(config.migrationUrl, config.sslMode);
-
-  console.log('==> Database provisioning: security/RLS bootstrap');
-  await runPlatformSecurityBootstrapFromUrl(config.provisioningUrl, config.sslMode, config.sslCa);
-
-  console.log('==> Database provisioning: platform administrator bootstrap');
-  await seedPlatformAdmin(config.provisioningUrl, config.sslMode, config.sslCa);
-
-  console.log('==> Database provisioning: final verification');
-  await verifyProvisionedDatabase(config);
+      console.log(
+        `Database ${provisioning.database} / PostgreSQL ${provisioning.server_version} preflight passed.`,
+      );
+      console.log(
+        `Provisioning role: ${provisioning.role}; migration role: ${migration.role}; runtime role: ${runtime.role}`,
+      );
+    },
+    migrate: async () => {
+      console.log('==> Database provisioning: migrations');
+      await runMigrations(config.migrationUrl, config.sslMode, config.sslCa);
+    },
+    securityBootstrap: async () => {
+      console.log('==> Database provisioning: security/RLS bootstrap');
+      await runPlatformSecurityBootstrapFromUrl(config.provisioningUrl, config.sslMode, config.sslCa);
+    },
+    verifyRuntimeConnections: async () => {
+      console.log('==> Database provisioning: verify runtime and platform executor connections');
+      await verifyRuntimeConnections(config);
+    },
+    seedPlatformAdmin: async () => {
+      console.log('==> Database provisioning: platform administrator bootstrap');
+      await seedPlatformAdmin(config.provisioningUrl, config.sslMode, config.sslCa);
+    },
+    finalVerification: async () => {
+      console.log('==> Database provisioning: final verification');
+      await verifyRuntimeConnections(config);
+      await verifyProvisionedDatabase(config);
+    },
+  });
 
   console.log('==> Database provisioning completed successfully.');
 }
 
+function safeProvisioningError(error: unknown): string {
+  let message = error instanceof Error ? error.message : 'Unexpected provisioning failure.';
+  for (const [name, value] of Object.entries(process.env)) {
+    if (!value || (!name.includes('PASSWORD') && !name.includes('SECRET') && !name.endsWith('_URL'))) continue;
+    message = message.replaceAll(value, '[redacted]');
+    if (name.endsWith('_URL')) {
+      try {
+        const url = new URL(value);
+        if (url.password) {
+          const password = decodeURIComponent(url.password);
+          if (password) message = message.replaceAll(password, '[redacted]');
+        }
+      } catch {
+        message = message.replaceAll(value, '[redacted]');
+      }
+    }
+  }
+  return message.replace(/postgres(?:ql)?:\/\/[^\s'")]+/gi, '[redacted PostgreSQL URL]');
+}
+
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1].replaceAll('\\\\', '/')) {
   provisionDatabase().catch((error: unknown) => {
-    console.error('Database provisioning failed', error);
+    console.error('Database provisioning failed:', safeProvisioningError(error));
     process.exitCode = 1;
   });
 }

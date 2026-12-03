@@ -108,7 +108,7 @@ Backend CI now executes:
 6. unit tests
 7. backend build
 8. production Docker build
-9. PostgreSQL 17 integration tests under a `NOSUPERUSER NOBYPASSRLS` application-like role
+9. PostgreSQL 18 integration tests under a `NOSUPERUSER NOBYPASSRLS` application-like role
 
 A release workflow now validates the same critical gates before publishing a backend image to GitHub Container Registry with release and immutable SHA tags, provenance, and SBOM generation.
 

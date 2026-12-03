@@ -116,10 +116,22 @@ Documentation shall remain synchronized with implementation.
 
 The database connection policy uses the environment-provided `DATABASE_SSL_MODE`:
 
-- Local development and integration testing use PostgreSQL 17 on the developer machine or an equivalent local test service, normally with `disable`.
+- Local development, integration testing, browser E2E, and CI use the PostgreSQL 18 project baseline, normally with `disable` for loopback connections.
 - Future managed deployments select their endpoint and TLS mode through environment configuration; the application does not infer either from a provider hostname.
 
 The setting must not be inferred from the database hostname or provider.
+
+Local development tools load `.env.local` without overriding inherited process
+or CI values. Integration tests load only `.env.integration.local`; they
+require explicit test and administrative URLs and never fall back to
+`DATABASE_URL` or generic `PG*` variables.
+
+The backend requires an explicit `PLATFORM_DATABASE_URL` in every runtime
+environment and never reuses `DATABASE_URL` for platform administration.
+Provisioning uses `DB_PROVISIONING_DATABASE_URL`, migrations use
+`DB_MIGRATION_DATABASE_URL`, and standalone platform-administrator seeding
+uses the provisioning URL. `db:provision`, `db:migrate`, and Drizzle database
+operations do not fall back to the application runtime URL.
 
 ## 18.10 Summary
 

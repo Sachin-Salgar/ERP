@@ -1,4 +1,3 @@
-import dotenv from 'dotenv';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -8,8 +7,9 @@ import { runMigrations } from '../../src/infrastructure/database/migrate.js';
 import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { resolveIntegrationAdminDatabaseUrl, resolveIntegrationPlatformDatabaseUrl } from './database.js';
 import { runPlatformSecurityBootstrap, verifyPlatformSecurity } from '../../src/infrastructure/database/platform-security.js';
+import { loadLocalEnvironment } from '../../src/config/environment.js';
 
-dotenv.config({ path: '.env.local' });
+loadLocalEnvironment('integration');
 
 const migrationRole = `erp_migration_fidelity_${process.pid}`;
 const migrationPassword = randomBytes(24).toString('base64url');

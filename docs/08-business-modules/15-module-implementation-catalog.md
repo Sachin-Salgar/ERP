@@ -67,8 +67,22 @@ adds the configuration permission. Backend CI
 [run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
 passed PostgreSQL integration (34 files/55 tests) and all configured Browser
 E2E steps on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`.
-Local PostgreSQL integration remains unavailable because `TEST_DATABASE_URL`
-is not configured; no local database was created or substituted. The Project
+The approved manager scope is direct reports only through an explicit current
+employee-manager relationship; department/team and indirect reports remain
+denied. The approved employee document policy is recorded in the HR
+architecture, but no employee document category is currently enabled for ESS
+file view/download because HR records contain only text references, lack an
+explicit publication/revocation lifecycle, and have no registered File Storage
+route/access-policy binding. The generic HR employee-document route remains
+permission-protected and is not an ESS publication path.
+
+The focused HR ESS integration test was attempted against the isolated
+`127.0.0.1:5433/newerp_test` target with migration setup skipped to avoid
+PostgreSQL-role changes; fixture initialization stopped because the catalog
+lacked the HR module. The standard integration setup, which changes PostgreSQL
+role passwords, was not run. No migrations or PostgreSQL roles were changed;
+the new direct/indirect-report and document-denial assertions remain
+unverified locally and no new GitHub Actions run covers them. The Project
 Owner has approved immutable payslip replacement under Q29. Migrations `0037`
 and `0038` and the backend display-only correction routes passed the
 PostgreSQL integration suite in Backend CI
@@ -79,15 +93,23 @@ quality/typecheck/unit/build/container checks and dependency audits passed on
 that commit. Frontend CI
 [run 46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717)
 on the same commit passed formatting, analysis, 107 Flutter tests, and the Web
-release build. This verifies the correction and release UI unit/widget tests
-but does not provide payslip-correction-specific browser acceptance.
+release build. Backend CI
+[run 47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930)
+passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`,
+including PostgreSQL integration, migration-role fidelity and all eight
+Browser E2E steps. The HR payroll browser flow verifies original release,
+display-only version creation, pending-state visibility, unchanged amounts,
+explicit replacement release and retained version/release history. Local
+Flutter analysis and 14 HR screen tests pass; Frontend CI was not run on this
+new commit.
 The CI migration recovery-manifest check passed; a separate rollback/recovery
 rehearsal was not run.
 Amount-changing corrections remain blocked because `hr_payroll_adjustments`
 is only consumed by payroll calculation and has no authorized create/approval
 path.
-Employee-visible document access/download and configured reporting scopes
-remain open. Cross-branch release grant/revocation auditing, PostgreSQL
+Employee document policy is approved but file-access implementation remains
+blocked on a stored-file binding, publication/revocation lifecycle,
+category-level authorization and audit integration. Cross-branch release grant/revocation auditing, PostgreSQL
 integration coverage and migration `0036_user_branch_access_multi_branch`
 passed Backend CI
 [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)

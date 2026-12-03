@@ -80,8 +80,6 @@ jobs:
         run: |
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE erp WITH LOGIN PASSWORD 'postgres-release-ci-only' NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS;
-          CREATE ROLE erp_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOLOGIN;
           CREATE ROLE newerp_release_test_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           CREATE DATABASE newerp_release_test OWNER newerp_release_test_owner;
           SQL
@@ -90,13 +88,37 @@ jobs:
           GRANT ALL ON SCHEMA public TO newerp_release_test_owner;
           SQL
 
+      - name: Pin integration PostgreSQL system identifier
+        env:
+          PGPASSWORD: postgres-release-ci-only
+        run: |
+          set -euo pipefail
+          system_identifier="$(psql -h 127.0.0.1 -U postgres -d newerp_release_test -Atq -v ON_ERROR_STOP=1 -c 'SELECT system_identifier::text FROM pg_control_system()')"
+          if [[ ! "$system_identifier" =~ ^[0-9]+$ ]]; then
+            echo "Could not read the PostgreSQL system identifier." >&2
+            exit 1
+          fi
+          printf 'INTEGRATION_EXPECTED_SYSTEM_IDENTIFIER=%s\n' "$system_identifier" >> "$GITHUB_ENV"
+
       - name: Integration tests
         env:
+          CI: 'true'
           NODE_ENV: test
-          TEST_DATABASE_URL: postgresql://erp_app:postgres-release-ci-only@127.0.0.1:5432/newerp_release_test
-          DATABASE_URL: postgresql://postgres:postgres-release-ci-only@127.0.0.1:5432/newerp_release_test
+          INTEGRATION_MODE: ci
+          INTEGRATION_SERVICE_HOST: 127.0.0.1
+          INTEGRATION_SERVICE_PORT: '5432'
+          INTEGRATION_SERVICE_DATABASE: newerp_release_test
+          INTEGRATION_EXPECTED_HOST: 127.0.0.1
+          INTEGRATION_EXPECTED_PORT: '5432'
+          INTEGRATION_EXPECTED_DATABASE: newerp_release_test
+          INTEGRATION_POSTGRES_DB: newerp_release_test
+          INTEGRATION_POSTGRES_USER: postgres
+          INTEGRATION_POSTGRES_PASSWORD: postgres-release-ci-only
+          TEST_DATABASE_URL: postgresql://erp_app:integration-app-release-ci-only@127.0.0.1:5432/newerp_release_test
           INTEGRATION_ADMIN_DATABASE_URL: postgresql://postgres:postgres-release-ci-only@127.0.0.1:5432/newerp_release_test
-          SECURITY_ROLE_PASSWORD: postgres-release-ci-only
+          INTEGRATION_MIGRATION_DATABASE_URL: postgresql://erp:integration-migration-release-ci-only@127.0.0.1:5432/newerp_release_test
+          INTEGRATION_PLATFORM_DATABASE_URL: postgresql://erp_platform_executor:integration-platform-release-ci-only@127.0.0.1:5432/newerp_release_test
+          SECURITY_ROLE_PASSWORD: integration-app-release-ci-only
           DATABASE_SSL_MODE: disable
           JWT_SECRET: release-integration-jwt-secret-change-me-123456789
         run: npm run test:integration

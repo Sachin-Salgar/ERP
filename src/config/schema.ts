@@ -1,5 +1,5 @@
-import dotenv from 'dotenv';
 import { z } from 'zod';
+import { loadLocalEnvironment } from './environment.js';
 
 export const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const;
 export const databaseSslModes = ['disable', 'require'] as const;
@@ -101,22 +101,36 @@ export function resolveDatabaseUrl(env: NodeJS.ProcessEnv = process.env, options
   let value = env[key]?.trim();
 
   if (!value && env === process.env) {
-    dotenv.config({ path: '.env.local', override: true });
+    loadLocalEnvironment(options.forTest ? 'integration' : undefined);
     value = process.env[key]?.trim();
   }
 
   if (!value) {
     if (options.forTest) {
       throw new Error(
-        'TEST_DATABASE_URL is not configured. Set TEST_DATABASE_URL in .env.local. The integration test database will not be created automatically.',
+        'TEST_DATABASE_URL is required for integration tests. Set it in .env.integration.local or the process environment; integration tests never fall back to DATABASE_URL.',
       );
     }
 
     throw new Error(
-      'DATABASE_URL is not configured. Set DATABASE_URL in .env.local. The application will not create or select another database automatically.',
+      'DATABASE_URL is not configured. Set it in .env.local or the process environment. The application will not create or select another database automatically.',
     );
   }
 
+  return value;
+}
+
+export function resolveMigrationDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  let value = env.DB_MIGRATION_DATABASE_URL?.trim();
+  if (!value && env === process.env) {
+    loadLocalEnvironment('development');
+    value = process.env.DB_MIGRATION_DATABASE_URL?.trim();
+  }
+  if (!value) {
+    throw new Error(
+      'DB_MIGRATION_DATABASE_URL is required for database migrations. Migrations never fall back to DATABASE_URL.',
+    );
+  }
   return value;
 }
 
@@ -129,7 +143,7 @@ export function resolvePlatformDatabaseUrl(
 
   if (!value && required) {
     throw new Error(
-      'PLATFORM_DATABASE_URL must be configured for production platform procedure execution. The platform executor must use a separate database credential.',
+      'PLATFORM_DATABASE_URL must be configured for platform administration. The platform executor must use a separate erp_platform_executor credential.',
     );
   }
 
@@ -145,7 +159,7 @@ export function resolveDatabaseSslMode(env: NodeJS.ProcessEnv = process.env): (t
 }
 
 export function parseAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  dotenv.config({ path: '.env.local', override: true });
+  if (env === process.env) loadLocalEnvironment();
   resolveDatabaseUrl(env);
 
   const parsed = appConfigSchema.safeParse(env);

@@ -174,6 +174,12 @@ describe('HR ESS authorization proof', () => {
       ],
     );
     await value.adminPool.query(
+      `UPDATE hr_employees
+          SET manager_employee_id=$1
+        WHERE tenant_id=$2 AND id=$3`,
+      [employeeAId, tenant.tenantId, employeeBId],
+    );
+    await value.adminPool.query(
       `UPDATE hr_employees SET bank_details=$1::jsonb,statutory_details=$2::jsonb
         WHERE tenant_id=$3 AND id=$4`,
       [
@@ -214,6 +220,12 @@ describe('HR ESS authorization proof', () => {
         tenantSeed.administrator.username,
       ])
     ).rows[0].id;
+    await value.adminPool.query(
+      `INSERT INTO hr_employee_documents
+         (id,tenant_id,employee_id,document_type,document_reference,status)
+       VALUES ($1,$2,$3,'BANK_IDENTITY_VERIFICATION','PRIVATE-ESS-REFERENCE','ACTIVE')`,
+      [uuidV7(), tenant.tenantId, employeeAId],
+    );
 
     const createClosedRunWithPayslip = async (
       employeeId: string,
@@ -1115,6 +1127,7 @@ describe('HR ESS authorization proof', () => {
     expect(ownProfile.json().employee).not.toHaveProperty('user_id');
     expect(ownProfile.json().employee).not.toHaveProperty('identity_id');
     expect(ownProfile.json().employee).not.toHaveProperty('address');
+    expect(ownProfile.json()).not.toHaveProperty('documents');
     expect(
       (
         await value.adminPool.query<{ action: string }>(
@@ -1185,6 +1198,24 @@ describe('HR ESS authorization proof', () => {
         })
       ).statusCode,
     ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/employeeDocuments',
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/ess/me/documents',
+          headers: headers(tokenA, tenant.tenantId),
+        })
+      ).statusCode,
+    ).toBe(404);
 
     const managerList = await value.app.inject({
       method: 'GET',

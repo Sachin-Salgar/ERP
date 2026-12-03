@@ -29,11 +29,12 @@ Every SQL file directly under `src/infrastructure/database/migrations/` is a can
 
 ## Credential boundaries
 
-The provisioner receives three explicitly separated connections:
+The provisioner receives four explicitly separated connections:
 
-- `DB_PROVISIONING_DATABASE_URL`: privileged operator connection. Used only to apply the database security/RLS bootstrap and verify database state.
+- `DB_PROVISIONING_DATABASE_URL`: privileged operator connection. Used to establish restricted role credentials, apply the database security/RLS bootstrap, seed the initial platform administrator, and verify database state.
 - `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`. Migrations must execute as the intended migration/object-creating role.
 - `DATABASE_URL`: runtime application connection. Used by the running application as `erp_app`; it is not used for privileged platform administrator seeding.
+- `PLATFORM_DATABASE_URL`: dedicated `erp_platform_executor` credential. Provisioning configures its password before verifying the executor connection; the URL is not the application runtime credential.
 
 The privileged provisioning connection must never be supplied to the running web application.
 
@@ -42,13 +43,17 @@ The privileged provisioning connection must never be supplied to the running web
 ## Canonical sequence
 
 ```text
-Preflight
+Load `.env.local` for local commands without overriding inherited process/CI values
   ↓
-Verify all three endpoints target the same PostgreSQL database
+Establish restricted `erp`, `erp_app`, and `erp_platform_executor` roles/passwords
+  ↓
+Verify all four connections target the same PostgreSQL 18 database endpoint
   ↓
 Run all journaled migrations
   ↓
 Run platform security/RLS bootstrap
+  ↓
+Verify the `erp_app` and `erp_platform_executor` connections after role setup
   ↓
 Bootstrap/verify the initial platform administrator using the privileged
 provisioning connection (the seed operation requires platform-level privileges)
@@ -59,6 +64,13 @@ DATABASE READY
 ```
 
 A failed step stops provisioning. The backend must not be promoted as ready after a failed provisioning step.
+
+The target PostgreSQL database must already exist. The provisioner does not
+create a database; the owner/operator creates an empty target through the
+approved database-management process. `erp_app` remains
+`NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`, and the
+migration role remains a non-superuser with only its documented migration
+privileges.
 
 ## Platform administrator password contract
 

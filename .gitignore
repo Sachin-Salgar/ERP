@@ -19,6 +19,7 @@ frontend/build/
 .env.*
 !.env.example
 !.env.runtime.example
+!.env.integration.example
 
 # Logs
 logs/

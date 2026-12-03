@@ -1,4 +1,3 @@
-﻿import dotenv from 'dotenv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 
@@ -8,8 +7,9 @@ import { UnitOfWork } from '../../src/infrastructure/database/unit-of-work.js';
 import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { v7 as uuidV7 } from 'uuid';
 import { createIntegrationApplicationPool, createIntegrationFixturePool } from './database.js';
+import { loadLocalEnvironment } from '../../src/config/environment.js';
 
-dotenv.config({ path: '.env.local' });
+loadLocalEnvironment('integration');
 
 describe('security mutation audit atomicity', () => {
   let fixturePool: Pool;

@@ -73,9 +73,13 @@ jobs:
         env:
           DATABASE_DOCKER_URL: postgresql://erp_app:ci-only@postgres:5432/newerp
           PLATFORM_DATABASE_DOCKER_URL: postgresql://erp_platform_executor:ci-only@postgres:5432/newerp
+          INTEGRATION_POSTGRES_DB: newerp_test
+          INTEGRATION_POSTGRES_USER: postgres
+          INTEGRATION_POSTGRES_PASSWORD: ci-only
         run: |
           touch .env.local .env.runtime
           POSTGRES_PASSWORD=ci-only docker compose --env-file .env.local config --quiet
+          docker compose -f docker-compose.integration.yml config --quiet
 
       - name: Scan production container
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -130,8 +134,6 @@ jobs:
         run: |
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE erp WITH LOGIN PASSWORD 'postgres-ci-only' NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS;
-          CREATE ROLE erp_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOLOGIN;
           CREATE ROLE newerp_test_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           CREATE DATABASE newerp_test OWNER newerp_test_owner;
           SQL
@@ -140,13 +142,37 @@ jobs:
           GRANT ALL ON SCHEMA public TO newerp_test_owner;
           SQL
 
+      - name: Pin integration PostgreSQL system identifier
+        env:
+          PGPASSWORD: postgres-ci-only
+        run: |
+          set -euo pipefail
+          system_identifier="$(psql -h 127.0.0.1 -U postgres -d newerp_test -Atq -v ON_ERROR_STOP=1 -c 'SELECT system_identifier::text FROM pg_control_system()')"
+          if [[ ! "$system_identifier" =~ ^[0-9]+$ ]]; then
+            echo "Could not read the PostgreSQL system identifier." >&2
+            exit 1
+          fi
+          printf 'INTEGRATION_EXPECTED_SYSTEM_IDENTIFIER=%s\n' "$system_identifier" >> "$GITHUB_ENV"
+
       - name: Integration tests
         env:
+          CI: 'true'
           NODE_ENV: test
-          TEST_DATABASE_URL: postgresql://erp_app:postgres-ci-only@127.0.0.1:5432/newerp_test
-          DATABASE_URL: postgresql://postgres:postgres-ci-only@127.0.0.1:5432/postgres
+          INTEGRATION_MODE: ci
+          INTEGRATION_SERVICE_HOST: 127.0.0.1
+          INTEGRATION_SERVICE_PORT: '5432'
+          INTEGRATION_SERVICE_DATABASE: newerp_test
+          INTEGRATION_EXPECTED_HOST: 127.0.0.1
+          INTEGRATION_EXPECTED_PORT: '5432'
+          INTEGRATION_EXPECTED_DATABASE: newerp_test
+          INTEGRATION_POSTGRES_DB: newerp_test
+          INTEGRATION_POSTGRES_USER: postgres
+          INTEGRATION_POSTGRES_PASSWORD: postgres-ci-only
+          TEST_DATABASE_URL: postgresql://erp_app:integration-app-ci-only@127.0.0.1:5432/newerp_test
           INTEGRATION_ADMIN_DATABASE_URL: postgresql://postgres:postgres-ci-only@127.0.0.1:5432/newerp_test
-          SECURITY_ROLE_PASSWORD: postgres-ci-only
+          INTEGRATION_MIGRATION_DATABASE_URL: postgresql://erp:integration-migration-ci-only@127.0.0.1:5432/newerp_test
+          INTEGRATION_PLATFORM_DATABASE_URL: postgresql://erp_platform_executor:integration-platform-ci-only@127.0.0.1:5432/newerp_test
+          SECURITY_ROLE_PASSWORD: integration-app-ci-only
           DATABASE_SSL_MODE: disable
           JWT_SECRET: integration-test-jwt-secret-change-me-123456789
         run: npm run test:integration
@@ -158,7 +184,9 @@ jobs:
     timeout-minutes: 45
     env:
       CI_TEST_DB: newerp_test
-      CI_TEST_ROLE_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+      CI_TEST_ROLE_PASSWORD: integration-app-e2e-only
+      CI_TEST_MIGRATION_PASSWORD: integration-migration-e2e-only
+      CI_TEST_PLATFORM_PASSWORD: integration-platform-e2e-only
     services:
       postgres:
         image: postgres:18
@@ -196,32 +224,56 @@ jobs:
           PGPASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
         run: |
           set -euo pipefail
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v db_name="${CI_TEST_DB}" -v role_password="${CI_TEST_ROLE_PASSWORD}" <<'SQL'
-          SELECT format('CREATE ROLE erp LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB CREATEROLE NOREPLICATION NOBYPASSRLS', :'role_password') \gexec
-          SELECT format('CREATE ROLE erp_app LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION', :'role_password') \gexec
-          SELECT format('CREATE DATABASE %I OWNER erp', :'db_name') \gexec
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -v db_name="${CI_TEST_DB}" <<'SQL'
+          CREATE ROLE newerp_e2e_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          SELECT format('CREATE DATABASE %I OWNER newerp_e2e_owner', :'db_name') \gexec
           SQL
           psql -h 127.0.0.1 -U postgres -d "${CI_TEST_DB}" -v ON_ERROR_STOP=1 <<'SQL'
-          ALTER SCHEMA public OWNER TO erp;
+          ALTER SCHEMA public OWNER TO newerp_e2e_owner;
+          GRANT ALL ON SCHEMA public TO newerp_e2e_owner;
           SQL
 
       - name: Export database URLs
         env:
           CI_POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          CI_TEST_MIGRATION_PASSWORD: integration-migration-e2e-only
+          CI_TEST_PLATFORM_PASSWORD: integration-platform-e2e-only
         run: |
           python - <<'PY'
           import os, urllib.parse
           password = urllib.parse.quote(os.environ['CI_TEST_ROLE_PASSWORD'], safe='')
-          admin_password = urllib.parse.quote(os.environ['CI_POSTGRES_PASSWORD'], safe='')
+          admin_password_raw = os.environ['CI_POSTGRES_PASSWORD']
+          admin_password = urllib.parse.quote(admin_password_raw, safe='')
+          migration_password = urllib.parse.quote(os.environ['CI_TEST_MIGRATION_PASSWORD'], safe='')
+          platform_password = urllib.parse.quote(os.environ['CI_TEST_PLATFORM_PASSWORD'], safe='')
           db = os.environ['CI_TEST_DB']
           with open(os.environ['GITHUB_ENV'], 'a') as f:
-              f.write(f'TEST_DATABASE_URL=postgres://erp_app:{password}@localhost:5432/{db}\n')
-              f.write(f'DATABASE_URL=postgres://erp_app:{password}@localhost:5432/{db}\n')
-              f.write(f'INTEGRATION_ADMIN_DATABASE_URL=postgres://postgres:{admin_password}@localhost:5432/{db}\n')
-              f.write(f'DB_PROVISIONING_DATABASE_URL=postgres://postgres:{admin_password}@localhost:5432/{db}\n')
-              f.write(f'DB_MIGRATION_DATABASE_URL=postgres://erp:{password}@localhost:5432/{db}\n')
-              f.write(f'PLATFORM_DATABASE_URL=postgres://erp_platform_executor:{password}@localhost:5432/{db}\n')
+              f.write('INTEGRATION_MODE=ci\nINTEGRATION_SERVICE_HOST=127.0.0.1\nINTEGRATION_SERVICE_PORT=5432\n')
+              f.write(f'INTEGRATION_SERVICE_DATABASE={db}\nINTEGRATION_EXPECTED_HOST=127.0.0.1\nINTEGRATION_EXPECTED_PORT=5432\nINTEGRATION_EXPECTED_DATABASE={db}\n')
+              f.write('INTEGRATION_POSTGRES_USER=postgres\n')
+              f.write(f'INTEGRATION_POSTGRES_PASSWORD={admin_password_raw}\nINTEGRATION_POSTGRES_DB={db}\n')
+              f.write(f'TEST_DATABASE_URL=postgresql://erp_app:{password}@127.0.0.1:5432/{db}\n')
+              f.write(f'DATABASE_URL=postgresql://erp_app:{password}@127.0.0.1:5432/{db}\n')
+              f.write(f'INTEGRATION_ADMIN_DATABASE_URL=postgresql://postgres:{admin_password}@127.0.0.1:5432/{db}\n')
+              f.write(f'DB_PROVISIONING_DATABASE_URL=postgresql://postgres:{admin_password}@127.0.0.1:5432/{db}\n')
+              f.write(f'INTEGRATION_MIGRATION_DATABASE_URL=postgresql://erp:{migration_password}@127.0.0.1:5432/{db}\n')
+              f.write(f'DB_MIGRATION_DATABASE_URL=postgresql://erp:{migration_password}@127.0.0.1:5432/{db}\n')
+              f.write(f'INTEGRATION_PLATFORM_DATABASE_URL=postgresql://erp_platform_executor:{platform_password}@127.0.0.1:5432/{db}\n')
+              f.write(f'PLATFORM_DATABASE_URL=postgresql://erp_platform_executor:{platform_password}@127.0.0.1:5432/{db}\n')
+              f.write(f'SECURITY_ROLE_PASSWORD={password}\n')
           PY
+
+      - name: Pin E2E integration PostgreSQL system identifier
+        env:
+          PGPASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+        run: |
+          set -euo pipefail
+          system_identifier="$(psql -h 127.0.0.1 -U postgres -d "${CI_TEST_DB}" -Atq -v ON_ERROR_STOP=1 -c 'SELECT system_identifier::text FROM pg_control_system()')"
+          if [[ ! "$system_identifier" =~ ^[0-9]+$ ]]; then
+            echo "Could not read the E2E PostgreSQL system identifier." >&2
+            exit 1
+          fi
+          printf 'INTEGRATION_EXPECTED_SYSTEM_IDENTIFIER=%s\n' "$system_identifier" >> "$GITHUB_ENV"
 
       - name: Provision database through canonical pipeline
         env:
@@ -231,16 +283,8 @@ jobs:
           PLATFORM_ADMIN_EMAIL: ci-platform-admin@example.invalid
         run: npm run db:provision
 
-      - name: Set platform executor password
-        env:
-          PGPASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
-        run: |
-          psql -h 127.0.0.1 -U postgres -d "${CI_TEST_DB}" -v ON_ERROR_STOP=1 -v role_password="${CI_TEST_ROLE_PASSWORD}" <<'SQL'
-          SELECT format('ALTER ROLE erp_platform_executor PASSWORD %L', :'role_password') \gexec
-          SQL
-
       - name: Seed deterministic E2E fixtures
-        run: node --trace-warnings --trace-uncaught scripts/ci/seed-e2e.js
+        run: npx tsx scripts/ci/seed-e2e.js
 
       - name: Start backend API
         env:

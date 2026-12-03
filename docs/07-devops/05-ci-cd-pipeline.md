@@ -106,7 +106,8 @@ The backend integration and browser E2E jobs each use an isolated PostgreSQL
 database through the canonical provisioning command, using `erp` for
 migrations and the temporary PostgreSQL operator account for security
 bootstrap and fixture seeding. The API runs with `erp_app` for tenant
-traffic and `erp_platform_executor` for platform procedures. These CI
+traffic and the restricted `erp_platform_executor` for platform
+administration. These CI
 credentials are independent of developer credentials.
 
 These workflow controls document repository capability. Successful execution, registry publication, deployment configuration, provider delivery, production key rotation, backup restoration, and operational monitoring remain environment-specific evidence.

@@ -3,6 +3,8 @@
 import {
   isCorsOriginAllowed,
   parseAppConfig,
+  resolveMigrationDatabaseUrl,
+  resolvePlatformDatabaseUrl,
   resolveDatabaseSslMode,
   resolveDatabaseUrl,
 } from '../../src/config/schema.js';
@@ -50,13 +52,34 @@ describe('parseAppConfig', () => {
         PORT: '3000',
         JWT_SECRET: 'development-jwt-secret-change-me',
       }),
-    ).toThrow('DATABASE_URL is not configured. Set DATABASE_URL in .env.local.');
+    ).toThrow('DATABASE_URL is not configured. Set it in .env.local or the process environment.');
   });
 
   it('requires TEST_DATABASE_URL for integration tests and never falls back to another database', () => {
-    expect(() => resolveDatabaseUrl({ NODE_ENV: 'test' }, { forTest: true })).toThrow(
-      'TEST_DATABASE_URL is not configured. Set TEST_DATABASE_URL in .env.local.',
-    );
+    expect(() =>
+      resolveDatabaseUrl(
+        {
+          NODE_ENV: 'test',
+          DATABASE_URL: 'postgresql://postgres:development-secret@127.0.0.1:5432/newerp',
+        },
+        { forTest: true },
+      ),
+    ).toThrow('TEST_DATABASE_URL is required for integration tests');
+  });
+
+  it('requires an explicit migration URL and never falls back to DATABASE_URL', () => {
+    expect(() =>
+      resolveMigrationDatabaseUrl({
+        DATABASE_URL: 'postgresql://erp_app:runtime-secret@127.0.0.1:5432/newerp',
+      }),
+    ).toThrow('DB_MIGRATION_DATABASE_URL is required');
+
+    expect(
+      resolveMigrationDatabaseUrl({
+        DATABASE_URL: 'postgresql://erp_app:runtime-secret@127.0.0.1:5432/newerp',
+        DB_MIGRATION_DATABASE_URL: 'postgresql://erp:migration-secret@127.0.0.1:5432/newerp',
+      }),
+    ).toBe('postgresql://erp:migration-secret@127.0.0.1:5432/newerp');
   });
 
   it('allows ephemeral localhost origins in development', () => {
@@ -104,7 +127,19 @@ describe('parseAppConfig', () => {
         JWT_SECRET: 'a'.repeat(32),
         MFA_ENCRYPTION_KEY: 'b'.repeat(32),
       }),
-    ).toThrow('PLATFORM_DATABASE_URL must be configured for production platform procedure execution.');
+    ).toThrow('PLATFORM_DATABASE_URL must be configured for platform administration.');
+  });
+
+  it('requires a separate platform executor URL for development runtime configuration', () => {
+    expect(() =>
+      resolvePlatformDatabaseUrl(
+        {
+          NODE_ENV: 'development',
+          DATABASE_URL: 'postgresql://erp_app:runtime-secret@127.0.0.1:5432/newerp',
+        },
+        { required: true },
+      ),
+    ).toThrow('PLATFORM_DATABASE_URL must be configured for platform administration.');
   });
 
   it('rejects production configuration when JWT secret is not configured', () => {

@@ -1,4 +1,3 @@
-﻿import dotenv from 'dotenv';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
@@ -7,8 +6,9 @@ import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { v7 as uuidV7 } from 'uuid';
 import { resolveIntegrationAdminDatabaseUrl } from './database.js';
 import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/platform-security.js';
+import { loadLocalEnvironment } from '../../src/config/environment.js';
 
-dotenv.config({ path: '.env.local' });
+loadLocalEnvironment('integration');
 
 const adminUrl = resolveIntegrationAdminDatabaseUrl();
 const testUrl = resolveDatabaseUrl(process.env, { forTest: true });

@@ -120,10 +120,23 @@ These variables are used by development, testing, or PostgreSQL tooling but are 
 
 | Variable | Purpose |
 |---|---|
-| \`PLATFORM_DATABASE_URL\` | Dedicated PostgreSQL connection URL for platform procedure execution. Required in production and must use the separately provisioned \`erp_platform_executor\` credential. |
-| \`DB_PROVISIONING_DATABASE_URL\` | Privileged PostgreSQL connection URL used only by the explicit platform-security bootstrap command. It is not an application runtime credential. |
-| \`TEST_DATABASE_URL\` | Explicit PostgreSQL connection URL used by integration tests. Tests fail rather than silently creating/selecting another database when it is absent. |
-| \`PGHOST\`, \`PGPORT\`, \`PGDATABASE\`, \`PGUSER\`, \`PGPASSWORD\` | Optional standard PostgreSQL client/tooling variables used by local scripts or administrative tooling. They are not authoritative application database configuration; the backend uses \`DATABASE_URL\`. |
+| \`PLATFORM_DATABASE_URL\` | Dedicated \`erp_platform_executor\` connection required for platform execution in every runtime environment and by \`db:provision\` to configure the executor password. |
+| \`DB_PROVISIONING_DATABASE_URL\` | Privileged operator connection used to establish restricted role credentials, run security bootstrap, seed the initial platform administrator, and verify state. Also required by standalone platform-administrator seed/bootstrap/recovery commands. |
+| \`DB_MIGRATION_DATABASE_URL\` | Dedicated \`erp\` connection used by \`db:provision\`, \`db:migrate\`, and Drizzle database operations; never falls back to \`DATABASE_URL\`. |
+| \`TEST_DATABASE_URL\` | Required integration application URL using \`erp_app\`. It never falls back to \`DATABASE_URL\`. |
+| \`INTEGRATION_ADMIN_DATABASE_URL\` | Required administrative URL for integration setup and cluster-level test mutations; it must target the same dedicated instance/database as \`TEST_DATABASE_URL\`. |
+| \`INTEGRATION_MODE\` | Required integration target mode: \`local\` enforces \`127.0.0.1:5433/newerp_test\`; \`ci\` requires \`CI=true\` and an explicitly configured CI PostgreSQL service endpoint. |
+| \`INTEGRATION_SERVICE_HOST\`, \`INTEGRATION_SERVICE_PORT\`, \`INTEGRATION_SERVICE_DATABASE\` | Explicit CI PostgreSQL service host, port, and database; required in CI mode. |
+| \`INTEGRATION_EXPECTED_HOST\`, \`INTEGRATION_EXPECTED_PORT\`, \`INTEGRATION_EXPECTED_DATABASE\` | Explicit integration endpoint and database identity; must match the fixed local target or configured CI service. |
+| \`INTEGRATION_EXPECTED_SYSTEM_IDENTIFIER\` | Operator-pinned PostgreSQL cluster system identifier, verified before integration setup can mutate roles or databases. |
+| \`INTEGRATION_POSTGRES_DB\`, \`INTEGRATION_POSTGRES_USER\`, \`INTEGRATION_POSTGRES_PASSWORD\` | Dedicated instance initialization values consumed only by \`docker-compose.integration.yml\`. |
+| \`INTEGRATION_MIGRATION_DATABASE_URL\` | Required integration migration URL using the dedicated \`erp\` role. |
+| \`INTEGRATION_PLATFORM_DATABASE_URL\` | Required integration platform URL using the dedicated \`erp_platform_executor\` role. |
+| \`SECURITY_ROLE_PASSWORD\` | Optional integration-only application-role password; if set, it must match \`TEST_DATABASE_URL\`. |
+| \`SKIP_INTEGRATION_MIGRATIONS\` | Skips migrations only; target validation, security bootstrap, and application/platform role connection checks still run. |
+| \`INTEGRATION_APPLICATION_DATABASE_URL\` | Internal URL derived by integration setup for the application pool. Do not configure manually. |
+| \`DATABASE_DOCKER_URL\`, \`PLATFORM_DATABASE_DOCKER_URL\` | Runtime connection URLs for the Compose backend, using the PostgreSQL service hostname. |
+| \`POSTGRES_DB\`, \`POSTGRES_USER\`, \`POSTGRES_PASSWORD\` | Development PostgreSQL container initialization values consumed by \`docker-compose.yml\`; integration role credentials must not reuse development credentials. |
 
 ## Security notes
 
@@ -133,13 +146,13 @@ These variables are used by development, testing, or PostgreSQL tooling but are 
 - \`JWT_ACCEPT_LEGACY_HS256=true\` is only for the controlled migration window and requires a real legacy secret in production.
 - \`DATABASE_SSL_MODE\` defaults to \`require\`. Local PostgreSQL development may use \`disable\`; managed deployments must select the mode appropriate to their provider/network boundary.
 - When \`DATABASE_SSL_MODE=require\` and the managed provider's CA is not in the runtime trust store, provide \`DATABASE_SSL_CA\`; certificate validation remains enabled.
-- Production platform procedures use \`PLATFORM_DATABASE_URL\` with the separately provisioned \`erp_platform_executor\` credential. The normal application pool must never receive that credential.
+- Platform administration uses \`PLATFORM_DATABASE_URL\` with the separately provisioned restricted \`erp_platform_executor\` credential in every runtime environment. The normal application pool must never receive that credential.
 - Tenant identity is not configured through an environment variable. Tenant context is derived by the application and propagated to PostgreSQL using \`TENANT_CONTEXT_KEY\`; do not bypass the established RLS flow.
 - Keep secrets in deployment/environment secret stores. Do not commit real credentials or private signing keys to repository files.
 
 ## Local setup
 
-Copy \`.env.example\` to \`.env.local\`, replace placeholder database credentials and secrets, and keep \`.env.local\` uncommitted.
+Copy \`.env.example\` to \`.env.local\` and replace its placeholders. Development tools and provisioning load \`.env.local\` without overriding inherited process or CI values. Copy \`.env.integration.example\` to \`.env.integration.local\` for integration-only URLs and credentials; the integration test runner does not load \`.env.local\` and has no \`DATABASE_URL\` or generic \`PG*\` fallback. Both local environment files are uncommitted.
 `;
 }
 

@@ -109,7 +109,7 @@ describe('fresh zero-state platform acceptance', () => {
     const failedEmail = `platform-failed-${Date.now()}@example.com`;
     const cliEnv = {
       ...process.env,
-      DATABASE_URL: databaseUrl,
+      DB_PROVISIONING_DATABASE_URL: databaseUrl,
       PLATFORM_ADMIN_BOOTSTRAP_SECRET: secret,
       PLATFORM_ADMIN_BOOTSTRAP_PASSWORD: password,
     };

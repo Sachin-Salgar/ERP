@@ -11,16 +11,8 @@ import { verifyPlatformSecurity } from './infrastructure/database/platform-secur
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
-  // Production must use the dedicated platform executor credential.
-  // Local/test environments may intentionally reuse DATABASE_URL when no dedicated
-  // platform credential is configured; production never falls back to it.
-  const platformDatabaseUrl =
-    resolvePlatformDatabaseUrl(process.env, { required: config.isProduction }) ??
-    (config.isProduction ? undefined : config.DATABASE_URL);
-
-  if (!platformDatabaseUrl) {
-    throw new Error('PLATFORM_DATABASE_URL is required in production.');
-  }
+  const platformDatabaseUrl = resolvePlatformDatabaseUrl(process.env, { required: true });
+  if (!platformDatabaseUrl) throw new Error('PLATFORM_DATABASE_URL is required for platform administration.');
   const pool = createDatabasePool(config);
   const platformPool = createDatabasePoolFromUrl(platformDatabaseUrl, {
     min: config.DATABASE_POOL_MIN,
@@ -39,7 +31,7 @@ async function bootstrap(): Promise<void> {
     const configuredUser = new URL(config.DATABASE_URL).username || '<unknown>';
 
     throw new Error(
-      `Unable to connect to the configured PostgreSQL database. Configured database: ${configuredDbName}. Configured user: ${configuredUser}. No alternate database or PostgreSQL user will be created automatically. Check .env.local and the existing PostgreSQL installation.`,
+      `Unable to connect to the configured PostgreSQL database. Configured database: ${configuredDbName}. Configured user: ${configuredUser}. No alternate database or PostgreSQL user will be created automatically. Check the configured environment and existing PostgreSQL installation without exposing credentials.`,
       { cause: error },
     );
   }

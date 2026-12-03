@@ -25,6 +25,43 @@ const lifecycleFunctions = [
   'public.platform_delete_tenant(uuid)',
 ] as const;
 const governedFunctions = lifecycleFunctions;
+const executorCrudTables = [
+  'audit_events',
+  'identities',
+  'modules',
+  'platform_membership_roles',
+  'platform_memberships',
+  'platform_permissions',
+  'platform_role_permissions',
+  'platform_roles',
+  'platform_security_policy',
+  'tenant_modules',
+  'tenants',
+];
+const expectedExecutorTableGrants = [
+  ...executorCrudTables.flatMap((table_name) =>
+    ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((privilege_type) => ({ table_name, privilege_type })),
+  ),
+  { table_name: 'auth_login_identifiers', privilege_type: 'SELECT' },
+  { table_name: 'platform_refresh_token_history', privilege_type: 'INSERT' },
+  { table_name: 'platform_refresh_token_history', privilege_type: 'SELECT' },
+  { table_name: 'user_sessions', privilege_type: 'SELECT' },
+].sort(
+  (left, right) =>
+    left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
+);
+
+export function assertPlatformExecutorTablePrivileges(
+  privileges: Array<{ table_name: string; privilege_type: string }>,
+): void {
+  const actual = [...privileges].sort(
+    (left, right) =>
+      left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
+  );
+  if (JSON.stringify(actual) !== JSON.stringify(expectedExecutorTableGrants)) {
+    throw new Error('erp_platform_executor table privileges do not match the platform administration allowlist.');
+  }
+}
 
 export async function verifyPlatformSecurity(
   database: Queryable,
@@ -267,32 +304,17 @@ export async function verifyPlatformSecurity(
        AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_platform_executor')
      ORDER BY rel.relname, privilege.privilege_type`,
   );
-  const executorCrudTables = [
-    'audit_events',
-    'identities',
-    'modules',
-    'platform_membership_roles',
-    'platform_memberships',
-    'platform_permissions',
-    'platform_role_permissions',
-    'platform_roles',
-    'platform_security_policy',
-    'tenant_modules',
-    'tenants',
-  ];
-  const expectedExecutorTableGrants = [
-    ...executorCrudTables.flatMap((table_name) =>
-      ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((privilege_type) => ({ table_name, privilege_type })),
-    ),
-    { table_name: 'auth_login_identifiers', privilege_type: 'SELECT' },
-    { table_name: 'platform_refresh_token_history', privilege_type: 'INSERT' },
-    { table_name: 'platform_refresh_token_history', privilege_type: 'SELECT' },
-    { table_name: 'user_sessions', privilege_type: 'SELECT' },
-  ].sort((left, right) =>
-    left.table_name.localeCompare(right.table_name) || left.privilege_type.localeCompare(right.privilege_type),
+  assertPlatformExecutorTablePrivileges(executorTablePrivileges.rows);
+
+  const executorSequencePrivileges = await database.query(
+    `SELECT privilege.privilege_type
+       FROM pg_class seq
+       CROSS JOIN LATERAL aclexplode(COALESCE(seq.relacl, acldefault('S', seq.relowner))) privilege
+      WHERE seq.relkind = 'S'
+        AND privilege.grantee = (SELECT oid FROM pg_roles WHERE rolname = 'erp_platform_executor')`,
   );
-  if (JSON.stringify(executorTablePrivileges.rows) !== JSON.stringify(expectedExecutorTableGrants)) {
-    throw new Error('erp_platform_executor table privileges do not match the platform administration allowlist.');
+  if (executorSequencePrivileges.rowCount !== 0) {
+    throw new Error('erp_platform_executor retains an unexpected sequence privilege.');
   }
 
   const executorSessionColumnPrivileges = await database.query<{ column_name: string; privilege_type: string }>(

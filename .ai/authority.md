@@ -103,13 +103,14 @@ A database connection failure is NOT permission to create another database, crea
 
 ## Local PostgreSQL access contract
 
-- Local PostgreSQL credentials are supplied through the uncommitted `.env.local`; never commit it or copy its values into `.ai`, logs, tests, or documentation.
-- Inspect the repository configuration loader before diagnosing access. `DATABASE_URL` is the application connection, while `TEST_DATABASE_URL` is the explicit integration-test target.
-- Integration setup requires an administrative connection for migrations and security bootstrap. Locally it may use the existing `PGHOST`, `PGPORT`, `PGUSER`, and `PGPASSWORD` variables; CI supplies its own administrative `DATABASE_URL` and test credentials.
-- Integration security-role setup uses `SECURITY_ROLE_PASSWORD` when explicitly configured, otherwise its documented test-only fallback; the application pool receives that provisioned role password, not an unverified application URL password.
+- Local development credentials are supplied through uncommitted `.env.local`; integration credentials belong only in `.env.integration.local`. Never display or copy credential values into `.ai`, logs, tests, or documentation.
+- Development tools and provisioning load `.env.local` without overriding inherited process/CI variables. Integration setup loads only `.env.integration.local`.
+- `DATABASE_URL`, `DB_MIGRATION_DATABASE_URL`, `DB_PROVISIONING_DATABASE_URL`, and `PLATFORM_DATABASE_URL` have distinct development roles. Integration requires explicit `TEST_DATABASE_URL` and `INTEGRATION_ADMIN_DATABASE_URL`; there is no fallback to `DATABASE_URL` or generic `PG*` variables.
+- Integration setup validates explicit loopback host, port, database, separate credentials, PostgreSQL 18, and an operator-pinned PostgreSQL system identifier before any role/database mutations. `SKIP_INTEGRATION_MIGRATIONS=true` never bypasses target validation.
+- `SECURITY_ROLE_PASSWORD`, when configured for integration tests, must match the test application URL password and must not be reused from development.
 - The standard integration application pool uses the role and password from `TEST_DATABASE_URL`; tests that explicitly prove the `erp_app` security boundary provision and connect to that role in their isolated fixture. Platform operations use the separately provisioned platform executor boundary.
-- Do not invent credentials, switch databases, weaken PostgreSQL authentication, or provision roles/databases. Use the repository configuration path and `npm run db:diagnose` for sanitized diagnostics.
-- Before reporting authentication failure, confirm `.env.local` loading, identify whether `DATABASE_URL` or `TEST_DATABASE_URL` was used, verify PostgreSQL availability, run migrations/security setup when required, and rerun the targeted test. Never print passwords or full connection strings.
+- Do not invent credentials, switch databases, weaken PostgreSQL authentication, or provision roles/databases. Use `npm run db:diagnose` only for the configured development database; it must not probe the integration target.
+- Before reporting authentication failure, verify which documented URL is required and whether its environment file is loaded. Never print passwords or full connection strings.
 - CI and production credentials are independent from developer credentials and must never be copied into local configuration or `.ai`.
 
 ## PostgreSQL role / RLS testing trust boundary
@@ -118,7 +119,7 @@ Database administrative/setup connections and application/RLS connections are se
 
 - `postgres` (or another configured administrative role) is for database creation/reset, schema and migration administration, role configuration, genuinely privileged fixture setup, and privileged cleanup only.
 - `erp_app` is the non-privileged application/RLS role. Protected application queries and integration-test operations that prove tenant isolation, RLS/FORCE RLS, tenant-context enforcement, cross-tenant prevention, NULL-context fail-closed behavior, or authorization interacting with RLS MUST execute through `erp_app`.
-- `erp_platform_executor` is the platform/security execution role for its explicitly granted procedures.
+- `erp_platform_executor` is the restricted platform-administration role with only the exact table, session-column, and lifecycle-function grants defined in `docs/03-database/16-security-architecture.md`.
 - `erp_procedure_owner` is the procedure ownership/security-definer boundary where applicable.
 
 `erp_app` MUST remain `rolsuper = false` and `rolbypassrls = false`. A test connected as a PostgreSQL superuser is not evidence that RLS works. Tests must not make RLS tests pass by using an administrative role for application queries, disabling RLS or FORCE RLS, weakening policies or security predicates, granting `BYPASSRLS`, or bypassing tenant context. Administrative fixture creation and application/RLS verification must remain explicitly separated.

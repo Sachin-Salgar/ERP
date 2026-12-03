@@ -1,13 +1,11 @@
 import type { Config } from 'drizzle-kit';
-import { loadConfig } from './src/config/index.js';
-
-const config = loadConfig();
+import { resolveMigrationDatabaseUrl } from './src/config/schema.js';
 
 export default {
   schema: './src/infrastructure/database/schema.ts',
   out: './src/infrastructure/database/migrations',
   dialect: 'postgresql',
   dbCredentials: {
-    url: config.DATABASE_URL,
+    url: resolveMigrationDatabaseUrl(),
   },
 } satisfies Config;

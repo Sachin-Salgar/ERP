@@ -62,7 +62,8 @@ node dist/main.js
 
 The backend uses:
 - `DATABASE_URL`: `erp_app`, normal application/RLS access.
-- `PLATFORM_DATABASE_URL`: `erp_platform_executor`, approved platform procedures only.
+- `PLATFORM_DATABASE_URL`: restricted `erp_platform_executor` for platform
+  administration using the explicit grants in the database security architecture.
 
 Normal startup performs runtime initialization and health checks only. It
 does not create databases or roles, run migrations, or perform privileged

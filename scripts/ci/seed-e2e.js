@@ -2,9 +2,11 @@
 
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
-import pg from 'pg';
-
-const { Client } = pg;
+import {
+  connectVerifiedIntegrationAdmin,
+  resolveIntegrationTarget,
+  verifyIntegrationRoleConnection,
+} from '../../tests/helpers/integration-target.ts';
 
 const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const BRANCH_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -32,13 +34,11 @@ const E2E_MODULES = [
 ];
 
 async function main() {
-  const databaseUrl = process.env.INTEGRATION_ADMIN_DATABASE_URL?.trim();
-  if (!databaseUrl) {
-    throw new Error('INTEGRATION_ADMIN_DATABASE_URL is required to seed E2E fixtures.');
-  }
-  const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
+  const target = resolveIntegrationTarget();
+  const { client, identity } = await connectVerifiedIntegrationAdmin(target);
   try {
+    await verifyIntegrationRoleConnection(target, target.testUrl, 'erp_app', identity);
+    await verifyIntegrationRoleConnection(target, target.platformUrl, 'erp_platform_executor', identity);
     await client.query('BEGIN');
     await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [TENANT_ID]);
 
