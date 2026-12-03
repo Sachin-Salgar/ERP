@@ -75,4 +75,4 @@ These variables are used by development, testing, or PostgreSQL tooling but are 
 
 ## Local setup
 
-Copy `.env.example` to `.env.local` and replace its placeholders. Development tools and provisioning load `.env.local` without overriding inherited process or CI values. Copy `.env.integration.example` to `.env.integration.local` for integration-only URLs and credentials; the integration test runner does not load `.env.local` and has no `DATABASE_URL` or generic `PG*` fallback. Both local environment files are uncommitted.
+Copy `.env.example` to `.env.local` and replace its placeholders. Development tools and local integration tests load this same file without overriding inherited process values; its integration database URLs and credentials must remain separate from development settings. Local integration Compose scripts also use it. CI and production do not load local environment files. Integration tests require explicit URLs for the pinned test target and never fall back to development `DATABASE_URL` or generic `PG*` variables.

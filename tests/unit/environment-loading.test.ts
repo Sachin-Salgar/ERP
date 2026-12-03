@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { loadLocalEnvironment } from '../../src/config/environment.js';
 
 describe('local environment loading', () => {
-  it('uses the integration-only file and preserves process-provided values', () => {
+  it('loads .env.local for integration without replacing inherited development values', () => {
     const env = {
       NODE_ENV: 'test',
       CI: 'false',
-      DATABASE_URL: 'process-value',
+      DATABASE_URL: 'process-development-url',
+      DB_MIGRATION_DATABASE_URL: 'process-migration-url',
     } as NodeJS.ProcessEnv;
     const calls: Array<{ path: string; override: false; processEnv: Record<string, string> }> = [];
     const config = (options: {
@@ -16,22 +17,26 @@ describe('local environment loading', () => {
       processEnv: Record<string, string>;
     }): { error?: Error } => {
       calls.push(options);
-      if (!options.processEnv.DATABASE_URL) options.processEnv.DATABASE_URL = 'file-value';
+      options.processEnv.DATABASE_URL ??= 'file-development-url';
+      options.processEnv.DB_MIGRATION_DATABASE_URL ??= 'file-migration-url';
+      options.processEnv.TEST_DATABASE_URL ??= 'file-integration-url';
       return {};
     };
 
     const loaded = loadLocalEnvironment('integration', {
       env,
       cwd: 'C:\\repo',
-      exists: (filePath) => filePath.endsWith('.env.integration.local'),
+      exists: (filePath) => filePath.endsWith('.env.local'),
       config,
     });
 
-    expect(loaded).toBe('.env.integration.local');
-    expect(env.DATABASE_URL).toBe('process-value');
+    expect(loaded).toBe('.env.local');
+    expect(env.DATABASE_URL).toBe('process-development-url');
+    expect(env.DB_MIGRATION_DATABASE_URL).toBe('process-migration-url');
+    expect(env.TEST_DATABASE_URL).toBe('file-integration-url');
     expect(calls[0]?.override).toBe(false);
-    expect(calls[0]?.processEnv.DATABASE_URL).toBe('process-value');
-    expect(calls[0]?.path).toMatch(/\.env\.integration\.local$/);
+    expect(calls[0]?.processEnv.DATABASE_URL).toBe('process-development-url');
+    expect(calls[0]?.path).toMatch(/\.env\.local$/);
   });
 
   it('does not load any local environment file in CI', () => {
@@ -51,7 +56,7 @@ describe('local environment loading', () => {
     expect(configCalls).toEqual([]);
   });
 
-  it('keeps integration configuration separate from development files', () => {
+  it('does not fall back to another environment file when .env.local is absent for integration', () => {
     const env = { NODE_ENV: 'test' } as NodeJS.ProcessEnv;
     const requestedPaths: string[] = [];
     const loaded = loadLocalEnvironment('integration', {
@@ -59,16 +64,34 @@ describe('local environment loading', () => {
       cwd: 'C:\\repo',
       exists: (filePath: string) => {
         requestedPaths.push(filePath);
-        return filePath.endsWith('.env.integration.local');
+        return false;
       },
       config: () => ({}),
     });
 
-    expect(loaded).toBe('.env.integration.local');
-    expect(requestedPaths.every((filePath) => !filePath.endsWith('.env.local'))).toBe(true);
+    expect(loaded).toBeUndefined();
+    expect(requestedPaths).toHaveLength(1);
+    expect(requestedPaths[0]).toMatch(/\.env\.local$/);
   });
 
-  it('loads other local settings when only the provisioning URL is inherited', () => {
+  it('does not load local environment files in production', () => {
+    const configCalls: unknown[] = [];
+    const env = { CI: 'false', NODE_ENV: 'production' } as NodeJS.ProcessEnv;
+
+    const loaded = loadLocalEnvironment('integration', {
+      env,
+      exists: () => true,
+      config: (options) => {
+        configCalls.push(options);
+        return {};
+      },
+    });
+
+    expect(loaded).toBeUndefined();
+    expect(configCalls).toEqual([]);
+  });
+
+  it('loads .env.local for development and preserves inherited process values', () => {
     const env = {
       DB_PROVISIONING_DATABASE_URL: 'process-provisioning-url',
       NODE_ENV: 'development',
@@ -96,7 +119,7 @@ describe('local environment loading', () => {
     expect(env.PLATFORM_ADMIN_USERNAME).toBe('file-admin');
   });
 
-  it('keeps the integration file isolated when development commands request development settings', () => {
+  it('loads .env.local for development even when NODE_ENV is test', () => {
     const env = { NODE_ENV: 'test' } as NodeJS.ProcessEnv;
     const requestedPaths: string[] = [];
     const loaded = loadLocalEnvironment('development', {
@@ -110,6 +133,6 @@ describe('local environment loading', () => {
     });
 
     expect(loaded).toBe('.env.local');
-    expect(requestedPaths.every((filePath) => !filePath.endsWith('.env.integration.local'))).toBe(true);
+    expect(requestedPaths.every((filePath) => filePath.endsWith('.env.local'))).toBe(true);
   });
 });

@@ -121,9 +121,11 @@ The database connection policy uses the environment-provided `DATABASE_SSL_MODE`
 
 The setting must not be inferred from the database hostname or provider.
 
-Local development tools load `.env.local` without overriding inherited process
-or CI values. Integration tests load only `.env.integration.local`; they
-require explicit test and administrative URLs and never fall back to
+Local development tools and integration tests load the single uncommitted
+`.env.local` without overriding inherited process values. Local integration
+Compose scripts also use this file. CI and production do not load local
+environment files. Integration tests require explicit, integration-specific
+URLs and a pinned local target; they never fall back to development
 `DATABASE_URL` or generic `PG*` variables.
 
 The backend requires an explicit `PLATFORM_DATABASE_URL` in every runtime

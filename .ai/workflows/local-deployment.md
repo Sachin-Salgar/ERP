@@ -32,8 +32,9 @@ Development connections:
 - `DATABASE_URL`: restricted `erp_app` runtime role; it must not receive superuser, createdb, createrole, replication, or bypass-RLS attributes.
 - `PLATFORM_DATABASE_URL`: separate `erp_platform_executor` runtime role and the configured source for its password during provisioning.
 
-Integration connections and settings belong only in `.env.integration.local`,
-copied from `.env.integration.example`:
+Integration connections and settings use separate integration-specific variables
+in the same uncommitted `.env.local`. The committed `.env.example` provides
+safe placeholders for these settings:
 - `INTEGRATION_MODE=local`: required mode selector. Local mode independently
   enforces `127.0.0.1:5433/newerp_test`, regardless of the pinned identifier.
 - `TEST_DATABASE_URL`: required `erp_app` URL to `127.0.0.1:5433/newerp_test`.
@@ -45,9 +46,11 @@ copied from `.env.integration.example`:
 - `INTEGRATION_POSTGRES_DB`, `INTEGRATION_POSTGRES_USER`, and `INTEGRATION_POSTGRES_PASSWORD`: initialization values used only by the integration Compose file.
 - `SECURITY_ROLE_PASSWORD`, if set, must match the test URL password. All integration role passwords must be distinct from each other and from development credentials.
 
-The integration runner never loads `.env.local`, falls back to `DATABASE_URL`
-or generic `PG*` variables, rewrites the administrative URL database, or
-accepts URL connection options. It checks both URLs, the expected endpoint,
+Local integration setup loads `.env.local` through
+`loadLocalEnvironment('integration')`; CI and production do not load local
+environment files. Integration never falls back to `DATABASE_URL` or generic
+`PG*` variables, rewrites the administrative URL database, or accepts URL
+connection options. It checks all configured URLs, the expected endpoint,
 PostgreSQL 18, and the pinned cluster system identifier before any test setup
 mutations, then verifies both runtime-role connections against the same
 cluster before tests run. `SKIP_INTEGRATION_MIGRATIONS=true` skips only
@@ -97,11 +100,12 @@ platform administrator state.
 database; `npm run db:push` directly mutates schema and is not the canonical
 provisioning path.
 
-For local integration testing, copy `.env.integration.example` to
-`.env.integration.local`, configure the separate integration cluster's
-administrative, migration, application, and platform credentials, create/
-initialize only that instance with `npm run docker:integration:up`, then pin
-the instance identifier before running tests:
+For local integration testing, set the integration placeholders from
+`.env.example` in the existing `.env.local`. Configure the separate
+integration cluster's administrative, migration, application, and platform
+credentials, then create/initialize only that instance with
+`npm run docker:integration:up` and pin the instance identifier before running
+tests:
 
 ```text
 psql -h 127.0.0.1 -p 5433 -U postgres -d newerp_test -Atc "SELECT system_identifier FROM pg_control_system();"
@@ -161,7 +165,7 @@ Runtime database connectivity:
 - `npm run db:diagnose`
 - expected result: `DATABASE_URL` connects as `erp_app` to `newerp`
 - this diagnostic checks only the configured development `DATABASE_URL`; integration targets are validated by the integration setup
-- use `npm run test:integration` only with the separately pinned PostgreSQL 18 instance and `.env.integration.local`
+- use `npm run test:integration` only with the separately pinned PostgreSQL 18 instance and explicit integration variables in `.env.local`
 
 Local tenant bootstrap check:
 - if the runtime database has no local tenant user state, the canonical startup script runs `npx tsx --env-file .env.local bootstrap-dev-user.ts`
@@ -291,8 +295,8 @@ To stop the local stack cleanly, stop the backend and frontend processes started
 
 Before every local deployment attempt, read this runbook, use repository
 environment loading, and run `npm run db:diagnose` only when authorized to
-check development connectivity. Never display `.env.local` or
-`.env.integration.local`; do not invent credentials, substitute test
+check development connectivity. Never display `.env.local`; do not invent
+credentials, substitute test
 credentials for runtime credentials, or print/commit secrets.
 
 Do not repeatedly start backend/frontend with random ad-hoc commands. The canonical startup path is `./scripts/start-local-dev.ps1`.

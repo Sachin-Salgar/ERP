@@ -103,8 +103,8 @@ A database connection failure is NOT permission to create another database, crea
 
 ## Local PostgreSQL access contract
 
-- Local development credentials are supplied through uncommitted `.env.local`; integration credentials belong only in `.env.integration.local`. Never display or copy credential values into `.ai`, logs, tests, or documentation.
-- Development tools and provisioning load `.env.local` without overriding inherited process/CI variables. Integration setup loads only `.env.integration.local`.
+- Local development and integration credentials are supplied through distinct variables in the single uncommitted `.env.local`. Never display or copy credential values into `.ai`, logs, tests, or documentation.
+- Development tools and integration setup load `.env.local` without overriding inherited process variables. CI and production do not load local environment files.
 - `DATABASE_URL`, `DB_MIGRATION_DATABASE_URL`, `DB_PROVISIONING_DATABASE_URL`, and `PLATFORM_DATABASE_URL` have distinct development roles. Integration requires explicit `TEST_DATABASE_URL` and `INTEGRATION_ADMIN_DATABASE_URL`; there is no fallback to `DATABASE_URL` or generic `PG*` variables.
 - Integration setup validates explicit loopback host, port, database, separate credentials, PostgreSQL 18, and an operator-pinned PostgreSQL system identifier before any role/database mutations. `SKIP_INTEGRATION_MIGRATIONS=true` never bypasses target validation.
 - `SECURITY_ROLE_PASSWORD`, when configured for integration tests, must match the test application URL password and must not be reused from development.

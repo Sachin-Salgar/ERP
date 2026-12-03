@@ -4,9 +4,9 @@ services:
     container_name: newerp-integration-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${INTEGRATION_POSTGRES_DB:?Set INTEGRATION_POSTGRES_DB in .env.integration.local}
-      POSTGRES_USER: ${INTEGRATION_POSTGRES_USER:?Set INTEGRATION_POSTGRES_USER in .env.integration.local}
-      POSTGRES_PASSWORD: ${INTEGRATION_POSTGRES_PASSWORD:?Set INTEGRATION_POSTGRES_PASSWORD in .env.integration.local}
+      POSTGRES_DB: ${INTEGRATION_POSTGRES_DB:?Set INTEGRATION_POSTGRES_DB in .env.local}
+      POSTGRES_USER: ${INTEGRATION_POSTGRES_USER:?Set INTEGRATION_POSTGRES_USER in .env.local}
+      POSTGRES_PASSWORD: ${INTEGRATION_POSTGRES_PASSWORD:?Set INTEGRATION_POSTGRES_PASSWORD in .env.local}
     ports:
       - '127.0.0.1:5433:5432'
     healthcheck:

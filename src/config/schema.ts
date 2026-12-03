@@ -108,7 +108,7 @@ export function resolveDatabaseUrl(env: NodeJS.ProcessEnv = process.env, options
   if (!value) {
     if (options.forTest) {
       throw new Error(
-        'TEST_DATABASE_URL is required for integration tests. Set it in .env.integration.local or the process environment; integration tests never fall back to DATABASE_URL.',
+        'TEST_DATABASE_URL is required for integration tests. Set it in .env.local or the process environment; integration tests never fall back to DATABASE_URL.',
       );
     }
 

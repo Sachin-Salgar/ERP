@@ -12,7 +12,7 @@ function localEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv 
     INTEGRATION_EXPECTED_HOST: '127.0.0.1',
     INTEGRATION_EXPECTED_PORT: '5433',
     INTEGRATION_EXPECTED_DATABASE: 'newerp_test',
-    INTEGRATION_EXPECTED_SYSTEM_IDENTIFIER: '7420012345678901234',
+    INTEGRATION_EXPECTED_SYSTEM_IDENTIFIER: '7715015530864635947',
     INTEGRATION_POSTGRES_DB: 'newerp_test',
     INTEGRATION_POSTGRES_USER: 'postgres',
     INTEGRATION_POSTGRES_PASSWORD: 'integration-admin-secret',
@@ -57,17 +57,63 @@ describe('integration PostgreSQL target validation', () => {
     expect(target.expectedHost).toBe('127.0.0.1');
     expect(target.expectedPort).toBe(5433);
     expect(target.expectedDatabase).toBe('newerp_test');
+    expect(target.expectedSystemIdentifier).toBe('7715015530864635947');
   });
 
-  it('requires explicit test and administrative URLs even when migrations are skipped', () => {
-    const env = localEnvironment({
-      SKIP_INTEGRATION_MIGRATIONS: 'true',
-      DATABASE_URL: 'postgresql://postgres:development-secret@127.0.0.1:5432/newerp',
-    });
-    delete env.TEST_DATABASE_URL;
-    delete env.INTEGRATION_ADMIN_DATABASE_URL;
+  it('requires every integration URL and never falls back to the development URL', () => {
+    const integrationUrlNames = [
+      'TEST_DATABASE_URL',
+      'INTEGRATION_ADMIN_DATABASE_URL',
+      'INTEGRATION_MIGRATION_DATABASE_URL',
+      'INTEGRATION_PLATFORM_DATABASE_URL',
+    ] as const;
+    const developmentUrl = 'postgresql://erp_app:development-app-secret@127.0.0.1:5432/newerp';
 
-    expect(() => resolveIntegrationTarget(env)).toThrow('TEST_DATABASE_URL is required');
+    for (const name of integrationUrlNames) {
+      const env = localEnvironment({ DATABASE_URL: developmentUrl });
+      delete env[name];
+
+      expect(() => resolveIntegrationTarget(env)).toThrow(`${name} is required`);
+    }
+
+    const target = resolveIntegrationTarget(localEnvironment({ DATABASE_URL: developmentUrl }));
+    expect(target.testUrl.port).toBe('5433');
+    expect(target.testUrl.pathname).toBe('/newerp_test');
+  });
+
+  it('requires the complete pinned local integration identity', () => {
+    const identityNames = [
+      'INTEGRATION_EXPECTED_HOST',
+      'INTEGRATION_EXPECTED_PORT',
+      'INTEGRATION_EXPECTED_DATABASE',
+      'INTEGRATION_EXPECTED_SYSTEM_IDENTIFIER',
+    ] as const;
+
+    for (const name of identityNames) {
+      const env = localEnvironment();
+      delete env[name];
+
+      expect(() => resolveIntegrationTarget(env)).toThrow(`${name} is required`);
+    }
+  });
+
+  it('rejects every integration URL when it targets the development database endpoint', () => {
+    const integrationUrlNames = [
+      'TEST_DATABASE_URL',
+      'INTEGRATION_ADMIN_DATABASE_URL',
+      'INTEGRATION_MIGRATION_DATABASE_URL',
+      'INTEGRATION_PLATFORM_DATABASE_URL',
+    ] as const;
+
+    for (const name of integrationUrlNames) {
+      const env = localEnvironment();
+      const url = new URL(env[name]!);
+      url.port = '5432';
+      url.pathname = '/newerp';
+      env[name] = url.toString();
+
+      expect(() => resolveIntegrationTarget(env)).toThrow(`${name} must target the configured integration endpoint`);
+    }
   });
 
   it('rejects local mode configured for development or nonstandard integration endpoints', () => {
@@ -228,7 +274,7 @@ describe('integration PostgreSQL target validation', () => {
       serverVersionNumber: 180000,
       serverAddress: '172.20.0.2',
       serverPort: 5432,
-      systemIdentifier: '7420012345678901234',
+      systemIdentifier: '7715015530864635947',
     };
 
     expect(() => assertIntegrationClusterInfo(target, expected)).not.toThrow();

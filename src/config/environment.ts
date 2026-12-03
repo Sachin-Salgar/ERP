@@ -22,11 +22,12 @@ export function loadLocalEnvironment(
   const environmentScope = scope ?? (env.NODE_ENV === 'test' ? 'integration' : 'development');
   const cwd = dependencies.cwd ?? process.cwd();
   const exists = dependencies.exists ?? existsSync;
+  const localEnvironmentFile = '.env.local';
   const candidates =
     environmentScope === 'integration'
-      ? ['.env.integration.local']
-      : exists(path.resolve(cwd, '.env.local'))
-        ? ['.env.local']
+      ? [localEnvironmentFile]
+      : exists(path.resolve(cwd, localEnvironmentFile))
+        ? [localEnvironmentFile]
         : ['.env'];
   const file = candidates.find((candidate) => exists(path.resolve(cwd, candidate)));
   if (!file) return undefined;

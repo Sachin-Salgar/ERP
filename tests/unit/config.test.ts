@@ -64,7 +64,7 @@ describe('parseAppConfig', () => {
         },
         { forTest: true },
       ),
-    ).toThrow('TEST_DATABASE_URL is required for integration tests');
+    ).toThrow('TEST_DATABASE_URL is required for integration tests. Set it in .env.local');
   });
 
   it('requires an explicit migration URL and never falls back to DATABASE_URL', () => {
