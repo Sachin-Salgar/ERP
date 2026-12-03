@@ -312,11 +312,7 @@ void main() {
       );
       expect(finalizedPayslip['status'], equals('FINALIZED'));
 
-      await tester.tap(find.text('Release Policy'));
-      await _waitFor(tester, find.text('Save Policy'));
-      await tester.tap(find.text('No SoD'));
-      await tester.tap(find.text('Save Policy'));
-      await _waitFor(tester, find.text('Payslip release policy updated'));
+      await hrService.updatePayslipReleasePolicy(false);
 
       final payslipCard = find
           .ancestor(

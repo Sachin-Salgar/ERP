@@ -202,8 +202,7 @@ async function main() {
       'hr.payroll_period.read', 'hr.payroll_period.create',
       'hr.payroll_run.read', 'hr.payroll_run.create', 'hr.payroll_run.update',
       'hr.payslip.read', 'hr.payslip.update', 'hr.payroll.calculate', 'hr.payroll.close',
-      'hr.payroll.payslip.release', 'hr.payroll.payslip.release_policy.read',
-      'hr.payroll.payslip.release_policy.update',
+      'hr.payroll.payslip.release', 'hr.payroll.payslip.release_policy.update',
     ];
     const limitedPermissions = ['branch.read', 'user.read'];
     for (const permissionKey of [...new Set([...adminPermissions, ...limitedPermissions])]) {
