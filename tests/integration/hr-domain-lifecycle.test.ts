@@ -72,6 +72,37 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       hrService.update(ctx, 'positions', managerPosition.id, { reports_to_position_id: reportPosition.id }),
     ).rejects.toThrow('create a cycle');
 
+    const auditedDepartment = await hrService.create(ctx, 'departments', {
+      code: `AUD-${suffix}`.slice(0, 50),
+      name: 'Audited department',
+    });
+    await hrService.update(ctx, 'departments', auditedDepartment.id, {
+      name: 'Updated audited department',
+    });
+    await hrService.remove(ctx, 'departments', auditedDepartment.id);
+    const organizationAudit = await value.adminPool.query<{ action: string }>(
+      `SELECT action FROM public.audit_events
+        WHERE tenant_id=$1 AND resource_type='hr_department' AND resource_id=$2
+        ORDER BY action`,
+      [tenant.tenantId, auditedDepartment.id],
+    );
+    expect(organizationAudit.rows.map((row) => row.action)).toEqual([
+      'hr.department.created',
+      'hr.department.deactivated',
+      'hr.department.updated',
+    ]);
+    const deactivatedDepartment = await value.adminPool.query<{
+      status: string;
+      is_deleted: boolean;
+    }>('SELECT status,is_deleted FROM public.hr_departments WHERE tenant_id=$1 AND id=$2', [
+      tenant.tenantId,
+      auditedDepartment.id,
+    ]);
+    expect(deactivatedDepartment.rows[0]).toEqual({
+      status: 'INACTIVE',
+      is_deleted: false,
+    });
+
     // Employee lifecycle: probation -> active -> transfer -> exit -> rejoin
     const emp = await hrService.create(ctx, 'employees', {
       employee_no: 'EMP-DOM-1',
@@ -94,11 +125,75 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       department_id: dept.id,
       branch_id: tenant.branchId,
     });
-    await hrService.update(ctx, 'employees', emp.id, { manager_employee_id: caseOfficerEmployee.id });
     await expect(
-      hrService.update(ctx, 'employees', caseOfficerEmployee.id, { manager_employee_id: emp.id }),
+      hrService.update(ctx, 'employees', emp.id, { manager_employee_id: caseOfficerEmployee.id }),
+    ).rejects.toThrow('controlled employee transfer operation');
+
+    const effectiveDate = new Date().toISOString().slice(0, 10);
+    await hrService.transferEmployee(ctx, emp.id, {
+      managerEmployeeId: caseOfficerEmployee.id,
+      effectiveDate,
+      reason: 'Assign reporting manager',
+    });
+    await expect(
+      hrService.transferEmployee(ctx, caseOfficerEmployee.id, {
+        managerEmployeeId: emp.id,
+        effectiveDate,
+      }),
     ).rejects.toThrow('create a cycle');
-    await hrService.update(ctx, 'employees', emp.id, { manager_employee_id: null });
+    await hrService.transferEmployee(ctx, emp.id, {
+      managerEmployeeId: null,
+      effectiveDate,
+      reason: 'Clear reporting manager',
+    });
+
+    const otherBranch = await repo.createBranch(tenant.tenantId, {
+      code: `OTHER-${suffix}`.slice(0, 50),
+      name: `Other branch ${suffix}`,
+      city: 'Bengaluru',
+      country: 'IN',
+      timezone: 'UTC',
+    });
+    const otherBranchDepartment = await hrService.create(ctx, 'departments', {
+      code: `OTHER-DEPT-${suffix}`.slice(0, 50),
+      name: 'Other branch department',
+      branch_id: tenant.branchId,
+    });
+    await value.adminPool.query('UPDATE public.hr_departments SET branch_id=$1 WHERE tenant_id=$2 AND id=$3', [
+      otherBranch.id,
+      tenant.tenantId,
+      otherBranchDepartment.id,
+    ]);
+    await expect(
+      hrService.create(ctx, 'departments', {
+        code: `INVALID-CHILD-${suffix}`.slice(0, 50),
+        name: 'Invalid cross-branch child',
+        parent_id: otherBranchDepartment.id,
+        branch_id: tenant.branchId,
+      }),
+    ).rejects.toThrow('current branch');
+
+    const otherBranchManager = await hrService.create(ctx, 'employees', {
+      employee_no: `EMP-OTHER-${suffix}`.slice(0, 50),
+      first_name: 'Other',
+      last_name: 'Branch Manager',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      department_id: dept.id,
+      branch_id: tenant.branchId,
+    });
+    await value.adminPool.query('UPDATE public.hr_employees SET branch_id=$1 WHERE tenant_id=$2 AND id=$3', [
+      otherBranch.id,
+      tenant.tenantId,
+      otherBranchManager.id,
+    ]);
+    await expect(
+      hrService.transferEmployee(ctx, emp.id, {
+        managerEmployeeId: otherBranchManager.id,
+        effectiveDate,
+      }),
+    ).rejects.toThrow('current branch');
 
     const caseOfficer = await value.app.identityProvisioningService.provisionEmployeeAccess(
       tenant.tenantId,

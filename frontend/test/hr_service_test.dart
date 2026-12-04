@@ -55,8 +55,12 @@ void main() {
 
   test('HrService exercises lifecycle, attendance, leave, recruitment, payroll, and compliance endpoints', () async {
     final calls = <String>[];
+    Map<String, dynamic>? transferBody;
     final client = MockClient((request) async {
       calls.add('${request.method} ${request.url.path}');
+      if (request.url.path.endsWith('/transfer')) {
+        transferBody = jsonDecode(request.body) as Map<String, dynamic>;
+      }
       if (request.url.path.endsWith('/validate')) {
         return http.Response(
           jsonEncode({
@@ -108,8 +112,17 @@ void main() {
     await service.transferEmployee(
       'emp-1',
       departmentId: 'dept-2',
+      managerEmployeeId: 'manager-1',
       effectiveDate: '2026-05-01',
     );
+    expect(transferBody?['managerEmployeeId'], 'manager-1');
+    await service.transferEmployee(
+      'emp-1',
+      managerEmployeeId: '',
+      effectiveDate: '2026-05-01',
+    );
+    expect(transferBody?.containsKey('managerEmployeeId'), isTrue);
+    expect(transferBody?['managerEmployeeId'], isNull);
     await service.punch('emp-1', true);
     await service.finalizeAttendance('att-1');
     await service.cancelLeave('lr-1', 'Plans changed');
@@ -141,5 +154,121 @@ void main() {
       contains('POST /api/v1/hr/training-enrollments/enr-1/complete'),
     );
     expect(calls, contains('POST /api/v1/hr/compliance/sweep'));
+  });
+
+  test(
+    'HrService loads every employee page for the organization chart',
+    () async {
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        final page = int.parse(request.url.queryParameters['page']!);
+        final rows = page == 1
+            ? List.generate(
+                100,
+                (index) => {
+                  'id': 'employee-$index',
+                  'employee_no': 'EMP-$index',
+                },
+              )
+            : [
+                {'id': 'employee-100', 'employee_no': 'EMP-100'},
+              ];
+        return http.Response(jsonEncode({'items': rows, 'total': 101}), 200);
+      });
+      final api = ApiClient(baseUrl: 'http://example.com', httpClient: client);
+      final auth = AuthService(
+        secureStorage: _MemorySecureStorage(),
+        apiClientFactory: (_) => api,
+        authzService: AuthZService(),
+      );
+      final service = HrService(apiClient: api, auth: auth);
+
+      await service.loadAllEmployees();
+
+      expect(requests, hasLength(2));
+      expect(requests.map((request) => request.queryParameters['page']), [
+        '1',
+        '2',
+      ]);
+      expect(
+        requests.every(
+          (request) => request.queryParameters['page_size'] == '100',
+        ),
+        isTrue,
+      );
+      expect(service.employees, hasLength(101));
+      expect(service.totals['employees'], 101);
+      expect(service.error, isNull);
+    },
+  );
+
+  test('HrService paginates organization hierarchy records', () async {
+    final requests = <Uri>[];
+    final client = MockClient((request) async {
+      requests.add(request.url);
+      final page = int.parse(request.url.queryParameters['page']!);
+      final rows = page == 1
+          ? List.generate(
+              100,
+              (index) => {'id': 'department-$index', 'code': 'DEPT-$index'},
+            )
+          : [
+              {'id': 'department-100', 'code': 'DEPT-100'},
+            ];
+      return http.Response(jsonEncode({'items': rows, 'total': 101}), 200);
+    });
+    final api = ApiClient(baseUrl: 'http://example.com', httpClient: client);
+    final auth = AuthService(
+      secureStorage: _MemorySecureStorage(),
+      apiClientFactory: (_) => api,
+      authzService: AuthZService(),
+    );
+    final service = HrService(apiClient: api, auth: auth);
+
+    await service.loadAllRecords('departments', search: 'operations');
+
+    expect(requests.map((request) => request.path), [
+      '/api/v1/hr/departments',
+      '/api/v1/hr/departments',
+    ]);
+    expect(service.data['departments'], hasLength(101));
+    expect(service.totals['departments'], 101);
+    expect(service.error, isNull);
+    expect(
+      requests.every(
+        (request) => request.queryParameters['search'] == 'operations',
+      ),
+      isTrue,
+    );
+  });
+
+  test('HrService fails when a paginated list stops making progress', () async {
+    var requests = 0;
+    final client = MockClient((_) async {
+      requests++;
+      return http.Response(
+        jsonEncode({
+          'items': [
+            {'id': 'department-1', 'code': 'DEPT-1'},
+          ],
+          'total': 2,
+        }),
+        200,
+      );
+    });
+    final api = ApiClient(baseUrl: 'http://example.com', httpClient: client);
+    final auth = AuthService(
+      secureStorage: _MemorySecureStorage(),
+      apiClientFactory: (_) => api,
+      authzService: AuthZService(),
+    );
+    final service = HrService(apiClient: api, auth: auth);
+
+    await service.loadAllRecords('departments');
+
+    expect(requests, 2);
+    expect(service.error, contains('changed while all records were loading'));
+    expect(service.data['departments'], isEmpty);
   });
 }

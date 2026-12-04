@@ -2064,6 +2064,64 @@ no authorized create/approval operation. Workflow
 cancellation and platform-default configuration remain open. The roadmap
 checklist tracks the remaining acceptance criteria and blockers.
 
+**Current worktree continuation — 2026-12-04:** The canonical local
+PostgreSQL integration harness passed
+`tests/integration/hr-ess-authorization.test.ts` against the dedicated
+`newerp_test` target (1 file, 1 test). The proof covers identity-linked
+employee ownership, own-request ownership, unlinked-user denial, direct-report
+allowance and indirect-report denial, protected-field filtering, missing ESS
+document-route denial, and disabled-HR behavior. HR-ESS-01 remains partial:
+Section 21.12 explicitly prohibits adding document bindings, publication state,
+routes, permissions, or storage behavior until the shared document-storage
+contract is defined and verified. Do not infer publication from an active HR
+record or its text reference.
+
+The recruitment Browser E2E now waits for the newly created draft-opening card
+to render before locating its approval action. This addresses the recorded
+empty-finder failure without weakening the assertion, but the changed Browser
+test has not yet been rerun; interview evaluation and employee-lifecycle
+Browser E2E therefore remain unverified on this worktree.
+
+**HR-ORG-05 worktree slice — 2026-12-04:** The employee workspace now renders a
+branch-scoped organization chart from the existing authorized, paginated
+employee list, and the employee transfer form exposes reporting-manager
+assignment through the existing effective-dated transfer API. Direct generic
+employee updates can no longer bypass that history path; manager references
+are tenant- and branch-validated, and self/cycle rejection and transfer audit
+behavior remain enforced. Focused Flutter HR tests (25 tests),
+`flutter analyze --no-pub`, seven HR domain unit tests, backend typecheck and
+targeted lint pass. The canonical PostgreSQL lifecycle and authorization
+integration tests pass (2 files, 2 tests against `newerp_test`), including
+generic-update denial, same-branch manager validation, and cycle rejection.
+This remains PARTIALLY IMPLEMENTED: a complete Browser/CI acceptance run is
+outstanding, and future-effective transfers are rejected rather than
+scheduled, so the relationship/history acceptance and related HR-ORG-04/
+HR-EMP-06 effective-date work are not complete. The recruitment Browser E2E
+change and employee-lifecycle Browser E2E also remain unverified. Continue
+with correct future-effective transfer processing without applying the new
+assignment early. HR-ESS-01 document access remains blocked by the shared
+platform contract.
+
+**HR-ORG-01/02 worktree slice — 2026-12-04:** The Flutter organization
+workspace now exposes permission-filtered business-unit, division, department,
+section, team, grade, headcount-plan, and position resources. Departments and
+positions can be loaded across all pages and displayed as hierarchies; the
+department and position creation forms expose their documented parent
+references. Organization resources support server-side search, and the screen
+does not request resources when the user has no matching read permission. A
+regression test verifies that a cross-branch department parent is rejected by
+the backend. Organization create/update/deactivation audit writes now share
+the record transaction; the PostgreSQL lifecycle proof verifies department
+creation, update, and deactivation events and confirms deactivation preserves
+the row as INACTIVE. Focused Flutter HR tests (29 tests), Flutter
+analysis, and the canonical PostgreSQL lifecycle integration test (1 file, 1
+test against `newerp_test`) pass. No migration was required. HR-ORG-01 and
+HR-ORG-02 remain PARTIALLY IMPLEMENTED: edit/deactivate lifecycle,
+configurable hierarchy, complete position/vacancy/headcount behavior,
+effective-dated reorganization, and full Browser/CI acceptance are still
+outstanding. The generic paginated loader now fails rather than looping if
+pages stop making progress. No Browser E2E or CI run covers this worktree.
+
 ### 24.6 Requirement-level execution order
 
 The AI agent shall work in this order unless a dependency requires an earlier task:

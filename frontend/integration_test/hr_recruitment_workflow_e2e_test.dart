@@ -243,6 +243,7 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Job opening created'));
+      await _waitFor(tester, find.textContaining(_draftOpeningCode));
       final draftOpening = hrService.data['jobOpenings']!.singleWhere(
         (row) => row['opening_code'] == _draftOpeningCode,
       );

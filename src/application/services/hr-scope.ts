@@ -978,12 +978,19 @@ export async function validateHrParentReferences(
 
   if (input.manager_employee_id !== undefined && input.manager_employee_id !== null) {
     const managerId = requireValidUuid(input.manager_employee_id, 'manager_employee_id');
-    const found = await client.query(
-      'SELECT id FROM public.hr_employees WHERE id = $1 AND tenant_id = $2 AND is_deleted = false',
-      [managerId, tenantId],
-    );
+    const managerParams: unknown[] = [managerId, tenantId];
+    let managerSql = 'SELECT id FROM public.hr_employees WHERE id = $1 AND tenant_id = $2 AND is_deleted = false';
+    if (meta.table === 'hr_employees' && branchId) {
+      managerParams.push(branchId);
+      managerSql += ' AND branch_id = $3';
+    }
+    const found = await client.query(managerSql, managerParams);
     if (!found.rowCount) {
-      throw new NotFoundError('Manager employee not found.');
+      throw new NotFoundError(
+        meta.table === 'hr_employees' && branchId
+          ? 'Manager employee not found in current branch.'
+          : 'Manager employee not found.',
+      );
     }
     if (recordId) {
       await assertHrHierarchyEdgeIsAcyclic(

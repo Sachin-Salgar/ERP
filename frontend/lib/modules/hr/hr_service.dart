@@ -55,6 +55,80 @@ class HrService extends ChangeNotifier {
   Future<void> loadEmployees({int page = 1, String? search}) =>
       load('employees', page: page, search: search);
 
+  Future<void> loadAllEmployees() => loadAllRecords('employees');
+
+  Future<void> loadAllRecords(String resource, {String? search}) async {
+    loading = true;
+    error = null;
+    data[resource] = [];
+    if (resource == 'employees') employees = [];
+    totals[resource] = 0;
+    notifyListeners();
+    try {
+      final byId = <String, Map<String, dynamic>>{};
+      var page = 1;
+      var total = 0;
+      do {
+        final params = <String, String>{
+          'page': '$page',
+          'page_size': '100',
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+        };
+        final query = Uri(queryParameters: params).query;
+        final response = await apiClient.get('/api/v1/hr/$resource?$query');
+        final body = _decodeJson(response);
+        final items = body['items'];
+        if (items is! List) {
+          throw FormatException(
+            'The $resource list response has invalid items.',
+          );
+        }
+        final rows = items
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+        final responseTotal = body['total'];
+        if (responseTotal is! num ||
+            responseTotal < 0 ||
+            responseTotal != responseTotal.toInt()) {
+          throw FormatException(
+            'The $resource list response has an invalid total.',
+          );
+        }
+        total = responseTotal.toInt();
+        final previousCount = byId.length;
+        for (final row in rows) {
+          final id = row['id']?.toString();
+          if (id == null || id.isEmpty) {
+            throw FormatException(
+              'The $resource list response contains a record without an id.',
+            );
+          }
+          byId[id] = row;
+        }
+        if (byId.length == previousCount && byId.length < total) {
+          throw FormatException(
+            'The $resource list changed while all records were loading.',
+          );
+        }
+        page++;
+      } while (byId.length < total);
+      if (byId.length != total) {
+        throw FormatException(
+          'The $resource list changed while all records were loading.',
+        );
+      }
+      data[resource] = byId.values.toList();
+      if (resource == 'employees') employees = data[resource]!;
+      totals[resource] = total;
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> load(
     String resource, {
     int page = 1,
@@ -177,6 +251,7 @@ class HrService extends ChangeNotifier {
     String employeeId, {
     String? departmentId,
     String? positionId,
+    String? managerEmployeeId,
     String? grade,
     required String effectiveDate,
     String? reason,
@@ -188,6 +263,10 @@ class HrService extends ChangeNotifier {
           'departmentId': departmentId.trim(),
         if (positionId != null && positionId.trim().isNotEmpty)
           'positionId': positionId.trim(),
+        if (managerEmployeeId != null)
+          'managerEmployeeId': managerEmployeeId.trim().isEmpty
+              ? null
+              : managerEmployeeId.trim(),
         if (grade != null && grade.trim().isNotEmpty) 'grade': grade.trim(),
         'effectiveDate': effectiveDate,
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),

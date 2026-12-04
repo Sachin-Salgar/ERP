@@ -263,6 +263,23 @@ worktree. HR-REC-06 remains unverified in a browser; HR-REC-02/04, HR-ESS-01,
 case access, and D-03 remain partial for the outstanding lifecycle, document,
 policy, and external-contract gaps recorded in the HR specification.
 
+**HR organization continuation — 2026-12-04:** The current worktree adds
+permission-filtered organization resources, paginated department/position
+hierarchy views, and parent-reference inputs for department and position
+creation. Server-side search is supported, and no records are requested when
+the user lacks organization read permissions. A regression test proves that
+cross-branch department parent references are rejected. Organization
+create/update/deactivation audit events are written in the data transaction;
+the PostgreSQL proof verifies the department lifecycle and preserved inactive
+row. Validation passed: 29 focused Flutter HR tests,
+`flutter analyze --no-pub`, and the canonical PostgreSQL lifecycle integration
+test (1 file, 1 test against `newerp_test`). No migration was required. These
+slices do not complete HR-ORG-01/02: edit/deactivate, configurable hierarchy,
+vacancy/headcount workflows, effective-dated reorganization, and
+Browser/CI acceptance remain outstanding. The previously recorded next step
+of safe future-effective transfer processing remains unresolved; its runtime
+execution contract must be established before applying a future assignment.
+
 **Historical branch update — 2026-12-02 (HR-PAY-SAL-01 PostgreSQL-verified; HR-REC-APP-01 core safeguard CI-verified):**
 Payroll calculation now rejects an active employee unless exactly one salary
 assignment covers the complete payroll period. Missing, partial-period, and
@@ -1650,3 +1667,34 @@ pg_control_system()` on the same administrative connection used for cleanup.
   verification, generated configuration-reference check, and `git diff --check`
   passed. The repository-wide formatting check still reports existing
   formatting issues. The HR `IMMEDIATE NEXT STEP` remains unchanged.
+
+### HR continuation checkpoint — 2026-12-04
+
+- The ordered HR gate remains HR-ESS-01, but its remaining employee document
+  view/download work is blocked by the shared document-storage contract. The
+  HR specification explicitly prohibits adding file bindings, publication
+  state, routes, permissions, or storage behavior before that contract is
+  defined and verified.
+- The authorized local canonical integration run passed
+  `tests/integration/hr-ess-authorization.test.ts` (1 file, 1 test) against
+  `newerp_test`, including own-record ownership, direct-versus-indirect
+  manager scope, protected-field filtering, document-route denial, and
+  disabled-HR behavior. HR-ESS-01 remains PARTIAL.
+- The HR-ORG-05 worktree slice now renders the branch-scoped organization chart
+  from the existing authorized, paginated employee list and exposes
+  reporting-manager assignment through the existing transfer workflow.
+  Generic employee updates can no longer bypass manager history; manager
+  references are tenant- and branch-validated. Validation passed: 25 focused
+  Flutter HR tests, `flutter analyze --no-pub`, seven HR domain unit tests,
+  backend typecheck and targeted lint, and two canonical PostgreSQL integration
+  tests against `newerp_test` (lifecycle and authorization). The requirement
+  remains PARTIALLY IMPLEMENTED: no Browser/CI acceptance has run for this
+  worktree, and future-effective transfers are rejected rather than scheduled.
+- The recruitment Browser E2E wait fix and employee-lifecycle Browser E2E
+  remain unverified on this worktree; interview evaluation remains unverified
+  in a browser.
+- **Immediate next implementation:** complete HR-ORG-04/HR-EMP-06
+  future-effective transfer processing without applying changes early, then
+  continue the remaining organization and employee-master requirements in
+  dependency order. Preserve HR-ESS-01's document-storage blocker and resume
+  document access only after the platform contract is supplied.

@@ -23,7 +23,10 @@ class HrEmployeesOrgView extends StatefulWidget {
 
 class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
   final _searchController = TextEditingController();
+  final _orgSearchController = TextEditingController();
   String _orgResource = 'departments';
+  bool _showOrgChart = false;
+  bool _showOrgHierarchy = false;
 
   static const _orgResources = <Map<String, String>>[
     {
@@ -33,6 +36,8 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
     },
     {'resource': 'positions', 'label': 'Positions', 'perm': 'hr.position'},
     {'resource': 'divisions', 'label': 'Divisions', 'perm': 'hr.division'},
+    {'resource': 'sections', 'label': 'Sections', 'perm': 'hr.section'},
+    {'resource': 'teams', 'label': 'Teams', 'perm': 'hr.team'},
     {
       'resource': 'businessUnits',
       'label': 'Business Units',
@@ -51,7 +56,13 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.showOrganization) {
-        widget.service.load(_orgResource);
+        for (final resource in _orgResources) {
+          if (widget.auth.hasPermission('${resource['perm']}.read')) {
+            _orgResource = resource['resource']!;
+            widget.service.load(_orgResource);
+            return;
+          }
+        }
       } else {
         widget.service.loadEmployees();
       }
@@ -61,6 +72,7 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
   @override
   void dispose() {
     _searchController.dispose();
+    _orgSearchController.dispose();
     super.dispose();
   }
 
@@ -126,13 +138,43 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
         HrFieldSpec(key: 'code', label: 'Code', required: true),
         HrFieldSpec(key: 'title', label: 'Title', required: true),
         HrFieldSpec(key: 'department_id', label: 'Department ID'),
+        HrFieldSpec(
+          key: 'reports_to_position_id',
+          label: 'Reports To Position ID',
+        ),
         HrFieldSpec(key: 'grade', label: 'Grade'),
         HrFieldSpec(
           key: 'budgeted_headcount',
           label: 'Budgeted Headcount',
           initialValue: '1',
-          numberKind: HrNumberFieldKind.integer,
+          numberKind: HrNumberFieldKind.decimal,
         ),
+      ];
+    } else if (_orgResource == 'departments') {
+      fields = const [
+        HrFieldSpec(key: 'code', label: 'Code', required: true),
+        HrFieldSpec(key: 'name', label: 'Name', required: true),
+        HrFieldSpec(key: 'parent_id', label: 'Parent Department ID'),
+      ];
+    } else if (_orgResource == 'divisions') {
+      fields = const [
+        HrFieldSpec(key: 'code', label: 'Code', required: true),
+        HrFieldSpec(key: 'name', label: 'Name', required: true),
+        HrFieldSpec(key: 'business_unit_id', label: 'Business Unit ID'),
+      ];
+    } else if (_orgResource == 'sections') {
+      fields = const [
+        HrFieldSpec(key: 'code', label: 'Code', required: true),
+        HrFieldSpec(key: 'name', label: 'Name', required: true),
+        HrFieldSpec(key: 'division_id', label: 'Division ID'),
+        HrFieldSpec(key: 'department_id', label: 'Department ID'),
+      ];
+    } else if (_orgResource == 'teams') {
+      fields = const [
+        HrFieldSpec(key: 'code', label: 'Code', required: true),
+        HrFieldSpec(key: 'name', label: 'Name', required: true),
+        HrFieldSpec(key: 'section_id', label: 'Section ID'),
+        HrFieldSpec(key: 'manager_employee_id', label: 'Manager Employee ID'),
       ];
     } else if (_orgResource == 'grades') {
       fields = const [
@@ -190,11 +232,7 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
     ]) {
       if (payload[numKey] != null) {
         payload[numKey] =
-            const {
-              'budgeted_headcount',
-              'fiscal_year',
-              'planned_headcount',
-            }.contains(numKey)
+            const {'fiscal_year', 'planned_headcount'}.contains(numKey)
             ? int.parse(payload[numKey].toString())
             : double.parse(payload[numKey].toString());
       }
@@ -211,6 +249,13 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
         );
       }
     }
+  }
+
+  Future<void> _loadOrgRecords() {
+    final search = _orgSearchController.text.trim();
+    return _showOrgHierarchy
+        ? widget.service.loadAllRecords(_orgResource, search: search)
+        : widget.service.load(_orgResource, search: search);
   }
 
   @override
@@ -232,35 +277,55 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
           runSpacing: 12,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            SizedBox(
-              width: 320,
-              child: TextField(
-                controller: _searchController,
-                onSubmitted: (v) => widget.service.loadEmployees(search: v),
-                decoration: InputDecoration(
-                  labelText: 'Search employees',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.arrow_forward),
-                    onPressed: () => widget.service.loadEmployees(
-                      search: _searchController.text,
+            if (!_showOrgChart)
+              SizedBox(
+                width: 320,
+                child: TextField(
+                  controller: _searchController,
+                  onSubmitted: (v) => widget.service.loadEmployees(search: v),
+                  decoration: InputDecoration(
+                    labelText: 'Search employees',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.arrow_forward),
+                      onPressed: () => widget.service.loadEmployees(
+                        search: _searchController.text,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
             IconButton(
               tooltip: 'Refresh employees',
-              onPressed: () =>
-                  widget.service.loadEmployees(search: _searchController.text),
+              onPressed: _showOrgChart
+                  ? widget.service.loadAllEmployees
+                  : () => widget.service.loadEmployees(
+                      search: _searchController.text,
+                    ),
               icon: const Icon(Icons.refresh),
             ),
-            if (canCreate)
+            if (canCreate && !_showOrgChart)
               FilledButton.icon(
                 onPressed: _createEmployee,
                 icon: const Icon(Icons.person_add_alt_1),
                 label: const Text('Add Employee'),
               ),
+            TextButton.icon(
+              onPressed: () async {
+                if (_showOrgChart) {
+                  setState(() => _showOrgChart = false);
+                  return;
+                }
+                setState(() => _showOrgChart = true);
+                await widget.service.loadAllEmployees();
+              },
+              icon: Icon(
+                _showOrgChart ? Icons.list_alt : Icons.account_tree_outlined,
+              ),
+              label: Text(
+                _showOrgChart ? 'Employee list' : 'Organization chart',
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -269,49 +334,168 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
           error: widget.service.error,
           isEmpty: rows.isEmpty,
           emptyMessage: 'No employees found in this branch.',
-          onRetry: widget.service.loadEmployees,
+          onRetry: _showOrgChart
+              ? widget.service.loadAllEmployees
+              : widget.service.loadEmployees,
         ),
-        for (final emp in rows)
-          Card(
-            child: ListTile(
-              title: Text(
-                '${emp['employee_no'] ?? ''} — ${hrDisplayName(emp)}',
+        if (_showOrgChart)
+          _buildOrganizationChart(rows)
+        else
+          for (final emp in rows)
+            Card(
+              child: ListTile(
+                title: Text(
+                  '${emp['employee_no'] ?? ''} — ${hrDisplayName(emp)}',
+                ),
+                subtitle: Text(
+                  [
+                        emp['work_email'] ?? emp['personal_email'],
+                        emp['employment_type'],
+                        'Joined ${emp['joining_date'] ?? '-'}',
+                      ]
+                      .where((x) => x != null && x.toString().isNotEmpty)
+                      .join(' • '),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HrStatusBadge(
+                      status: emp['employment_status']?.toString() ?? 'ACTIVE',
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
+                onTap: () {
+                  final id = emp['id']?.toString();
+                  if (id == null || id.isEmpty) return;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => EmployeeDetailScreen(employeeId: id),
+                    ),
+                  );
+                },
               ),
-              subtitle: Text(
-                [
-                      emp['work_email'] ?? emp['personal_email'],
-                      emp['employment_type'],
-                      'Joined ${emp['joining_date'] ?? '-'}',
-                    ]
-                    .where((x) => x != null && x.toString().isNotEmpty)
-                    .join(' • '),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  HrStatusBadge(
-                    status: emp['employment_status']?.toString() ?? 'ACTIVE',
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-              onTap: () {
-                final id = emp['id']?.toString();
-                if (id == null || id.isEmpty) return;
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => EmployeeDetailScreen(employeeId: id),
-                  ),
-                );
-              },
             ),
+      ],
+    );
+  }
+
+  Widget _buildOrganizationChart(List<Map<String, dynamic>> rows) {
+    final employeesById = <String, Map<String, dynamic>>{};
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id != null && id.isNotEmpty) employeesById[id] = row;
+    }
+
+    final reportsByManager = <String, List<Map<String, dynamic>>>{};
+    final roots = <Map<String, dynamic>>[];
+    for (final employee in employeesById.values) {
+      final managerId = employee['manager_employee_id']?.toString();
+      if (managerId == null || !employeesById.containsKey(managerId)) {
+        roots.add(employee);
+      } else {
+        reportsByManager.putIfAbsent(managerId, () => []).add(employee);
+      }
+    }
+    int compareEmployees(Map<String, dynamic> a, Map<String, dynamic> b) =>
+        (a['employee_no']?.toString() ?? '').compareTo(
+          b['employee_no']?.toString() ?? '',
+        );
+    roots.sort(compareEmployees);
+    for (final reports in reportsByManager.values) {
+      reports.sort(compareEmployees);
+    }
+
+    final visited = <String>{};
+    final nodes = <Widget>[
+      for (final root in roots) ...[
+        _buildOrganizationNode(root, reportsByManager, employeesById, visited),
+      ],
+      for (final employee in employeesById.values)
+        if (!visited.contains(employee['id'].toString()))
+          _buildOrganizationNode(
+            employee,
+            reportsByManager,
+            employeesById,
+            visited,
+          ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text('Current branch reporting structure'),
+        ),
+        ...nodes,
+      ],
+    );
+  }
+
+  Widget _buildOrganizationNode(
+    Map<String, dynamic> employee,
+    Map<String, List<Map<String, dynamic>>> reportsByManager,
+    Map<String, Map<String, dynamic>> employeesById,
+    Set<String> visited, {
+    int depth = 0,
+  }) {
+    final id = employee['id'].toString();
+    if (!visited.add(id)) {
+      return Padding(
+        padding: EdgeInsets.only(left: depth * 24.0),
+        child: const Text('Reporting cycle detected in employee data.'),
+      );
+    }
+    final managerId = employee['manager_employee_id']?.toString();
+    final manager = managerId == null ? null : employeesById[managerId];
+    final managerName = manager == null ? null : hrDisplayName(manager);
+    final reports = reportsByManager[id] ?? const [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          key: ValueKey('hr-org-chart-indent-$id'),
+          padding: EdgeInsets.only(left: depth * 24.0),
+          child: Card(
+            child: ListTile(
+              key: ValueKey('hr-org-chart-employee-$id'),
+              dense: true,
+              title: Text(
+                '${employee['employee_no'] ?? ''} — ${hrDisplayName(employee)}',
+              ),
+              subtitle: managerName == null
+                  ? null
+                  : Text('Manager: $managerName'),
+              trailing: HrStatusBadge(
+                status: employee['employment_status']?.toString() ?? 'ACTIVE',
+              ),
+            ),
+          ),
+        ),
+        for (final report in reports)
+          _buildOrganizationNode(
+            report,
+            reportsByManager,
+            employeesById,
+            visited,
+            depth: depth + 1,
           ),
       ],
     );
   }
 
   Widget _buildOrgView(BuildContext context) {
+    final visibleResources = _orgResources
+        .where(
+          (resource) => widget.auth.hasPermission('${resource['perm']}.read'),
+        )
+        .toList();
+    if (visibleResources.isEmpty) {
+      return const Center(
+        child: Text('No organization resources are available.'),
+      );
+    }
     final meta = _orgResources.firstWhere(
       (r) => r['resource'] == _orgResource,
       orElse: () => _orgResources.first,
@@ -325,14 +509,61 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final item in _orgResources)
+            for (final item in visibleResources)
               ChoiceChip(
                 label: Text(item['label']!),
                 selected: _orgResource == item['resource'],
                 onSelected: (_) {
-                  setState(() => _orgResource = item['resource']!);
-                  widget.service.load(_orgResource);
+                  setState(() {
+                    _orgResource = item['resource']!;
+                    _showOrgHierarchy = false;
+                    _orgSearchController.clear();
+                  });
+                  _loadOrgRecords();
                 },
+              ),
+            SizedBox(
+              width: 320,
+              child: TextField(
+                key: const ValueKey('hr-org-search'),
+                controller: _orgSearchController,
+                onSubmitted: (_) => _loadOrgRecords(),
+                decoration: InputDecoration(
+                  labelText: 'Search ${meta['label']!.toLowerCase()}',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'Search organization records',
+                    onPressed: _loadOrgRecords,
+                    icon: const Icon(Icons.arrow_forward),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh organization records',
+              onPressed: _loadOrgRecords,
+              icon: const Icon(Icons.refresh),
+            ),
+            if (_orgResource == 'departments' || _orgResource == 'positions')
+              TextButton.icon(
+                onPressed: () async {
+                  if (_showOrgHierarchy) {
+                    setState(() => _showOrgHierarchy = false);
+                    return;
+                  }
+                  setState(() => _showOrgHierarchy = true);
+                  await _loadOrgRecords();
+                },
+                icon: Icon(
+                  _showOrgHierarchy
+                      ? Icons.view_list_outlined
+                      : Icons.account_tree_outlined,
+                ),
+                label: Text(
+                  _showOrgHierarchy
+                      ? 'Flat list'
+                      : '${meta['label']} hierarchy',
+                ),
               ),
             const SizedBox(width: 8),
             if (canCreate)
@@ -349,22 +580,142 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
           error: widget.service.error,
           isEmpty: rows.isEmpty,
           emptyMessage: 'No ${meta['label']} records found.',
-          onRetry: () => widget.service.load(_orgResource),
+          onRetry: _loadOrgRecords,
         ),
-        for (final row in rows)
-          Card(
-            child: ListTile(
-              title: Text(
-                (row['name'] ?? row['title'] ?? row['fiscal_year'] ?? row['id'])
-                    .toString(),
-              ),
-              subtitle: Text(
-                'Code: ${row['code'] ?? row['department_id'] ?? '-'}',
-              ),
-              trailing: HrStatusBadge(
-                status: row['status']?.toString() ?? 'ACTIVE',
+        if (_showOrgHierarchy)
+          _buildOrganizationResourceHierarchy(
+            rows,
+            resource: _orgResource,
+            label: meta['label']!,
+          )
+        else
+          for (final row in rows)
+            Card(
+              child: ListTile(
+                title: Text(
+                  (row['name'] ??
+                          row['title'] ??
+                          row['fiscal_year'] ??
+                          row['id'])
+                      .toString(),
+                ),
+                subtitle: Text(
+                  'Code: ${row['code'] ?? row['department_id'] ?? '-'}',
+                ),
+                trailing: HrStatusBadge(
+                  status: row['status']?.toString() ?? 'ACTIVE',
+                ),
               ),
             ),
+      ],
+    );
+  }
+
+  Widget _buildOrganizationResourceHierarchy(
+    List<Map<String, dynamic>> rows, {
+    required String resource,
+    required String label,
+  }) {
+    final parentField = resource == 'departments'
+        ? 'parent_id'
+        : 'reports_to_position_id';
+    final nodesById = <String, Map<String, dynamic>>{
+      for (final row in rows)
+        if (row['id'] != null) row['id'].toString(): row,
+    };
+    final childrenByParent = <String, List<Map<String, dynamic>>>{};
+    final roots = <Map<String, dynamic>>[];
+    for (final row in nodesById.values) {
+      final parentId = row[parentField]?.toString();
+      if (parentId == null || !nodesById.containsKey(parentId)) {
+        roots.add(row);
+      } else {
+        childrenByParent.putIfAbsent(parentId, () => []).add(row);
+      }
+    }
+
+    int compareNodes(Map<String, dynamic> a, Map<String, dynamic> b) =>
+        (a['code']?.toString() ?? a['title']?.toString() ?? '').compareTo(
+          b['code']?.toString() ?? b['title']?.toString() ?? '',
+        );
+    roots.sort(compareNodes);
+    for (final children in childrenByParent.values) {
+      children.sort(compareNodes);
+    }
+
+    final visited = <String>{};
+    final widgets = <Widget>[
+      for (final root in roots)
+        _buildOrganizationResourceNode(
+          root,
+          childrenByParent,
+          visited,
+          resource: resource,
+        ),
+      for (final row in nodesById.values)
+        if (!visited.contains(row['id'].toString()))
+          _buildOrganizationResourceNode(
+            row,
+            childrenByParent,
+            visited,
+            resource: resource,
+          ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text('$label hierarchy'),
+        ),
+        ...widgets,
+      ],
+    );
+  }
+
+  Widget _buildOrganizationResourceNode(
+    Map<String, dynamic> node,
+    Map<String, List<Map<String, dynamic>>> childrenByParent,
+    Set<String> visited, {
+    required String resource,
+    int depth = 0,
+  }) {
+    final id = node['id'].toString();
+    if (!visited.add(id)) {
+      return Padding(
+        padding: EdgeInsets.only(left: depth * 24.0),
+        child: const Text('Hierarchy cycle detected in organization data.'),
+      );
+    }
+    final label = resource == 'positions'
+        ? node['title']?.toString() ?? ''
+        : node['name']?.toString() ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          key: ValueKey('hr-org-node-indent-$id'),
+          padding: EdgeInsets.only(left: depth * 24.0),
+          child: Card(
+            child: ListTile(
+              dense: true,
+              title: Text('${node['code'] ?? ''} — $label'),
+              subtitle: resource == 'positions'
+                  ? Text(
+                      'Headcount: ${node['budgeted_headcount'] ?? '-'} · '
+                      'Status: ${node['status'] ?? 'OPEN'}',
+                    )
+                  : Text('Status: ${node['status'] ?? 'ACTIVE'}'),
+            ),
+          ),
+        ),
+        for (final child in childrenByParent[id] ?? const [])
+          _buildOrganizationResourceNode(
+            child,
+            childrenByParent,
+            visited,
+            resource: resource,
+            depth: depth + 1,
           ),
       ],
     );

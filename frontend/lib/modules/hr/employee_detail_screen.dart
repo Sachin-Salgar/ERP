@@ -180,6 +180,12 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
           initialValue: employee?['position_id']?.toString(),
         ),
         HrFieldSpec(
+          key: 'managerEmployeeId',
+          label: 'Reporting Manager Employee ID',
+          initialValue: employee?['manager_employee_id']?.toString(),
+          hint: 'Leave blank to remove the reporting manager.',
+        ),
+        HrFieldSpec(
           key: 'grade',
           label: 'New Grade',
           initialValue: employee?['grade']?.toString(),
@@ -200,6 +206,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
         widget.employeeId,
         departmentId: values['departmentId'],
         positionId: values['positionId'],
+        managerEmployeeId: values['managerEmployeeId'] ?? '',
         grade: values['grade'],
         effectiveDate: values['effectiveDate']!,
         reason: values['reason'],

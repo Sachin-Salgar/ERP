@@ -13,6 +13,7 @@ import 'package:new_erp_final_frontend/modules/hr/employee_detail_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/employee_self_service_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_payroll_view.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_screen.dart';
+import 'package:new_erp_final_frontend/modules/hr/hr_employees_org_view.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_manager_employees_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_widgets.dart';
@@ -178,6 +179,172 @@ void main() {
     expect(GetIt.instance<HrService>().data['employees'], hasLength(1));
     expect(find.textContaining('EMP-001'), findsOneWidget);
     expect(find.text('Add Employee'), findsOneWidget);
+  });
+
+  testWidgets('renders the authorized employee reporting hierarchy', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'manager',
+                'employee_no': 'EMP-M',
+                'first_name': 'Morgan',
+                'last_name': 'Manager',
+                'employment_status': 'ACTIVE',
+                'manager_employee_id': null,
+              },
+              {
+                'id': 'direct-report',
+                'employee_no': 'EMP-A',
+                'first_name': 'Alex',
+                'last_name': 'Direct',
+                'employment_status': 'ACTIVE',
+                'manager_employee_id': 'manager',
+              },
+              {
+                'id': 'indirect-report',
+                'employee_no': 'EMP-B',
+                'first_name': 'Blair',
+                'last_name': 'Indirect',
+                'employment_status': 'ACTIVE',
+                'manager_employee_id': 'direct-report',
+              },
+            ],
+            'total': 3,
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: HrScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Organization chart'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Current branch reporting structure'), findsOneWidget);
+    expect(find.text('EMP-M — Morgan Manager'), findsOneWidget);
+    expect(find.text('EMP-A — Alex Direct'), findsOneWidget);
+    expect(find.text('Manager: Morgan Manager'), findsOneWidget);
+    expect(find.text('EMP-B — Blair Indirect'), findsOneWidget);
+    expect(find.text('Manager: Alex Direct'), findsOneWidget);
+
+    expect(
+      tester
+          .widget<Padding>(
+            find.byKey(const ValueKey('hr-org-chart-indent-direct-report')),
+          )
+          .padding,
+      const EdgeInsets.only(left: 24),
+    );
+  });
+
+  testWidgets('renders branch-scoped department hierarchy and parent input', (
+    tester,
+  ) async {
+    final requests = <Uri>[];
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const ['hr.department.read', 'hr.department.create'],
+      client: MockClient((request) async {
+        requests.add(request.url);
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'department-root',
+                'code': 'ROOT',
+                'name': 'Operations',
+                'status': 'ACTIVE',
+                'parent_id': null,
+              },
+              {
+                'id': 'department-child',
+                'code': 'CHILD',
+                'name': 'Fulfillment',
+                'status': 'ACTIVE',
+                'parent_id': 'department-root',
+              },
+            ],
+            'total': 2,
+          }),
+          200,
+        );
+      }),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: HrScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Organization'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Departments hierarchy'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ROOT — Operations'), findsOneWidget);
+    expect(find.text('CHILD — Fulfillment'), findsOneWidget);
+    expect(
+      tester
+          .widget<Padding>(
+            find.byKey(const ValueKey('hr-org-node-indent-department-child')),
+          )
+          .padding,
+      const EdgeInsets.only(left: 24),
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-org-search')),
+      'Operations',
+    );
+    await tester.tap(find.byTooltip('Search organization records'));
+    await tester.pumpAndSettle();
+    expect(requests.last.queryParameters['search'], 'Operations');
+
+    await tester.tap(find.text('New Departments'));
+    await tester.pumpAndSettle();
+    expect(find.text('Parent Department ID'), findsOneWidget);
+  });
+
+  testWidgets('does not request organization records without read access', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    await _registerHr(
+      permissions: const [],
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response('{}', 403);
+      }),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HrEmployeesOrgView(
+          service: GetIt.instance<HrService>(),
+          auth: GetIt.instance<AuthService>(),
+          showOrganization: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No organization resources are available.'),
+      findsOneWidget,
+    );
+    expect(requests, isEmpty);
   });
 
   testWidgets('ESS loads own profile and submits requests through ESS APIs', (
@@ -1002,6 +1169,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    Map<String, dynamic>? transferBody;
     await _registerHr(
       client: MockClient((request) async {
         if (request.url.path == '/api/v1/hr/employees/emp-1') {
@@ -1012,12 +1180,16 @@ void main() {
                 'employee_no': 'EMP-001',
                 'first_name': 'Alice',
                 'last_name': 'Walker',
+                'manager_employee_id': 'manager-1',
                 'employment_status': 'PROBATION',
                 'joining_date': '2026-04-01',
               },
             }),
             200,
           );
+        }
+        if (request.url.path == '/api/v1/hr/employees/emp-1/transfer') {
+          transferBody = jsonDecode(request.body) as Map<String, dynamic>;
         }
         return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
       }),
@@ -1032,6 +1204,18 @@ void main() {
     expect(find.text('PROBATION'), findsOneWidget);
     expect(find.text('Confirm Employee'), findsOneWidget);
     expect(find.text('Grant ERP Access'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Transfer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reporting Manager Employee ID'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Transfer'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(transferBody?['managerEmployeeId'], 'manager-1');
   });
 
   testWidgets('exposes HR domain routes in AppRoutes', (tester) async {

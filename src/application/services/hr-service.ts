@@ -169,6 +169,16 @@ const HR_PAYSLIP_RELEASE_WORKFLOW = 'HR_PAYSLIP_RELEASE';
 const PAYROLL_ATTENDANCE_POLICY_REQUIRED =
   'Payroll calculation blocked: an approved, tenant-scoped, versioned attendance/proration policy is not available as explicit payroll input.';
 const HR_CASE_RESOURCE_KINDS = new Set(['grievances', 'investigations', 'warnings', 'disciplinaryActions']);
+const HR_ORGANIZATION_RESOURCE_KINDS = new Set([
+  'departments',
+  'divisions',
+  'positions',
+  'sections',
+  'teams',
+  'businessUnits',
+  'grades',
+  'headcountPlans',
+]);
 const HR_CASE_CONTROLLED_FIELDS = new Set([
   'employee_id',
   'investigator_id',
@@ -964,6 +974,20 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: `hr.${meta.resource}.created`,
+              resourceType: `hr_${meta.resource}`,
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         if (HR_CASE_RESOURCE_KINDS.has(kind)) {
           await this.audit.record(
             {
@@ -981,7 +1005,10 @@ export class HrService {
         return record;
       });
     const record =
-      kind === 'employees' || kind === 'jobOpenings' || HR_CASE_RESOURCE_KINDS.has(kind)
+      kind === 'employees' ||
+      kind === 'jobOpenings' ||
+      HR_ORGANIZATION_RESOURCE_KINDS.has(kind) ||
+      HR_CASE_RESOURCE_KINDS.has(kind)
         ? await this.tx.runInTransaction(createRecord)
         : await createRecord();
     if (caseKind) {
@@ -1201,6 +1228,9 @@ export class HrService {
       }
     } else {
       await this.auth(c, meta.resource, 'update', requiresBranchContext(meta.scope));
+      if (kind === 'employees' && Object.prototype.hasOwnProperty.call(input, 'manager_employee_id')) {
+        throw new ValidationError('Reporting manager changes require the controlled employee transfer operation.');
+      }
     }
     if (kind === 'payslips') {
       throw new ValidationError('Payslips require a controlled release or correction operation.');
@@ -1303,6 +1333,20 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: `hr.${meta.resource}.updated`,
+              resourceType: `hr_${meta.resource}`,
+              resourceId: id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         if (HR_CASE_RESOURCE_KINDS.has(kind)) {
           await this.audit.record(
             {
@@ -1320,7 +1364,10 @@ export class HrService {
         return q.rows[0];
       });
     const record =
-      kind === 'employees' || kind === 'jobOpenings' || HR_CASE_RESOURCE_KINDS.has(kind)
+      kind === 'employees' ||
+      kind === 'jobOpenings' ||
+      HR_ORGANIZATION_RESOURCE_KINDS.has(kind) ||
+      HR_CASE_RESOURCE_KINDS.has(kind)
         ? await this.tx.runInTransaction(updateRecord)
         : await updateRecord();
     return kind === 'employees'
@@ -1698,9 +1745,25 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: `hr.${meta.resource}.deactivated`,
+              resourceType: `hr_${meta.resource}`,
+              resourceId: id,
+              outcome: 'success',
+              metadata: { deactivation: 'status=INACTIVE' },
+            },
+            { requireTransaction: true },
+          );
+        }
         return q.rows[0];
       });
-    return kind === 'employees' ? this.tx.runInTransaction(removeRecord) : removeRecord();
+    return kind === 'employees' || HR_ORGANIZATION_RESOURCE_KINDS.has(kind)
+      ? this.tx.runInTransaction(removeRecord)
+      : removeRecord();
   }
 
   async punch(c: HrContext, employeeId: string, direction: 'IN' | 'OUT', punchedAt?: string) {
