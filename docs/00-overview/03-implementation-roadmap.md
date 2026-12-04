@@ -1697,8 +1697,13 @@ pg_control_system()` on the same administrative connection used for cleanup.
   PostgreSQL integration. Recruitment Browser E2E passed, including corrected
   interview score submission. Employee-lifecycle E2E failed because its
   transfer test used stale field indices after the manager input was added.
-  The worktree now targets the current grade/date/reason fields; this
-  correction remains unverified pending another CI run.
+  Commit `606e330` targets the current grade/date/reason fields. Exact-HEAD
+  run [47312339702](https://github.com/Sachin-Salgar/ERP/actions/runs/47312339702)
+  passed all non-browser jobs and PostgreSQL integration. Recruitment E2E and
+  the other Browser steps passed; employee-lifecycle transfer, exit, rejoin and
+  history assertions completed, but the final UI-error check found a
+  223-pixel horizontal `RenderFlex` overflow. Diagnostic phase assertions are
+  being added before the next Browser run.
 - The HR-ORG-01/02 worktree slice now uses parent selectors populated only from
   resources the authenticated user may read. Focused Flutter screen tests
   (25), `flutter analyze --no-pub`, and the Flutter Web release build pass.

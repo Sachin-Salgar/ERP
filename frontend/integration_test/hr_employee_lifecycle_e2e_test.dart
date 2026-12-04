@@ -33,6 +33,14 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   fail('Timed out waiting for finder: $finder');
 }
 
+void _expectNoFlutterException(WidgetTester tester, String phase) {
+  expect(
+    tester.takeException(),
+    isNull,
+    reason: 'Unexpected Flutter exception after $phase',
+  );
+}
+
 Future<void> _login(WidgetTester tester) async {
   await _waitFor(tester, find.byKey(const ValueKey('login_identifier_field')));
   await tester.enterText(
@@ -126,8 +134,10 @@ void main() {
       expect(auth.currentTenantId, equals(_tenantId));
 
       await _navigate(tester, '/hr', find.text('Add Employee'));
+      _expectNoFlutterException(tester, 'opening HR');
       await tester.tap(find.widgetWithText(ChoiceChip, 'Organization'));
       await _waitFor(tester, find.text('New Departments'));
+      _expectNoFlutterException(tester, 'opening organization');
       final hrService = GetIt.instance<HrService>();
 
       await _createDepartment(
@@ -135,11 +145,13 @@ void main() {
         code: _sourceDepartmentCode,
         name: 'HR E2E Lifecycle Source $_runSuffix',
       );
+      _expectNoFlutterException(tester, 'creating the source department');
       await _createDepartment(
         tester,
         code: _targetDepartmentCode,
         name: 'HR E2E Lifecycle Target $_runSuffix',
       );
+      _expectNoFlutterException(tester, 'creating the target department');
       final sourceDepartment = hrService.data['departments']!.singleWhere(
         (row) => row['code'] == _sourceDepartmentCode,
       );
@@ -153,6 +165,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(ChoiceChip, 'Employees'));
       await _waitFor(tester, find.text('Add Employee'));
+      _expectNoFlutterException(tester, 'opening employee list');
       await tester.tap(find.text('Add Employee'));
       await _waitFor(tester, find.text('Create Employee'));
       var fields = find.descendant(
@@ -175,6 +188,7 @@ void main() {
       );
       await _waitFor(tester, find.text('Employee created'));
       await _waitFor(tester, find.textContaining(_employeeNo));
+      _expectNoFlutterException(tester, 'creating the employee');
       final employee = hrService.employees.singleWhere(
         (row) => row['employee_no'] == _employeeNo,
       );
@@ -190,6 +204,7 @@ void main() {
           .first;
       await tester.tap(employeeTile);
       await _waitFor(tester, find.text('Employee No: $_employeeNo'));
+      _expectNoFlutterException(tester, 'opening employee details');
       expect(find.text('Department: $sourceDepartmentId'), findsOneWidget);
 
       await tester.tap(find.text('Transfer'));
@@ -210,6 +225,7 @@ void main() {
       );
       await _waitFor(tester, find.text('Employee transferred'));
       await _waitFor(tester, find.text('Department: $targetDepartmentId'));
+      _expectNoFlutterException(tester, 'transferring the employee');
       await hrService.load('employmentHistory', employeeId: employeeId);
       expect(
         hrService.data['employmentHistory']!
@@ -223,6 +239,7 @@ void main() {
         tester,
         find.text('Exit date cannot be before joining date.'),
       );
+      _expectNoFlutterException(tester, 'rejecting an invalid exit date');
       final activeEmployee = await hrService.getRecord('employees', employeeId);
       expect(activeEmployee['employment_status'], equals('ACTIVE'));
       await hrService.load('employmentHistory', employeeId: employeeId);
@@ -236,6 +253,7 @@ void main() {
       await _fillExitForm(tester, exitDate: _exitDate);
       await _waitFor(tester, find.text('Employee exit recorded'));
       await _waitFor(tester, find.text('Rejoin'));
+      _expectNoFlutterException(tester, 'recording the employee exit');
       final resignedEmployee = await hrService.getRecord(
         'employees',
         employeeId,
@@ -257,6 +275,7 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Employee rejoined as ACTIVE'));
+      _expectNoFlutterException(tester, 'rejoining the employee');
 
       final rejoinedEmployee = await hrService.getRecord(
         'employees',

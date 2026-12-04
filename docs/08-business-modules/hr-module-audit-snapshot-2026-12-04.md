@@ -1,19 +1,19 @@
 # HR Module Scope and Implementation Audit
 
 **Audit date:** 2026-12-04
-**Latest repository state reviewed:** `feat/hr-completion`, `91a88467d129f7fdfbc26d28ea85ab6fe87318da` (upstream matches)
+**Latest repository state reviewed:** `feat/hr-completion`, `606e33008f0d67f2a1de5c118f036f9063f2545e` (upstream matches)
 **Status:** Dated, non-authoritative audit snapshot; the detailed matrix is a prior baseline, superseded by the latest-state findings below
-**Conclusion:** HR remains partially implemented. The requirement matrix has been reconciled against the current HEAD and latest exact-HEAD CI evidence; local changes remain pending CI.
+**Conclusion:** HR remains partially implemented. The requirement matrix has been reconciled against the current HEAD and local PostgreSQL evidence. Exact-HEAD CI run `47312339702` passed all non-browser jobs and the other Browser E2E steps, but employee-lifecycle E2E failed on a 223-pixel horizontal `RenderFlex` overflow.
 
 > This report does not amend, replace, or add requirements to the authoritative [HR Module Architecture and Implementation Specification](./08-hr-module-architecture.md), approved ADRs, or [Implementation Roadmap](../00-overview/03-implementation-roadmap.md). The detailed matrix below records the prior audit baseline at `d1c508b6`; the latest-state deltas below supersede stale status cells and findings.
 
 ## 1. Repository state and audit limits
 
 - **Branch:** `feat/hr-completion`
-- **HEAD and upstream:** `91a88467d129f7fdfbc26d28ea85ab6fe87318da` (identical)
-- **Worktree at session start:** clean. The current local changes are listed below; no unrelated pre-existing modifications were present.
-- Local validation on code at HEAD passed: backend typecheck, lint, formatting, build, migration recovery-manifest check (42 migrations), 414 unit tests; focused PostgreSQL-backed HR lifecycle, HR authorization, ESS authorization, HR module, workflow replay, leave idempotency and tenant-RLS tests on the authorized `newerp_test` target; 23 focused Flutter HR tests, `flutter analyze --no-pub`, and Flutter Web release build. Migrations 0039–0041 were applied through the canonical integration harness. The subsequent uncommitted selector slice passes 25 focused Flutter HR screen tests, `flutter analyze --no-pub`, and Flutter Web release build. No development database was used.
-- Local Browser E2E was not run. Backend CI run `47309153216` passed dependency audits, quality/typecheck/unit/build/container checks and PostgreSQL integration. Recruitment Browser E2E passed; employee-lifecycle Browser E2E failed due stale transfer-form field indices.
+- **HEAD and upstream:** `606e33008f0d67f2a1de5c118f036f9063f2545e` (identical)
+- **Worktree at continuation start:** clean at `91a88467`; six related source, test and documentation files were changed, committed and pushed as `606e330`. No unrelated pre-existing modifications were present; the worktree is clean after the push.
+- Local validation passed: backend typecheck, lint, formatting, build, migration recovery-manifest check (42 migrations), 414 unit tests; focused PostgreSQL-backed HR lifecycle, HR authorization, ESS authorization, HR module, workflow replay, leave idempotency and tenant-RLS tests on the authorized `newerp_test` target; 25 focused Flutter HR tests, `flutter analyze --no-pub`, Flutter Web release build; and the full authorized integration suite (34 files, 55 tests). Migrations 0039–0042 were applied through the canonical integration harness. No development database was used.
+- Local Browser E2E was not run. Backend CI run `47312339702` for the current HEAD passed security audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and all Browser E2E steps except employee lifecycle. The employee-lifecycle workflow assertions completed, but its final no-Flutter-exception assertion detected a 223-pixel right-side `RenderFlex` overflow.
 
 ### Prior CI evidence at commit `888589a8`
 
@@ -22,9 +22,9 @@ Backend CI [run 47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/4
 ### Latest implementation and verification delta
 
 - Pushed HEAD `91a88467d129f7fdfbc26d28ea85ab6fe87318da` adds permission-gated organization parent selectors and prevents overlapping employee shift assignments; migration 0042 was applied by the authorized local integration harness and its PostgreSQL lifecycle test passed.
-- Backend CI [run 47309153216](https://github.com/Sachin-Salgar/ERP/actions/runs/47309153216) passed security audits, quality/typecheck/unit/build/container checks and PostgreSQL integration. Recruitment Browser E2E passed, including corrected interview score submission. Employee-lifecycle E2E failed because stale test field indices targeted the wrong transfer inputs after the manager field was added; the worktree now uses the current grade/date/reason indices and awaits CI verification.
-- The current continuation adds transactionally-created initial JOIN history for generic employee registration and maps the tenant employee-number unique-index violation to a conflict. Training completion now rejects without writing enrollment or assessment state until an approved program-specific policy exists. The lifecycle E2E now uses the current transfer form field order.
-- The targeted PostgreSQL lifecycle test passed locally through the canonical `newerp_test` harness; backend typecheck, targeted ESLint, TypeScript formatting and `git diff --check` pass. The local worktree changes the service, integration test, employee-lifecycle E2E, and status documents; no migration is introduced.
+- Backend CI [run 47309153216](https://github.com/Sachin-Salgar/ERP/actions/runs/47309153216) passed security audits, quality/typecheck/unit/build/container checks and PostgreSQL integration. Recruitment Browser E2E passed, including corrected interview score submission. Commit `606e330` corrected stale transfer-form field indices. Exact-HEAD CI [run 47312339702](https://github.com/Sachin-Salgar/ERP/actions/runs/47312339702) confirms recruitment passes and the employee lifecycle reaches its final assertions, but detects a 223-pixel horizontal `RenderFlex` overflow. Diagnostic assertions have been added after workflow phases to localize the layout fault; they are not yet CI-verified.
+- The continuation adds transactionally-created initial JOIN history for generic employee registration and maps the tenant employee-number unique-index violation to a conflict. Training completion now rejects without writing enrollment or assessment state until an approved program-specific policy exists. The lifecycle E2E uses the current transfer form field order.
+- The targeted and full PostgreSQL integration suites passed locally through the canonical `newerp_test` harness; backend typecheck, targeted ESLint, TypeScript/Flutter formatting, Flutter analysis, and `git diff --check` pass. No migration is introduced by this continuation.
 - No unrelated worktree changes were present before this continuation.
 
 ## 2. Authority and scope reviewed
@@ -210,11 +210,11 @@ The following status corrections supersede the corresponding rows above. `PARTIA
 | HR-PAY-04, HR-PAY-05, HR-PAY-06 | PARTIALLY IMPLEMENTED — FAIL-CLOSED | Calculation, successful validation, submission/approval and close fail closed without an approved versioned attendance/payroll policy; blocked calculations do not create or replace payslips. This resolves the prior unsafe-pass defect, but policy configuration and operational payroll remain blocked.                                                                                                                                                                                                                                                                                                                                |
 | HR-ADM-01                       | PARTIALLY IMPLEMENTED               | `legalEntities` remains readable but generic HR writes are blocked, preserving existing records while avoiding new multi-entity dependencies. Broader governed catalog/policy administration remains incomplete.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
-### Current uncommitted worktree delta — 2026-12-04
+### Continuation changes committed in `606e330` — 2026-12-04
 
-The base commit is `91a88467d129f7fdfbc26d28ea85ab6fe87318da`; current
-uncommitted source, test and documentation changes supersede only the matching
-implementation observations and do not complete these requirements.
+The base commit is `91a88467d129f7fdfbc26d28ea85ab6fe87318da`. The pushed
+continuation supersedes only the matching implementation observations and does
+not complete these requirements.
 
 | Requirement(s) | Worktree status | Updated evidence and remaining boundary |
 |---|---|---|
@@ -225,7 +225,7 @@ implementation observations and do not complete these requirements.
 | HR-EMP-01 | PARTIALLY IMPLEMENTED | Employee creation now records the initial JOIN event and translates the tenant-unique employee-number violation into a conflict; the PostgreSQL lifecycle test verifies both behaviors. Full employee registration UI and broader identity/terms acceptance remain open. |
 | HR-TRN-02, HR-TRN-04 | BLOCKED / PARTIALLY IMPLEMENTED | The hard-coded score threshold and assumed 100% attendance update are removed. Completion now leaves the enrollment and assessment unchanged and returns a policy-configuration error. The per-program assessment/completion policy remains undefined and unconfigurable; the PostgreSQL lifecycle test verifies the fail-closed behavior. |
 | HR-REC-06 | PARTIALLY IMPLEMENTED | Backend CI `47309153216` passed recruitment Browser E2E, including corrected score submission; configured score bounds and reviewer authorization remain unresolved. |
-| HR-EMP-06, HR-EMP-08 | PARTIALLY IMPLEMENTED | Backend CI `47309153216` failed employee-lifecycle E2E because test indices targeted the wrong transfer fields after the manager input was added. The local test now targets the current grade/date/reason inputs; rerun required before lifecycle Browser acceptance is verified. |
+| HR-EMP-06, HR-EMP-08 | PARTIALLY IMPLEMENTED | Commit `606e330` targets the current grade/date/reason inputs. CI run `47312339702` completed transfer, exit, rejoin and history assertions, then failed the final UI-error check on a 223-pixel horizontal `RenderFlex` overflow. Test checkpoints are being added to identify the screen phase that emits it; lifecycle Browser acceptance remains unverified. |
 
 Focused Flutter HR screen tests pass (25 tests), `flutter analyze --no-pub`
 passes, and the Flutter Web release build passes. HR-SHF-02 and migration 0042
@@ -233,9 +233,11 @@ passed the canonical PostgreSQL lifecycle integration test on `newerp_test`;
 the harness verified the local target and applied the migration. The current
 employee-history, duplicate-code and training-policy regressions also pass
 that test. Backend typecheck, targeted ESLint and `git diff --check` pass.
-Backend CI 47309153216 passes non-browser jobs and PostgreSQL integration;
-recruitment Browser E2E passed, while employee-lifecycle E2E failed on stale
-test field indices. The corrected test is pending CI verification.
+Backend CI 47312339702 passed non-browser jobs and PostgreSQL integration;
+recruitment Browser E2E passed, while employee-lifecycle E2E in run 47312339702
+reached the final assertion but detected a 223-pixel horizontal `RenderFlex`
+overflow. Diagnostic checkpoints are now in the worktree. The only local
+changes are the lifecycle E2E diagnostic and these audit/roadmap updates.
 
 ## 4. Security and technical findings
 
@@ -248,7 +250,7 @@ test field indices. The corrected test is pending CI verification.
 
 ### Current material risks and blockers
 
-1. **Employee-lifecycle Browser E2E regression:** Run 47309153216 passed recruitment Browser E2E, including corrected score submission. Employee-lifecycle E2E failed because the test entered grade/date/reason values at stale field indices after the manager input was added. The local test now targets the current fields; rerun before claiming lifecycle Browser acceptance.
+1. **Employee-lifecycle Browser E2E regression:** Run 47309153216 passed recruitment Browser E2E, including corrected score submission. Commit `606e330` corrected the stale transfer-form field indices. Run 47312339702 completed the employee transfer, exit, rejoin and history checks but failed because a 223-pixel horizontal `RenderFlex` overflow was recorded; diagnostic phase assertions are pending CI verification.
 2. **Remaining sensitive-data boundaries:** Case-content access now has assigned-participant/conflict checks and audit evidence, but broader field/category controls for candidate, compensation, employee documents, investigations and exports still require acceptance coverage. A `sensitive` metadata flag is not an authorization control.
 3. **Finance and Workflow contracts:** Payroll-to-Finance remains blocked pending the Finance-owned posting payload, mapping, idempotency, retry/reversal and reconciliation contract. Approval-required recruitment still lacks assignee-scoped Workflow task discovery/decision UX.
 4. **Policy/legal dependencies:** Payroll remains unavailable without the approved tenant-scoped versioned attendance/payroll policy. Statutory applicability/rates and gratuity/bonus/minimum-wage treatment require qualified compliance review; no values or formulas may be inferred.
@@ -317,9 +319,9 @@ The existing roadmap sequence remains the authority. The implementation and veri
 
 | Stage                                            | Tasks                                                                                                                                                                                 | Dependencies and acceptance                                                                                                                                                                               | Complexity     |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 0. Security and current regression               | Diagnose/fix the recruitment Browser E2E draft-opening-card failure and run employee-lifecycle E2E; complete residual case/category/document controls (CMP-06, ENG-04, ADM-03).       | Context-specific revoke/restore, case assignment/conflict denial and audit have PostgreSQL evidence. Confirm browser opening/approval flow, then finite/invalid score feedback and employee lifecycle. | Remaining work |
+| 0. Security and current regression               | Diagnose/fix the employee-lifecycle Browser E2E horizontal overflow; complete residual case/category/document controls (CMP-06, ENG-04, ADM-03).                                           | Context-specific revoke/restore, case assignment/conflict denial and audit have PostgreSQL evidence. Recruitment opening, application, interview, and score E2E pass; lifecycle transfer/exit/rejoin assertions run but a UI overflow prevents a clean pass. | Remaining work |
 | 1. ESS — roadmap gate                            | Complete ESS-01/02/03/04/05 and document flow: central-file binding, publication/revocation, own access, request lifecycle, manager scope, payslip access.                            | Direct-report-only scope (including indirect denial), branch authorization and sensitive-field omission have PostgreSQL evidence; document and full request lifecycle remain open.                        | Large          |
-| 2. Organization and employee foundation          | Complete ORG-01…06 and EMP-01…09: cycles, effective-dated hierarchy/transfers, employee-number sequence, categories/terms/history, promotion, documents.                              | HR-ESS scope and organization policy; add cycle, concurrency, chronology, effective date, history and permission tests.                                                                                   | Large          |
+| 2. Organization and employee foundation          | Complete ORG-01…06 and EMP-01…09: cycles, effective-dated hierarchy/transfers, tenant-scoped employee-number uniqueness, categories/terms/history, promotion, documents.                | HR-ESS scope and organization policy; add cycle, concurrency, chronology, effective date, history and permission tests.                                                                                   | Large          |
 | 3. Recruitment and onboarding                    | Complete REC-01…08 and ONB-01…05, including opening eligibility, configured reviewers/offers, assignee task flow, checklists, letters, documents and conversion/non-joining outcomes. | Workflow task-inbox/platform contract and configured tenant profile; tests for rejection/cancel/replay/unauthorized actors, vacancy limits, duplicate conversion and browser acceptance.                  | Large          |
 | 4. Attendance, shifts and leave                  | Complete ATT-01…07, SHF-01…05 and LVE-01…06: import idempotency, configured shift/calendar, roster/swap/overtime, ledger-based leave and approvals.                                   | Tenant configuration for attendance/overtime/leave; tests for overnight shifts, duplicate imports, replay, no raw-punch mutation, ledger invariants and closed-period adjustments.                        | Large          |
 | 5. Payroll, compliance and Finance               | Complete PAY-01…11 and CMP-01…05; address Finance contract, payroll validation/finalization, statutory inputs and disbursement.                                                       | D-01–D-03 are resolved. Finance and legal/compliance inputs remain external; tests must cover fail-closed policy gates, no partial writes, effective rules, posting retry/reversal, recurrence and audit. | Large          |
@@ -333,6 +335,6 @@ The existing roadmap sequence remains the authority. The implementation and veri
 
 The repository contains meaningful bounded tests in domain validation/lifecycle, authorization, ESS, Workflow replay/transactions and optional-module proof. Prior CI has verified some bounded slices, including Workflow atomicity, salary-assignment coverage safeguards and payslip correction/release. These do not establish full HR completion.
 
-For subsequent implementation, use targeted unit/API tests first, then authorized database-backed integration tests through the canonical harness, then relevant Flutter/browser tests and CI. Exact-HEAD Backend CI’s PostgreSQL integration job passed, but Browser E2E failed at the draft-opening-card lookup; employee-lifecycle E2E was skipped. The interview-evaluation/finite-score assertions were not reached. Reconcile Section 24’s requirement statuses and evidence after the UI regression is diagnosed and verified.
+For subsequent implementation, use targeted unit/API tests first, then authorized database-backed integration tests through the canonical harness, then relevant Flutter/browser tests and CI. Exact-HEAD Backend CI run `47312339702` passed audits, quality/typecheck/unit/build/container, PostgreSQL integration, and all Browser E2E steps except employee lifecycle. Recruitment opening/application/interview/score assertions passed. Employee-lifecycle transfer/exit/rejoin and history assertions completed, but the final UI-error check failed on a 223-pixel horizontal `RenderFlex` overflow. New phase checkpoints are pending exact-HEAD verification; reconcile Section 24’s requirement statuses after diagnosis and a clean Browser run.
 
 **Audit artifact only:** No implementation, schema, test, configuration, or authoritative-specification changes are made by this report.
