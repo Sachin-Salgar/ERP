@@ -223,6 +223,7 @@ async function main() {
       'hr.recruitment_requisition.update',
       'hr.job_opening.read',
       'hr.job_opening.create',
+      'hr.job_opening.update',
       'hr.candidate.read',
       'hr.candidate.create',
       'hr.application.read',

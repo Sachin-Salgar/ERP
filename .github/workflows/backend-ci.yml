@@ -262,6 +262,18 @@ jobs:
           admin_password = urllib.parse.quote(admin_password_raw, safe='')
           migration_password = urllib.parse.quote(migration_password_raw, safe='')
           platform_password = urllib.parse.quote(platform_password_raw, safe='')
+          for secret in (
+              admin_password_raw,
+              app_password_raw,
+              migration_password_raw,
+              platform_password_raw,
+              platform_admin_password,
+              password,
+              admin_password,
+              migration_password,
+              platform_password,
+          ):
+              print(f'::add-mask::{secret}', flush=True)
           db = os.environ['CI_TEST_DB']
           with open(os.environ['GITHUB_ENV'], 'a') as f:
               f.write('INTEGRATION_MODE=ci\nINTEGRATION_SERVICE_HOST=127.0.0.1\nINTEGRATION_SERVICE_PORT=5432\n')
