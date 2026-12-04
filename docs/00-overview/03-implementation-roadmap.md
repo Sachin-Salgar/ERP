@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-04 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only)
+**Last reconciled:** 2026-12-04 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; CI run 47323668289 passed non-browser checks and PostgreSQL integration but reproduced the employee-lifecycle Browser E2E organization-screen overflow)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -1736,10 +1736,25 @@ pg_control_system()` on the same administrative connection used for cleanup.
   no pass mark, score range or attendance rule has been invented.
 - HR-EMP-01 now records the initial JOIN event transactionally and reports a
   tenant-unique employee-number collision as a conflict. The PostgreSQL
-  lifecycle regression, backend typecheck and targeted ESLint pass. No
-  sequential employee-number format is required by Section 20.2.
-- **Immediate next implementation:** continue organization and employee-master
-  requirements that do not depend on unavailable operational infrastructure.
+  lifecycle regression, backend typecheck and targeted ESLint pass. Approved
+  Section 23.2 decision Q5-A requires concurrency-safe tenant-wide sequential
+  allocation; no sequence format or prefix is specified, and allocation is
+  not implemented.
+- Exact-HEAD CI run 47323668289 passed security audits, quality/typecheck/unit/
+  build/container checks and PostgreSQL integration. All Browser E2E steps
+  passed except employee lifecycle, which detected a 237-pixel horizontal
+  RenderFlex overflow after creating the target department. The committed
+  print diagnostic did not identify the widget. A production-theme AppShell
+  interaction test reproduced the overflow when creating a second department;
+  HR reference-option dropdowns now expand to available width and ellipsize
+  long labels. The test passes at eight responsive widths, and the full HR
+  screen suite (26 tests), targeted Flutter analysis, formatting and
+  `git diff --check` pass locally. Exact-commit Browser E2E verification is
+  pending.
+- **Immediate next implementation:** verify the HR reference-dropdown fix in
+  employee-lifecycle Browser E2E without weakening workflow assertions, then
+  continue organization and employee-master requirements that do not depend
+  on unavailable operational infrastructure.
   Future-effective HR-ORG-04/HR-EMP-06 processing remains fail-closed until
   scheduler worker runtime, handler registration and deployment ownership are
   established; do not apply a future assignment early. Preserve HR-ESS-01's

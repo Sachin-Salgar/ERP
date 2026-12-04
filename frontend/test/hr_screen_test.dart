@@ -19,6 +19,8 @@ import 'package:new_erp_final_frontend/modules/hr/hr_manager_employees_screen.da
 import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_widgets.dart';
 import 'package:new_erp_final_frontend/routing/route_config.dart';
+import 'package:new_erp_final_frontend/routing/route_state.dart';
+import 'package:new_erp_final_frontend/themes/app_theme.dart';
 import 'package:new_erp_final_frontend/widgets/app_shell.dart';
 
 class _MemorySecureStorage implements SecureStorageLike {
@@ -375,11 +377,13 @@ void main() {
   testWidgets('department records fit in a compact HR workspace', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(400, 800);
+    tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final departments = <Map<String, dynamic>>[];
+    var departmentId = 0;
     await _registerHr(
       permissions: const [
         'hr.employee.read',
@@ -387,51 +391,99 @@ void main() {
         'hr.department.create',
         'hr.department.update',
         'hr.department.delete',
+        'hr.position.read',
+        'hr.division.read',
+        'hr.section.read',
+        'hr.team.read',
+        'hr.business_unit.read',
+        'hr.grade.read',
+        'hr.headcount_plan.read',
       ],
-      client: MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'items': [
-              {
-                'id': 'department-source',
-                'code': 'HR-E2E-LIFECYCLE-DEPT-A-TEST',
-                'name': 'HR E2E Lifecycle Source TEST',
-                'status': 'ACTIVE',
-              },
-              {
-                'id': 'department-target',
-                'code': 'HR-E2E-LIFECYCLE-DEPT-B-TEST',
-                'name': 'HR E2E Lifecycle Target TEST',
-                'status': 'ACTIVE',
-              },
-            ],
-            'total': 2,
-          }),
+      client: MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path == '/api/v1/hr/departments') {
+          final record = <String, dynamic>{
+            'id': 'department-${++departmentId}',
+            ...jsonDecode(request.body) as Map<String, dynamic>,
+            'status': 'ACTIVE',
+          };
+          departments.add(record);
+          return http.Response(jsonEncode({'record': record}), 201);
+        }
+        return http.Response(
+          jsonEncode({'items': departments, 'total': departments.length}),
           200,
-        ),
-      ),
+        );
+      }),
     );
 
-    final navigatorKey = GlobalKey<NavigatorState>();
-    final rootNavigatorKey = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AppShell(
-          child: const HrScreen(
-            initialSection: HrWorkspaceSection.organization,
+    final previousRoute = AppRouteState.currentRoute.value;
+    AppRouteState.currentRoute.value = '/hr';
+    addTearDown(() => AppRouteState.currentRoute.value = previousRoute);
+
+    for (final size in [
+      const Size(400, 1600),
+      const Size(800, 1600),
+      const Size(849, 1600),
+      const Size(850, 1600),
+      const Size(1024, 1600),
+      const Size(1099, 1600),
+      const Size(1100, 1600),
+      const Size(1280, 1600),
+    ]) {
+      departments.clear();
+      departmentId = 0;
+      tester.view.physicalSize = size;
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final rootNavigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: AppShell(
+            child: const HrScreen(
+              initialSection: HrWorkspaceSection.organization,
+            ),
+            navigatorKey: navigatorKey,
+            rootNavigatorKey: rootNavigatorKey,
           ),
-          navigatorKey: navigatorKey,
-          rootNavigatorKey: rootNavigatorKey,
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('New Departments'), findsOneWidget);
-    expect(GetIt.instance<HrService>().data['departments'], hasLength(2));
-    expect(tester.takeException(), isNull);
-    expect(find.text('HR E2E Lifecycle Source TEST'), findsOneWidget);
-    expect(find.text('HR E2E Lifecycle Target TEST'), findsOneWidget);
+      expect(find.text('New Departments'), findsOneWidget);
+      for (final entry in [
+        ('HR-E2E-LIFECYCLE-DEPT-A-TEST', 'HR E2E Lifecycle Source TEST'),
+        ('HR-E2E-LIFECYCLE-DEPT-B-TEST', 'HR E2E Lifecycle Target TEST'),
+      ]) {
+        final createButton = find.text('New Departments');
+        await tester.ensureVisible(createButton);
+        await tester.tap(createButton);
+        await tester.pumpAndSettle();
+        final fields = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextFormField),
+        );
+        await tester.ensureVisible(fields.at(0));
+        await tester.enterText(fields.at(0), entry.$1);
+        await tester.ensureVisible(fields.at(1));
+        await tester.enterText(fields.at(1), entry.$2);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Save'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Organization record created'), findsOneWidget);
+        expect(find.text(entry.$2), findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Department creation overflow for ${entry.$2} at $size',
+        );
+      }
+      expect(GetIt.instance<HrService>().data['departments'], hasLength(2));
+    }
   });
 
   testWidgets('does not request organization records without read access', (

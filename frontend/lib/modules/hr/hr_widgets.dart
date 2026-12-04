@@ -248,6 +248,7 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                           )
                         : f.options != null
                         ? DropdownButtonFormField<String>(
+                            isExpanded: true,
                             initialValue: _controllers[f.key]!.text.isEmpty
                                 ? (f.required ? null : '')
                                 : _controllers[f.key]!.text,
@@ -264,7 +265,11 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                               for (final option in f.options!)
                                 DropdownMenuItem(
                                   value: option.value,
-                                  child: Text(option.label),
+                                  child: Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                             ],
                             validator: (value) =>
