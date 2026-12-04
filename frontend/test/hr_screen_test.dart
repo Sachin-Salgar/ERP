@@ -12,6 +12,7 @@ import 'package:new_erp_final_frontend/core/network/api_client.dart';
 import 'package:new_erp_final_frontend/modules/hr/employee_detail_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/employee_self_service_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_payroll_view.dart';
+import 'package:new_erp_final_frontend/modules/hr/hr_recruitment_view.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_employees_org_view.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_manager_employees_screen.dart';
@@ -1000,6 +1001,111 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('New Record'), findsOneWidget);
+  });
+
+  testWidgets('corrected interview score submits after validation failure', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? submittedEvaluation;
+    var evaluationPosts = 0;
+    final evaluation = <String, dynamic>{
+      'id': 'evaluation-1',
+      'interview_id': 'interview-1',
+      'score': 7.5,
+      'recommendation': 'HIRE',
+      'notes': 'Suitable experience',
+    };
+    await _registerHr(
+      permissions: const [
+        'hr.interview_evaluation.create',
+        'hr.interview.create',
+      ],
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/interviews')) {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 'interview-1',
+                  'application_id': 'application-1',
+                  'interview_type': 'TECHNICAL',
+                  'scheduled_at': '2026-12-10T09:00:00Z',
+                },
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/interviewEvaluations') &&
+            request.method == 'POST') {
+          evaluationPosts++;
+          submittedEvaluation =
+              jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'record': evaluation}), 201);
+        }
+        if (request.url.path.endsWith('/interviewEvaluations')) {
+          return http.Response(
+            jsonEncode({
+              'items': evaluationPosts == 0 ? [] : [evaluation],
+              'total': evaluationPosts,
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HrRecruitmentView(
+            service: GetIt.instance<HrService>(),
+            auth: GetIt.instance<AuthService>(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Interviews'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Evaluate'));
+    await tester.pumpAndSettle();
+
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextFormField),
+    );
+    final save = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Save'),
+    );
+    await tester.enterText(fields.at(0), 'NaN');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Score must be a valid number.'), findsOneWidget);
+    expect(evaluationPosts, 0);
+
+    await tester.enterText(fields.at(0), '7.50');
+    await tester.enterText(fields.at(2), 'Suitable experience');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(evaluationPosts, 1);
+    expect(submittedEvaluation, {
+      'interview_id': 'interview-1',
+      'score': 7.5,
+      'recommendation': 'HIRE',
+      'notes': 'Suitable experience',
+    });
+    expect(find.text('Interview evaluation recorded'), findsOneWidget);
   });
 
   testWidgets('shows missing recruitment Workflow configuration errors', (

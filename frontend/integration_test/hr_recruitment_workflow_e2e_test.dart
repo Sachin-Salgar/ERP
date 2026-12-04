@@ -556,7 +556,7 @@ void main() {
       );
       final saveEvaluation = find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.text('Save'),
+        matching: find.widgetWithText(FilledButton, 'Save'),
       );
       await tester.enterText(fields.at(0), 'NaN');
       await tester.ensureVisible(saveEvaluation);
@@ -570,9 +570,23 @@ void main() {
       );
 
       await tester.enterText(fields.at(0), '7.50');
+      expect(
+        tester.widget<TextFormField>(fields.at(0)).controller?.text,
+        '7.50',
+      );
       await tester.enterText(fields.at(2), _evaluationNotes);
+      expect(
+        tester.widget<TextFormField>(fields.at(2)).controller?.text,
+        _evaluationNotes,
+      );
       await tester.ensureVisible(saveEvaluation);
       await tester.tap(saveEvaluation);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Record Interview Evaluation'),
+        findsNothing,
+        reason: 'A valid score should submit and close the evaluation form.',
+      );
       await _waitFor(tester, find.text('Interview evaluation recorded'));
       await hrService.load('interviewEvaluations');
       final evaluation = hrService.data['interviewEvaluations']!.singleWhere(
