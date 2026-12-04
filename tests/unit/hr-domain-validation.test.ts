@@ -7,6 +7,15 @@ import {
 } from '../../src/application/services/hr-validation.js';
 
 describe('HR domain validation rules', () => {
+  it('allows employee numbers to be allocated by the tenant sequence', () => {
+    expect(() =>
+      validateHrCreatePayload('employees', {
+        first_name: 'Alice',
+        joining_date: '2026-05-01',
+      }),
+    ).not.toThrow();
+  });
+
   it('validates employee creation dates, status, and emails', () => {
     expect(() =>
       validateHrCreatePayload('employees', {

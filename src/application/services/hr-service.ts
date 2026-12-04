@@ -648,6 +648,74 @@ export class HrService {
     return categories || 'profile';
   }
 
+  private async allocateOrAdvanceEmployeeNumber(
+    client: PoolClient,
+    tenantId: string,
+    supplied: unknown,
+  ): Promise<string | null> {
+    const normalizedSupplied = typeof supplied === 'string' && supplied.trim() ? supplied.trim() : null;
+
+    await client.query(
+      `INSERT INTO public.hr_employee_sequences (tenant_id, last_number)
+       VALUES ($1, COALESCE((
+         SELECT MAX(
+           CASE
+             WHEN employee_no ~ '^EMP-[0-9]{6,}$'
+             THEN substring(employee_no FROM '^EMP-(.*)$')::bigint
+             ELSE NULL
+           END
+         )
+         FROM public.hr_employees
+         WHERE tenant_id=$1 AND is_deleted=false
+       ), 0))
+       ON CONFLICT (tenant_id) DO NOTHING`,
+      [tenantId],
+    );
+
+    const sequence = (
+      await client.query<{ last_number: string }>(
+        `SELECT last_number FROM public.hr_employee_sequences
+          WHERE tenant_id=$1 FOR UPDATE`,
+        [tenantId],
+      )
+    ).rows[0];
+    if (!sequence) throw new Error('Unable to initialize employee number sequence.');
+
+    let lastNumber = Number(sequence.last_number);
+    if (!Number.isSafeInteger(lastNumber) || lastNumber < 0) {
+      throw new Error('Employee number sequence is invalid.');
+    }
+
+    if (normalizedSupplied) {
+      const match = /^EMP-(\d{6,})$/.exec(normalizedSupplied);
+      if (match) {
+        const suppliedNumber = Number(match[1]);
+        if (Number.isSafeInteger(suppliedNumber) && suppliedNumber > lastNumber) {
+          lastNumber = suppliedNumber;
+          await client.query(
+            `UPDATE public.hr_employee_sequences
+                SET last_number=$2, updated_at=NOW()
+              WHERE tenant_id=$1`,
+            [tenantId, lastNumber],
+          );
+        }
+      }
+      return normalizedSupplied;
+    }
+
+    lastNumber += 1;
+    if (!Number.isSafeInteger(lastNumber)) {
+      throw new ConflictError('Employee number sequence exceeded the supported range.');
+    }
+    await client.query(
+      `UPDATE public.hr_employee_sequences
+          SET last_number=$2, updated_at=NOW()
+        WHERE tenant_id=$1`,
+      [tenantId, lastNumber],
+    );
+    return `EMP-${String(lastNumber).padStart(6, '0')}`;
+  }
+
   private async ownEmployeeId(c: HrContext, client: PoolClient): Promise<string> {
     const employee = (
       await client.query(
@@ -930,6 +998,8 @@ export class HrService {
       throw new ValidationError(`This HR resource is ${description} and cannot be created directly.`);
     }
     const createInput: Record<string, unknown> = { ...input };
+    const employeeNumberSupplied =
+      kind === 'employees' && typeof createInput.employee_no === 'string' && createInput.employee_no.trim().length > 0;
     if (DIRECT_BRANCH_SCOPES.has(meta.scope)) {
       if (createInput.branch_id !== undefined && createInput.branch_id !== c.branchId) {
         throw new ForbiddenError('Cannot create an HR record outside the current branch.');
@@ -939,7 +1009,7 @@ export class HrService {
       throw new ForbiddenError('User is not authorized for this HR branch.');
     }
 
-    const fields = genericHrFields(kind, createInput, 'create', meta.scope);
+    let fields = genericHrFields(kind, createInput, 'create', meta.scope);
     if (!fields.length) throw new ValidationError('No fields supplied.');
     await this.authorizeEmployeeFieldWrite(c, kind, fields);
     validateHrCreatePayload(kind, createInput);
@@ -947,14 +1017,22 @@ export class HrService {
       createInput.status = 'PENDING';
       fields.push('status');
     }
-    const vals = [uuidV7(), c.tenantId, ...fields.map((k) => createInput[k])];
     const createRecord = async () =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
         await validateHrParentReferences(client, c.tenantId, c.branchId, meta, createInput);
         await this.validateDomainCreateWithClient(client, c, kind, createInput);
         if (kind === 'employees') {
+          const allocatedEmployeeNumber = await this.allocateOrAdvanceEmployeeNumber(
+            client,
+            c.tenantId,
+            createInput.employee_no,
+          );
+          if (!allocatedEmployeeNumber) throw new Error('Employee number allocation failed.');
+          createInput.employee_no = allocatedEmployeeNumber;
+          if (!fields.includes('employee_no')) fields = ['employee_no', ...fields];
           await client.query('SAVEPOINT hr_employee_number_insert');
         }
+        const vals = [uuidV7(), c.tenantId, ...fields.map((k) => createInput[k])];
         let record: HrRecord | undefined;
         try {
           record = (
@@ -1011,7 +1089,10 @@ export class HrService {
               resourceType: 'hr_employee',
               resourceId: record.id,
               outcome: 'success',
-              metadata: { fieldCategories: this.employeeFieldCategories(fields) },
+              metadata: {
+                fieldCategories: this.employeeFieldCategories(fields),
+                employeeNumberSource: employeeNumberSupplied ? 'supplied' : 'tenant-sequence',
+              },
             },
             { requireTransaction: true },
           );

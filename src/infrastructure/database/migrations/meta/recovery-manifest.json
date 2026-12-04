@@ -215,6 +215,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds tenant-scoped RBAC catalog permissions for employee shift assignment CRUD without granting them to existing roles. Application rollback preserves the additive permission catalog entries; recovery is forward-only or restore from backup."
+    },
+    "0043_hr_employee_number_sequence": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped concurrency-safe employee number sequence state and backfills it from existing EMP-prefixed six-or-more-digit employee numbers. Application rollback preserves employee records and sequence state; recovery is forward-only or restore from backup."
     }
   }
 }

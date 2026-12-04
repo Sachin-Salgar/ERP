@@ -128,7 +128,6 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
 
     // Employee lifecycle: probation -> active -> transfer -> exit -> rejoin
     const emp = await hrService.create(ctx, 'employees', {
-      employee_no: 'EMP-DOM-1',
       first_name: 'Domain',
       last_name: 'User',
       joining_date: '2026-01-10',
@@ -137,6 +136,7 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       department_id: dept.id,
       branch_id: tenant.branchId,
     });
+    expect(emp.employee_no).toBe('EMP-000001');
     const initialEmploymentHistory = await value.adminPool.query<{
       action: string;
       effective_from: string;
@@ -157,9 +157,31 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
         department_id: dept.id,
       },
     });
+
+    const concurrentEmployees = await Promise.all([
+      hrService.create(ctx, 'employees', {
+        first_name: 'Concurrent',
+        last_name: 'One',
+        joining_date: '2026-01-10',
+        employment_status: 'ACTIVE',
+        employment_type: 'PERMANENT',
+        department_id: dept.id,
+        branch_id: tenant.branchId,
+      }),
+      hrService.create(ctx, 'employees', {
+        first_name: 'Concurrent',
+        last_name: 'Two',
+        joining_date: '2026-01-10',
+        employment_status: 'ACTIVE',
+        employment_type: 'PERMANENT',
+        department_id: dept.id,
+        branch_id: tenant.branchId,
+      }),
+    ]);
+    expect(concurrentEmployees.map((record) => record.employee_no).sort()).toEqual(['EMP-000002', 'EMP-000003']);
     await expect(
       hrService.create(ctx, 'employees', {
-        employee_no: 'EMP-DOM-1',
+        employee_no: emp.employee_no,
         first_name: 'Duplicate',
         joining_date: '2026-01-10',
         employment_status: 'ACTIVE',

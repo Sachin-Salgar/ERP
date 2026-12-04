@@ -118,7 +118,9 @@ export function assertOptionalEmail(value: unknown, label: string): void {
 export function validateHrCreatePayload(kind: string, input: Record<string, unknown>): void {
   switch (kind) {
     case 'employees': {
-      assertNonEmptyText(input.employee_no, 'Employee number');
+      if (input.employee_no !== undefined && input.employee_no !== null && input.employee_no !== '') {
+        assertNonEmptyText(input.employee_no, 'Employee number');
+      }
       assertNonEmptyText(input.first_name, 'First name');
       const joiningDate = assertIsoDate(input.joining_date, 'Joining date');
       if (input.date_of_birth !== undefined && input.date_of_birth !== null) {

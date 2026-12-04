@@ -302,6 +302,13 @@
       "when": 1796400000003,
       "tag": "0042_hr_employee_shift_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796400000004,
+      "tag": "0043_hr_employee_number_sequence",
+      "breakpoints": true
     }
   ]
 }

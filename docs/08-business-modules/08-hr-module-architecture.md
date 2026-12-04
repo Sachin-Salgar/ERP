@@ -2126,6 +2126,27 @@ outstanding. The generic paginated loader now fails rather than looping if
 pages stop making progress. Parent-selector changes have only local widget,
 analysis, and build evidence.
 
+**Employee-lifecycle Browser E2E verification — 2026-12-04:** The organization
+dropdown fix in commit `d9cdb329` was verified by exact-HEAD Backend CI
+[47333252026](https://github.com/Sachin-Salgar/ERP/actions/runs/47333252026).
+The run passed dependency audits, quality/typecheck/unit/build/container
+checks, PostgreSQL integration, and every Browser E2E step, including HR
+employee transfer, exit, rejoin and history. The HR organization and employee
+workspace continues to be PARTIALLY IMPLEMENTED; future-effective
+reorganization and transfer processing remains fail-closed until scheduler
+runtime ownership and handler deployment are established.
+
+**HR-EMP-01 tenant sequence — 2026-12-04:** Employee creation now supports
+omitting `employee_no` for tenant-wide `EMP-000001`-style allocation. The
+backend locks tenant sequence state, seeds from existing matching employee
+numbers, and allocates sequentially in the employee insert transaction.
+Supplied numbers remain supported for controlled corrections and advance the
+sequence when they contain a higher matching numeric suffix. The work is
+implemented and verified by the targeted unit validation, Flutter widget suite,
+migration recovery governance, and authorized canonical `newerp_test` lifecycle
+integration, including concurrent allocation. It remains PARTIALLY
+IMPLEMENTED until broader employee-master Browser/CI acceptance is added.
+
 **Recruitment Browser E2E follow-up — 2026-12-04:** Backend CI
 [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627)
 progressed through recruitment opening/application and interview scheduling

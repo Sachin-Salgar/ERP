@@ -1422,12 +1422,10 @@ void main() {
     await tester.tap(find.text('Create Employee'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Employee No is required'), findsOneWidget);
     expect(find.text('First Name is required'), findsOneWidget);
     expect(posted, isFalse);
 
     final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'EMP-002');
     await tester.enterText(fields.at(1), 'Bob');
     await tester.tap(find.text('Create Employee'));
     await tester.pumpAndSettle();

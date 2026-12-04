@@ -93,8 +93,7 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
       fields: [
         const HrFieldSpec(
           key: 'employee_no',
-          label: 'Employee No',
-          required: true,
+          label: 'Employee No (optional)',
         ),
         const HrFieldSpec(
           key: 'first_name',
