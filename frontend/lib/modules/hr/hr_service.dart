@@ -410,20 +410,36 @@ class HrService extends ChangeNotifier {
     await load('missingPunchCases');
   }
 
+  Future<Map<String, dynamic>> previewAttendanceImport({
+    required String source,
+    required List<Map<String, dynamic>> rows,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/import/preview',
+      body: {'source': source, 'rows': rows},
+    );
+    final decoded = _decodeJson(response);
+    await load('attendanceImportBatches');
+    return Map<String, dynamic>.from((decoded['batch'] as Map?) ?? const {});
+  }
+
+  Future<Map<String, dynamic>> commitAttendanceImport(String batchId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/import/$batchId/commit',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    await load('attendanceImportBatches');
+    return Map<String, dynamic>.from((decoded['batch'] as Map?) ?? const {});
+  }
+
   Future<void> calculateOvertime({
     required String employeeId,
     required String attendanceId,
-    required int minutes,
-    required double rate,
   }) async {
     final response = await apiClient.post(
       '/api/v1/hr/overtime',
-      body: {
-        'employeeId': employeeId,
-        'attendanceId': attendanceId,
-        'minutes': minutes,
-        'rate': rate,
-      },
+      body: {'employeeId': employeeId, 'attendanceId': attendanceId},
     );
     _decodeJson(response);
     await load('overtimeRecords');
@@ -476,6 +492,24 @@ class HrService extends ChangeNotifier {
     );
     _decodeJson(response);
     await load('leaveBalances');
+  }
+
+  Future<void> approveLeaveEncashment(String encashmentId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-encashments/$encashmentId/approve',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('leaveEncashments');
+  }
+
+  Future<void> rejectLeaveEncashment(String encashmentId, String reason) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-encashments/$encashmentId/reject',
+      body: {'reason': reason},
+    );
+    _decodeJson(response);
+    await load('leaveEncashments');
   }
 
   Future<void> cancelLeave(String leaveRequestId, String reason) async {

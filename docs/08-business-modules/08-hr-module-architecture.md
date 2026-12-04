@@ -1859,7 +1859,15 @@ Never mark a whole domain implemented because a table, generic CRUD endpoint, pe
 
 ### 24.3 Current repository baseline
 
-The current branch is `feat/hr-completion` at `888589a88215ebcad26d2d3cc9fa98e27f17e2ce`, including HR migrations `0015`–`0041`, `HrService`, `hr-scope.ts`, authenticated HR routes, Flutter HR workspaces, PostgreSQL integration tests, and Browser E2E.
+The current branch is `feat/hr-completion` at `7d1db856717b5ef8f4fff725c4707500aa4a3ba2`, including HR migrations `0015`–`0043`, `HrService`, `hr-scope.ts`, authenticated HR routes, Flutter HR workspaces, PostgreSQL integration tests, and Browser E2E. Migration `0043` adds tenant-wide sequential employee-number state while preserving supplied numbers.
+
+Current exact-HEAD evidence was expanded by Backend CI
+[47361043874](https://github.com/Sachin-Salgar/ERP/actions/runs/47361043874),
+which passed dependency audits, quality/typecheck/unit/build/container checks,
+PostgreSQL integration and every configured Browser E2E step, including
+recruitment and employee lifecycle. This verification is bounded: it does not
+change the 102-requirement completion status of unrelated partial, defective
+or blocked capabilities.
 
 Backend CI run [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627) validates that exact commit. Dependency audits, quality/typecheck/unit/build/container checks, and PostgreSQL integration passed. Recruitment Browser E2E failed when its corrected interview-score input remained `NaN` instead of `7.50`; employee-lifecycle Browser E2E was skipped. The current uncommitted follow-up scrolls/focuses the score and notes fields before editing, but has not yet been browser/CI verified.
 
@@ -2135,6 +2143,65 @@ employee transfer, exit, rejoin and history. The HR organization and employee
 workspace continues to be PARTIALLY IMPLEMENTED; future-effective
 reorganization and transfer processing remains fail-closed until scheduler
 runtime ownership and handler deployment are established.
+
+**HR-SHF-05 / HR-ATT-02 overtime integrity — 2026-12-04:** The
+client-supplied overtime minutes/rate defect is removed. The backend derives
+worked minutes from attendance timestamps and resolves overtime eligibility
+from the employee's effective active shift threshold. It rejects missing shift
+assignment, missing punch boundaries, ineligible duration and duplicate
+attendance overtime; the created record remains `PENDING` with zero amount and
+rate until an approved allowance policy exists. Payroll integration is not
+invented. Focused unit/typecheck/Flutter checks and the authorized
+`newerp_test` HR lifecycle integration passed.
+
+**HR-LVE-02 / HR-LVE-05 leave ledger integrity — 2026-12-04:** Generic
+`leaveBalances` and `leaveTransactions` mutations remain read-only/append-only.
+Leave encashment now creates a pending request and mutates balance plus ledger
+only through an explicitly authorized approve transaction. Reject preserves
+balance and creates no ledger usage. Duplicate pending requests are denied and
+approval/rejection are audited in the existing UnitOfWork. The authorized
+`newerp_test` lifecycle proof passed.
+
+**HR-ATT-01 attendance import replay — 2026-12-04:** Migration
+`0044_hr_attendance_import_replay.sql` adds unique replay identities for
+employee/direction/timestamp punches and non-null import external references.
+The import service prechecks replayed punches, records replay rows as
+`DUPLICATE` within savepoints, and continues batch processing without
+aborting the transaction or creating duplicate attendance punch state.
+The authorized `newerp_test` lifecycle proof passed repeated import replay.
+
+**HR-ATT-05 compatibility/security verification — 2026-12-04:** The legacy
+`importAttendance` service method and `/hr/attendance/import` route do not
+bypass preview/commit. They require create and update permissions, create a
+preview batch, then commit that same tenant/branch batch. Commit uses batch-row
+locking and a concurrent-commit-safe `COMMITTED` status; repeated commit
+returns the committed batch without reprocessing punches. Generic updates
+cannot mutate attendance import batch status/count/control fields. Migration
+`0045` removes external-reference uniqueness that could reject legitimate
+replays while migration `0044` retains punch timestamp uniqueness. The
+authorized `newerp_test` lifecycle proof passed legacy replay, concurrent
+commit and cross-branch denial.
+
+**Cross-batch and confidential-case security verification — 2026-12-04:**
+Migration `0046_hr_attendance_import_provider_event_identity.sql` adds a
+tenant/employee/direction/source/device-reference unique identity when an
+external reference is supplied. Events without an external reference remain
+protected only by employee/timestamp/direction replay identity. No provider
+identity contract is inferred beyond the existing source and
+device_reference fields. Legacy `employeeRelations` records are now
+read-only through generic mutation and require `hr.case.manage` plus branch
+authorization for list/detail access. The authorized `newerp_test` lifecycle
+proof passed provider cross-batch and cross-branch cases.
+
+**HR-ATT-05 preview/commit import boundary — 2026-12-04:** The service
+now provides preview and commit operations for attendance import batches.
+Preview validates tenant/branch employee ownership, timestamps, directions,
+and existing punch replay without writing attendance punch state. Commit locks
+the preview batch, processes valid rows transactionally, records
+imported/duplicate/error outcomes and is idempotent after `COMMITTED`.
+The Flutter attendance workspace exposes preview and commit actions.
+Device/mobile provider adapters, preview payload schema UI, reconciliation
+reports and broader partial-failure acceptance remain outstanding.
 
 **HR-EMP-01 tenant sequence — 2026-12-04:** Employee creation now supports
 omitting `employee_no` for tenant-wide `EMP-000001`-style allocation. The

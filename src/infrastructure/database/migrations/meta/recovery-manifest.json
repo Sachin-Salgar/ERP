@@ -220,6 +220,21 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds tenant-scoped concurrency-safe employee number sequence state and backfills it from existing EMP-prefixed six-or-more-digit employee numbers. Application rollback preserves employee records and sequence state; recovery is forward-only or restore from backup."
+    },
+    "0044_hr_attendance_import_replay": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds a unique replay identity for attendance punch timestamps and initially added an external-reference index removed by migration 0045 for replay compatibility. Existing duplicate punch rows may require reconciliation before migration; recovery is forward-only or restore from backup."
+    },
+    "0045_hr_attendance_import_replay_compatibility": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Removes the import-row external-reference uniqueness constraint that could reject valid replay/audit rows while retaining punch timestamp replay protection. Recovery is forward-only or restore from backup."
+    },
+    "0046_hr_attendance_import_provider_event_identity": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant/provider/employee/direction/device-reference uniqueness for attendance imports when an external reference is supplied. It does not infer provider identity; rows without device_reference remain protected only by the timestamp replay index. Recovery is forward-only or restore from backup."
     }
   }
 }

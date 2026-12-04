@@ -20,6 +20,7 @@ import {
   assertIsoDate,
   assertNonEmptyText,
   EMPLOYEE_STATUS_TRANSITIONS,
+  deriveShiftOvertimeMinutes,
   validateHrCreatePayload,
   validateHrUpdatePayload,
   type EmploymentStatus,
@@ -181,6 +182,7 @@ const HR_PAYSLIP_RELEASE_WORKFLOW = 'HR_PAYSLIP_RELEASE';
 const PAYROLL_ATTENDANCE_POLICY_REQUIRED =
   'Payroll calculation blocked: an approved, tenant-scoped, versioned attendance/proration policy is not available as explicit payroll input.';
 const HR_CASE_RESOURCE_KINDS = new Set(['grievances', 'investigations', 'warnings', 'disciplinaryActions']);
+const HR_CONFIDENTIAL_LEGACY_RESOURCE_KINDS = new Set(['employeeRelations']);
 const HR_ORGANIZATION_RESOURCE_KINDS = new Set([
   'departments',
   'divisions',
@@ -380,7 +382,10 @@ function genericHrFields(
     const applicationManaged =
       kind === 'applications' &&
       ((operation === 'create' && k === 'requisition_id') || (operation === 'update' && k === 'job_opening_id'));
-    return systemManaged || workflowManaged || applicationManaged;
+    const importBatchManaged =
+      kind === 'attendanceImportBatches' &&
+      ['status', 'success_count', 'error_count', 'row_count', 'imported_at', 'branch_id'].includes(k);
+    return systemManaged || workflowManaged || applicationManaged || importBatchManaged;
   });
   if (protectedFields.length) {
     throw new ValidationError(
@@ -758,6 +763,9 @@ export class HrService {
   ) {
     const meta = this.meta(kind);
     const caseKind = isHrCaseKind(kind) ? kind : null;
+    if (HR_CONFIDENTIAL_LEGACY_RESOURCE_KINDS.has(kind)) {
+      await this.authPermission(c, HR_CASE_PERMISSION_KEYS.manager, true);
+    }
     const casePermissions = caseKind ? await this.hrCasePermissions(c, true) : undefined;
     if (caseKind) {
       if (!casePermissions) throw new ForbiddenError('HR case permission denied.');
@@ -895,6 +903,9 @@ export class HrService {
     if (HR_CASE_RESOURCE_KINDS.has(kind)) {
       await this.auditSensitiveRead(c, `hr.${meta.resource}.list.read`, null, 'case', `hr_${meta.resource}`);
     }
+    if (HR_CONFIDENTIAL_LEGACY_RESOURCE_KINDS.has(kind)) {
+      await this.auditSensitiveRead(c, `hr.${meta.resource}.list.read`, null, 'case', `hr_${meta.resource}`);
+    }
     if (caseKind) {
       return {
         ...result,
@@ -944,6 +955,9 @@ export class HrService {
     const meta = this.meta(kind);
     if (!isUuid(id)) throw new ValidationError('Invalid HR id.');
     const caseKind = isHrCaseKind(kind) ? kind : null;
+    if (HR_CONFIDENTIAL_LEGACY_RESOURCE_KINDS.has(kind)) {
+      await this.authPermission(c, HR_CASE_PERMISSION_KEYS.manager, true);
+    }
     if (caseKind) {
       await this.hrCasePermissions(c, true);
     } else {
@@ -960,6 +974,9 @@ export class HrService {
       await this.auditSensitiveRead(c, 'hr.payslip.detail.read', id, 'payslip');
     }
     if (HR_CASE_RESOURCE_KINDS.has(kind)) {
+      await this.auditSensitiveRead(c, `hr.${meta.resource}.detail.read`, id, 'case', `hr_${meta.resource}`);
+    }
+    if (HR_CONFIDENTIAL_LEGACY_RESOURCE_KINDS.has(kind)) {
       await this.auditSensitiveRead(c, `hr.${meta.resource}.detail.read`, id, 'case', `hr_${meta.resource}`);
     }
     if (kind !== 'employees') return row;
@@ -3900,37 +3917,171 @@ export class HrService {
       const available =
         Number(bal.opening) + Number(bal.accrued) + Number(bal.adjusted) - Number(bal.used) - Number(bal.encashed);
       if (available < days) throw new ValidationError('Insufficient leave balance for encashment.');
-      await client.query('UPDATE public.hr_leave_balances SET encashed=encashed+$1 WHERE id=$2', [days, bal.id]);
-      await client.query(
-        "INSERT INTO public.hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,created_by) VALUES($1,$2,$3,$4,$5,'ENCASHMENT',$6,$7)",
-        [uuidV7(), c.tenantId, employeeId, leaveTypeId, year, days, c.userId],
+      const existing = await client.query(
+        `SELECT id FROM public.hr_leave_encashments
+          WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4
+            AND status='PENDING'
+          LIMIT 1`,
+        [c.tenantId, employeeId, leaveTypeId, year],
       );
+      if (existing.rowCount) {
+        throw new ConflictError('A pending leave encashment already exists for this employee, type and year.');
+      }
       return (
         await client.query(
-          "INSERT INTO public.hr_leave_encashments(id,tenant_id,employee_id,leave_type_id,year,days,amount,status,approved_by,approved_at) VALUES($1,$2,$3,$4,$5,$6,$7,'APPROVED',$8,NOW()) RETURNING *",
-          [uuidV7(), c.tenantId, employeeId, leaveTypeId, year, days, amount, c.userId],
+          "INSERT INTO public.hr_leave_encashments(id,tenant_id,employee_id,leave_type_id,year,days,amount,status) VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING') RETURNING *",
+          [uuidV7(), c.tenantId, employeeId, leaveTypeId, year, days, amount],
         )
       ).rows[0];
     });
   }
 
-  async calculateOvertime(c: HrContext, employeeId: string, attendanceId: string, minutes: number, rate: number) {
+  async approveLeaveEncashment(c: HrContext, encashmentId: string) {
+    await this.auth(c, 'leave_encashment', 'update', true);
+    if (!isUuid(encashmentId)) throw new ValidationError('Invalid leave encashment id.');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const encashment = (
+          await client.query(
+            `SELECT r.*
+             FROM public.hr_leave_encashments r
+             JOIN public.hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id
+            WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3
+            FOR UPDATE OF r`,
+            [encashmentId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!encashment) throw new NotFoundError('Leave encashment not found.');
+        if (encashment.status !== 'PENDING') {
+          throw new ValidationError('Only pending leave encashments can be approved.');
+        }
+        const balance = (
+          await client.query(
+            `SELECT id,opening,accrued,adjusted,used,encashed
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4
+            FOR UPDATE`,
+            [c.tenantId, encashment.employee_id, encashment.leave_type_id, encashment.year],
+          )
+        ).rows[0];
+        if (!balance) throw new ValidationError('Leave balance is not initialized.');
+        const available =
+          Number(balance.opening) +
+          Number(balance.accrued) +
+          Number(balance.adjusted) -
+          Number(balance.used) -
+          Number(balance.encashed);
+        if (available < Number(encashment.days)) {
+          throw new ValidationError('Insufficient leave balance for encashment.');
+        }
+        await client.query('UPDATE public.hr_leave_balances SET encashed=encashed+$1 WHERE id=$2', [
+          encashment.days,
+          balance.id,
+        ]);
+        await client.query(
+          "INSERT INTO public.hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,created_by) VALUES($1,$2,$3,$4,$5,'ENCASHMENT',$6,$7,$8)",
+          [
+            uuidV7(),
+            c.tenantId,
+            encashment.employee_id,
+            encashment.leave_type_id,
+            encashment.year,
+            encashment.days,
+            encashment.id,
+            c.userId,
+          ],
+        );
+        const approved = (
+          await client.query(
+            "UPDATE public.hr_leave_encashments SET status='APPROVED',approved_by=$2,approved_at=NOW() WHERE id=$1 AND tenant_id=$3 RETURNING *",
+            [encashmentId, c.userId, c.tenantId],
+          )
+        ).rows[0];
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.leave_encashment.approved',
+            resourceType: 'hr_leave_encashment',
+            resourceId: encashmentId,
+            outcome: 'success',
+            metadata: { days: encashment.days, year: encashment.year },
+          },
+          { requireTransaction: true },
+        );
+        return approved;
+      }),
+    );
+  }
+
+  async rejectLeaveEncashment(c: HrContext, encashmentId: string, reason: string) {
+    await this.auth(c, 'leave_encashment', 'update', true);
+    if (!isUuid(encashmentId) || !reason?.trim()) {
+      throw new ValidationError('Valid encashment id and rejection reason are required.');
+    }
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const encashment = (
+          await client.query(
+            `SELECT r.id,r.status
+             FROM public.hr_leave_encashments r
+             JOIN public.hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id
+            WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3
+            FOR UPDATE OF r`,
+            [encashmentId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!encashment) throw new NotFoundError('Leave encashment not found.');
+        if (encashment.status !== 'PENDING') {
+          throw new ValidationError('Only pending leave encashments can be rejected.');
+        }
+        const rejected = (
+          await client.query(
+            "UPDATE public.hr_leave_encashments SET status='REJECTED' WHERE id=$1 AND tenant_id=$2 RETURNING *",
+            [encashmentId, c.tenantId],
+          )
+        ).rows[0];
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.leave_encashment.rejected',
+            resourceType: 'hr_leave_encashment',
+            resourceId: encashmentId,
+            outcome: 'success',
+            metadata: { reason: reason.trim() },
+          },
+          { requireTransaction: true },
+        );
+        return rejected;
+      }),
+    );
+  }
+
+  async calculateOvertime(c: HrContext, employeeId: string, attendanceId: string) {
     await this.auth(c, 'overtime_record', 'create', true);
-    if (
-      !isUuid(employeeId) ||
-      !isUuid(attendanceId) ||
-      !Number.isFinite(minutes) ||
-      minutes <= 0 ||
-      !Number.isFinite(rate) ||
-      rate < 0
-    ) {
-      throw new ValidationError('Valid overtime inputs are required.');
+    if (!isUuid(employeeId) || !isUuid(attendanceId)) {
+      throw new ValidationError('Valid employee and attendance references are required.');
     }
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const a = (
         await client.query(
-          `SELECT a.attendance_date, a.status FROM public.hr_attendance a
+          `SELECT a.attendance_date,a.status,a.check_in,a.check_out,a.break_minutes,
+                  s.shift_id AS overtime_shift_id,s.overtime_after_minutes
+             FROM public.hr_attendance a
              JOIN public.hr_employees e ON e.id = a.employee_id AND e.tenant_id = a.tenant_id
+             LEFT JOIN LATERAL (
+               SELECT sh.overtime_after_minutes, sh.id AS shift_id
+                 FROM public.hr_employee_shifts es
+                 JOIN public.hr_shifts sh ON sh.id=es.shift_id AND sh.tenant_id=es.tenant_id
+                WHERE es.employee_id=a.employee_id
+                  AND es.tenant_id=a.tenant_id
+                  AND es.effective_from<=a.attendance_date
+                  AND (es.effective_to IS NULL OR es.effective_to>=a.attendance_date)
+                  AND sh.status='ACTIVE'
+                ORDER BY es.effective_from DESC
+                LIMIT 1
+             ) s ON true
             WHERE a.id=$1 AND a.employee_id=$2 AND a.tenant_id=$3 AND e.branch_id=$4`,
           [attendanceId, employeeId, c.tenantId, c.branchId],
         )
@@ -3939,10 +4090,32 @@ export class HrService {
       if (a.status === 'ABSENT') {
         throw new ValidationError('Cannot record overtime for an ABSENT attendance record.');
       }
+      if (!a.check_in || !a.check_out) {
+        throw new ValidationError('Overtime requires a completed check-in/check-out record.');
+      }
+      if (!a.overtime_shift_id) {
+        throw new ValidationError('Overtime policy is unavailable: attendance is not assigned to a shift.');
+      }
+      const workedMinutes = Math.max(
+        0,
+        Math.round((new Date(String(a.check_out)).getTime() - new Date(String(a.check_in)).getTime()) / 60000) -
+          Number(a.break_minutes ?? 0),
+      );
+      const overtimeMinutes = deriveShiftOvertimeMinutes(workedMinutes, Number(a.overtime_after_minutes));
+      if (overtimeMinutes <= 0) {
+        throw new ValidationError('No overtime is eligible under the configured shift threshold.');
+      }
+      const existing = await client.query(
+        'SELECT id FROM public.hr_overtime_records WHERE tenant_id=$1 AND attendance_id=$2 LIMIT 1',
+        [c.tenantId, attendanceId],
+      );
+      if (existing.rowCount) {
+        throw new ValidationError('An overtime record is already recorded for this attendance.');
+      }
       return (
         await client.query(
-          "INSERT INTO public.hr_overtime_records(id,tenant_id,employee_id,attendance_id,work_date,minutes,rate,amount,status) VALUES($1,$2,$3,$4,$5,$6,$7,$6*$7,'APPROVED') RETURNING *",
-          [uuidV7(), c.tenantId, employeeId, attendanceId, a.attendance_date, minutes, rate],
+          "INSERT INTO public.hr_overtime_records(id,tenant_id,employee_id,attendance_id,work_date,minutes,rate,amount,status) VALUES($1,$2,$3,$4,$5,$6,0,0,'PENDING') RETURNING *",
+          [uuidV7(), c.tenantId, employeeId, attendanceId, a.attendance_date, overtimeMinutes],
         )
       ).rows[0];
     });
@@ -4074,58 +4247,221 @@ export class HrService {
     rows: Array<{ employeeId: string; punchAt: string; direction: 'IN' | 'OUT'; externalReference?: string }>,
   ) {
     await this.auth(c, 'attendance_import_batch', 'create', true);
+    await this.auth(c, 'attendance_import_batch', 'update', true);
+    const preview = await this.previewAttendanceImport(c, source, rows);
+    return this.commitAttendanceImport(c, String(preview.id));
+  }
+
+  async previewAttendanceImport(
+    c: HrContext,
+    source: string,
+    rows: Array<{ employeeId: string; punchAt: string; direction: 'IN' | 'OUT'; externalReference?: string }>,
+  ) {
+    await this.auth(c, 'attendance_import_batch', 'create', true);
     if (!source || !Array.isArray(rows)) throw new ValidationError('Attendance import source and rows are required.');
-    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const batch = (
-        await client.query(
-          'INSERT INTO public.hr_attendance_import_batches(id,tenant_id,branch_id,source,row_count,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
-          [uuidV7(), c.tenantId, c.branchId, source, rows.length, c.userId],
-        )
-      ).rows[0];
-      let ok = 0;
-      let errors = 0;
-      for (const row of rows) {
-        try {
-          if (!isUuid(row.employeeId) || !row.punchAt || !['IN', 'OUT'].includes(row.direction)) {
-            throw new Error('Invalid attendance row');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const batch = (
+          await client.query(
+            `INSERT INTO public.hr_attendance_import_batches
+             (id,tenant_id,branch_id,source,row_count,status,created_by)
+           VALUES($1,$2,$3,$4,$5,'PREVIEW',$6)
+           RETURNING *`,
+            [uuidV7(), c.tenantId, c.branchId, source, rows.length, c.userId],
+          )
+        ).rows[0];
+        let valid = 0;
+        let invalid = 0;
+        for (const row of rows) {
+          await client.query('SAVEPOINT hr_attendance_preview_row');
+          try {
+            if (!isUuid(row.employeeId) || !row.punchAt || !['IN', 'OUT'].includes(row.direction)) {
+              throw new Error('Invalid attendance row');
+            }
+            const emp = await client.query(
+              'SELECT id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
+              [row.employeeId, c.tenantId, c.branchId],
+            );
+            if (!emp.rowCount) throw new Error('Employee not found in current branch');
+            const at = new Date(row.punchAt);
+            if (Number.isNaN(at.getTime())) throw new Error('Invalid punch timestamp');
+            const duplicatePunch = await client.query(
+              'SELECT id FROM public.hr_attendance_punches WHERE tenant_id=$1 AND employee_id=$2 AND direction=$3 AND punched_at=$4 LIMIT 1',
+              [c.tenantId, row.employeeId, row.direction, at],
+            );
+            const providerDuplicate = row.externalReference
+              ? (
+                  await client.query(
+                    `SELECT id FROM public.hr_attendance_punches
+                        WHERE tenant_id=$1 AND employee_id=$2 AND direction=$3
+                          AND source=$4 AND device_reference=$5
+                        LIMIT 1`,
+                    [c.tenantId, row.employeeId, row.direction, source, row.externalReference],
+                  )
+                ).rowCount
+              : 0;
+            const status = duplicatePunch.rowCount || providerDuplicate ? 'DUPLICATE' : 'VALID';
+            await client.query(
+              'INSERT INTO public.hr_attendance_import_rows(id,tenant_id,batch_id,employee_id,punch_at,direction,external_reference,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+              [
+                uuidV7(),
+                c.tenantId,
+                batch.id,
+                row.employeeId,
+                at,
+                row.direction,
+                row.externalReference ?? null,
+                status,
+              ],
+            );
+            await client.query('RELEASE SAVEPOINT hr_attendance_preview_row');
+            if (status === 'VALID') valid++;
+            else invalid++;
+          } catch (e) {
+            await client.query('ROLLBACK TO SAVEPOINT hr_attendance_preview_row');
+            await client.query('RELEASE SAVEPOINT hr_attendance_preview_row');
+            invalid++;
+            await client.query(
+              "INSERT INTO public.hr_attendance_import_rows(id,tenant_id,batch_id,status,error_message) VALUES($1,$2,$3,'INVALID',$4)",
+              [uuidV7(), c.tenantId, batch.id, e instanceof Error ? e.message : 'Invalid row'],
+            );
           }
-          const emp = await client.query(
-            'SELECT id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
-            [row.employeeId, c.tenantId, c.branchId],
-          );
-          if (!emp.rowCount) throw new Error('Employee not found in current branch');
-          const at = new Date(row.punchAt);
-          if (Number.isNaN(at.getTime())) throw new Error('Invalid punch timestamp');
-          await client.query(
-            "INSERT INTO public.hr_attendance_import_rows(id,tenant_id,batch_id,employee_id,punch_at,direction,external_reference,status) VALUES($1,$2,$3,$4,$5,$6,$7,'IMPORTED')",
-            [uuidV7(), c.tenantId, batch.id, row.employeeId, at, row.direction, row.externalReference ?? null],
-          );
-          await client.query(
-            'INSERT INTO public.hr_attendance_punches(id,tenant_id,employee_id,punched_at,direction,source,device_reference) VALUES($1,$2,$3,$4,$5,$6,$7)',
-            [uuidV7(), c.tenantId, row.employeeId, at, row.direction, source, row.externalReference ?? null],
-          );
-          const date = at.toISOString().slice(0, 10);
-          const field = row.direction === 'IN' ? 'check_in' : 'check_out';
-          await client.query(
-            `INSERT INTO public.hr_attendance(id,tenant_id,employee_id,attendance_date,${field},status,source) VALUES($1,$2,$3,$4,$5,'PRESENT',$6) ON CONFLICT(tenant_id,employee_id,attendance_date) DO UPDATE SET ${field}=EXCLUDED.${field},source=EXCLUDED.source,updated_at=NOW()`,
-            [uuidV7(), c.tenantId, row.employeeId, date, at, source],
-          );
-          ok++;
-        } catch (e) {
-          errors++;
-          await client.query(
-            "INSERT INTO public.hr_attendance_import_rows(id,tenant_id,batch_id,status,error_message) VALUES($1,$2,$3,'ERROR',$4)",
-            [uuidV7(), c.tenantId, batch.id, e instanceof Error ? e.message : 'Invalid row'],
-          );
         }
-      }
-      return (
-        await client.query(
-          'UPDATE public.hr_attendance_import_batches SET success_count=$2,error_count=$3,status=$4 WHERE id=$1 RETURNING *',
-          [batch.id, ok, errors, errors ? 'PARTIAL' : 'COMPLETED'],
-        )
-      ).rows[0];
-    });
+        const previewed = (
+          await client.query(
+            'UPDATE public.hr_attendance_import_batches SET success_count=$2,error_count=$3,status=$4 WHERE id=$1 RETURNING *',
+            [batch.id, valid, invalid, 'PREVIEW'],
+          )
+        ).rows[0];
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.attendance.import.previewed',
+            resourceType: 'hr_attendance_import_batch',
+            resourceId: batch.id,
+            outcome: 'success',
+            metadata: { validRows: valid, invalidRows: invalid, rowCount: rows.length },
+          },
+          { requireTransaction: true },
+        );
+        return previewed;
+      }),
+    );
+  }
+
+  async commitAttendanceImport(c: HrContext, batchId: string) {
+    await this.auth(c, 'attendance_import_batch', 'update', true);
+    if (!isUuid(batchId)) throw new ValidationError('Invalid attendance import batch id.');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const batch = (
+          await client.query(
+            `SELECT * FROM public.hr_attendance_import_batches
+              WHERE id=$1 AND tenant_id=$2 AND branch_id=$3
+              FOR UPDATE`,
+            [batchId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!batch) throw new NotFoundError('Attendance import batch not found.');
+        if (batch.status === 'COMMITTED') return batch;
+        if (batch.status !== 'PREVIEW') {
+          throw new ValidationError('Only previewed attendance import batches can be committed.');
+        }
+        const previewRows = (
+          await client.query(
+            `SELECT id,employee_id,punch_at,direction,external_reference,status
+               FROM public.hr_attendance_import_rows
+              WHERE tenant_id=$1 AND batch_id=$2
+              FOR UPDATE`,
+            [c.tenantId, batchId],
+          )
+        ).rows;
+        let committed = 0;
+        for (const row of previewRows) {
+          if (row.status !== 'VALID' || !row.employee_id || !row.punch_at || !row.direction) continue;
+          await client.query('SAVEPOINT hr_attendance_import_commit');
+          try {
+            const duplicate = await client.query(
+              'SELECT id FROM public.hr_attendance_punches WHERE tenant_id=$1 AND employee_id=$2 AND direction=$3 AND punched_at=$4 LIMIT 1',
+              [c.tenantId, row.employee_id, row.direction, row.punch_at],
+            );
+            const providerDuplicate = row.external_reference
+              ? (
+                  await client.query(
+                    `SELECT id FROM public.hr_attendance_punches
+                        WHERE tenant_id=$1 AND employee_id=$2 AND direction=$3
+                          AND source=$4 AND device_reference=$5
+                        LIMIT 1`,
+                    [c.tenantId, row.employee_id, row.direction, batch.source, row.external_reference],
+                  )
+                ).rowCount
+              : 0;
+            if (duplicate.rowCount || providerDuplicate) {
+              await client.query(
+                "UPDATE public.hr_attendance_import_rows SET status='DUPLICATE' WHERE id=$1 AND tenant_id=$2",
+                [row.id, c.tenantId],
+              );
+              await client.query('RELEASE SAVEPOINT hr_attendance_import_commit');
+              continue;
+            }
+            await client.query(
+              'INSERT INTO public.hr_attendance_punches(id,tenant_id,employee_id,punched_at,direction,source,device_reference) VALUES($1,$2,$3,$4,$5,$6,$7)',
+              [
+                uuidV7(),
+                c.tenantId,
+                row.employee_id,
+                row.punch_at,
+                row.direction,
+                batch.source,
+                row.external_reference,
+              ],
+            );
+            const date = new Date(row.punch_at).toISOString().slice(0, 10);
+            const field = row.direction === 'IN' ? 'check_in' : 'check_out';
+            await client.query(
+              `INSERT INTO public.hr_attendance(id,tenant_id,employee_id,attendance_date,${field},status,source)
+               VALUES($1,$2,$3,$4,$5,'PRESENT',$6)
+               ON CONFLICT(tenant_id,employee_id,attendance_date)
+               DO UPDATE SET ${field}=EXCLUDED.${field},source=EXCLUDED.source,updated_at=NOW()`,
+              [uuidV7(), c.tenantId, row.employee_id, date, row.punch_at, batch.source],
+            );
+            await client.query(
+              "UPDATE public.hr_attendance_import_rows SET status='IMPORTED' WHERE id=$1 AND tenant_id=$2",
+              [row.id, c.tenantId],
+            );
+            await client.query('RELEASE SAVEPOINT hr_attendance_import_commit');
+            committed++;
+          } catch {
+            await client.query('ROLLBACK TO SAVEPOINT hr_attendance_import_commit');
+            await client.query('RELEASE SAVEPOINT hr_attendance_import_commit');
+            await client.query(
+              "UPDATE public.hr_attendance_import_rows SET status='ERROR',error_message='Commit failed' WHERE id=$1 AND tenant_id=$2",
+              [row.id, c.tenantId],
+            );
+          }
+        }
+        const committedBatch = (
+          await client.query(
+            'UPDATE public.hr_attendance_import_batches SET success_count=$2,status=$3 WHERE id=$1 RETURNING *',
+            [batchId, committed, 'COMMITTED'],
+          )
+        ).rows[0];
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.attendance.import.committed',
+            resourceType: 'hr_attendance_import_batch',
+            resourceId: batchId,
+            outcome: 'success',
+            metadata: { committedRows: committed },
+          },
+          { requireTransaction: true },
+        );
+        return committedBatch;
+      }),
+    );
   }
 
   async evaluateAttendance(c: HrContext, attendanceId: string) {
@@ -4137,7 +4473,18 @@ export class HrService {
           `SELECT a.*, s.start_time, s.end_time, s.grace_minutes, s.overtime_after_minutes
              FROM public.hr_attendance a
              JOIN public.hr_employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id
-             LEFT JOIN public.hr_shifts s ON s.id=a.shift_id
+             LEFT JOIN LATERAL (
+               SELECT sh.*
+                 FROM public.hr_employee_shifts es
+                 JOIN public.hr_shifts sh ON sh.id=es.shift_id AND sh.tenant_id=es.tenant_id
+                WHERE es.employee_id=a.employee_id
+                  AND es.tenant_id=a.tenant_id
+                  AND es.effective_from<=a.attendance_date
+                  AND (es.effective_to IS NULL OR es.effective_to>=a.attendance_date)
+                  AND sh.status='ACTIVE'
+                ORDER BY es.effective_from DESC
+                LIMIT 1
+             ) s ON true
             WHERE a.id=$1 AND a.tenant_id=$2 AND e.branch_id=$3`,
           [attendanceId, c.tenantId, c.branchId],
         )
@@ -4158,9 +4505,13 @@ export class HrService {
           Math.round((new Date(a.check_out).getTime() - new Date(a.check_in).getTime()) / 60000) -
             Number(a.break_minutes ?? 0),
         );
+        const overtimeMinutes =
+          a.overtime_after_minutes && Number(a.overtime_after_minutes) > 0
+            ? deriveShiftOvertimeMinutes(mins, Number(a.overtime_after_minutes))
+            : 0;
         await client.query(
-          'UPDATE public.hr_attendance SET worked_minutes=$1,overtime_minutes=GREATEST(0,$1-480),status=$2,updated_at=NOW() WHERE id=$3 AND tenant_id=$4',
-          [mins, status, a.id, c.tenantId],
+          'UPDATE public.hr_attendance SET worked_minutes=$1,overtime_minutes=$2,status=$3,updated_at=NOW() WHERE id=$4 AND tenant_id=$5',
+          [mins, overtimeMinutes, status, a.id, c.tenantId],
         );
       } else {
         await client.query('UPDATE public.hr_attendance SET status=$1,updated_at=NOW() WHERE id=$2 AND tenant_id=$3', [

@@ -231,6 +231,7 @@ export const HR_RESOURCE_REGISTRY: Record<string, HrResourceMetadata> = {
     scope: 'employee',
     employeeSpecific: true,
     sensitive: true,
+    readOnlyGeneric: true,
     searchColumns: ['t.case_type', 't.subject', 't.status'],
     parentFk: 'employee_id',
   },

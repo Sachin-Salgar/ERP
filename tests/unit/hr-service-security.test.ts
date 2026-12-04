@@ -84,6 +84,36 @@ describe('HR generic mutation safeguards', () => {
     ).rejects.toThrow('System-managed HR fields');
   });
 
+  it('blocks generic mutation and ordinary read access for confidential legacy employee relations', async () => {
+    const { service, authorization } = createService({
+      hasPermission: async (_tenantId, _userId, permission) => permission === 'hr.employee_relation.read',
+    });
+
+    await expect(
+      service.create(branchContext, 'employeeRelations', {
+        employee_id: uuidV7(),
+        subject: 'Confidential relation',
+      }),
+    ).rejects.toThrow('HR permission denied');
+    await expect(service.list(branchContext, 'employeeRelations')).rejects.toThrow('HR permission denied');
+    await expect(service.get(branchContext, 'employeeRelations', uuidV7())).rejects.toThrow('HR permission denied');
+    expect(authorization.hasPermission).toHaveBeenCalledWith(
+      branchContext.tenantId,
+      branchContext.userId,
+      'hr.case.manage',
+    );
+  });
+
+  it('does not allow generic updates to bypass attendance import batch workflow state', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.update(branchContext, 'attendanceImportBatches', uuidV7(), {
+        status: 'COMMITTED',
+      }),
+    ).rejects.toThrow('System-managed HR fields');
+  });
+
   it('does not allow generic HR creation to target another branch', async () => {
     const { service } = createService();
 

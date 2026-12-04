@@ -1758,7 +1758,7 @@ pg_control_system()` on the same administrative connection used for cleanup.
   scheduler worker runtime, handler registration and deployment ownership are
   established; do not apply a future assignment early. Preserve HR-ESS-01's
   document-storage blocker until its platform contract is supplied.
-- **HR-EMP-01 sequence continuation — 2026-12-04:** Implement one tenant-wide
+- **HR-EMP-01 sequence continuation — 2026-12-04:** Implemented one tenant-wide
   `EMP-000001` employee-number sequence. Omitted numbers are allocated under a
   tenant sequence row lock and existing records are used to seed the sequence;
   supplied `EMP-######` values remain supported and advance the sequence when
@@ -1767,3 +1767,46 @@ pg_control_system()` on the same administrative connection used for cleanup.
   backend/UI/unit coverage and migration recovery governance are implemented.
   Authorized canonical `newerp_test` lifecycle integration passed, including
   concurrent create allocation of `EMP-000002` and `EMP-000003`.
+- **Comprehensive HR audit reconciliation — 2026-12-04:** Exact-HEAD run
+  `47361043874` passed at `7d1db856` with dependency audits, quality/typecheck/
+  unit/build/container checks, PostgreSQL integration and every configured
+  Browser E2E step, including recruitment and employee lifecycle. The audit
+  snapshot and HR architecture/roadmap status are being reconciled without
+  changing approved requirements or starting new backlog implementation.
+- **HR-SHF-05 / HR-ATT-02 overtime correction — 2026-12-04:** Removed
+  client-supplied overtime minutes/rate. The backend resolves the employee's
+  effective active shift, derives server-side eligible minutes, rejects
+  duplicate/ineligible records and keeps new records `PENDING` with no
+  invented amount. Authorized canonical `newerp_test` lifecycle integration,
+  targeted unit/security tests, backend typecheck and Flutter checks passed.
+- **HR-LVE-02 / HR-LVE-05 leave ledger correction — 2026-12-04:** Generic
+  leave balance/transaction writes remain controlled and append-only.
+  Encashment now enters `PENDING`, rejects duplicate pending requests and
+  changes balance/ledger only on explicit transactional approval. Rejection
+  does not change balance and is audited. Authorized canonical
+  `newerp_test` lifecycle integration passed.
+- **HR-ATT-01 attendance import replay — 2026-12-04:** Migration
+  `0044_hr_attendance_import_replay.sql` and service/savepoint handling prevent
+  replayed attendance punches and external references from creating duplicate
+  punch state. The authorized canonical `newerp_test` lifecycle proof passed
+  repeated import replay.
+- **HR-ATT-05 attendance preview/commit — 2026-12-04:** Preview now validates
+  attendance import rows without creating punch state. Commit is branch-
+  scoped, transactional, replay-safe and idempotent after the batch reaches
+  `COMMITTED`; the Flutter workspace exposes preview and commit actions.
+  Unit, Flutter, typecheck, formatting and authorized canonical
+  `newerp_test` lifecycle tests passed.
+- **HR-ATT-05 security compatibility verification — 2026-12-04:** The legacy
+  `/hr/attendance/import` and `importAttendance` compatibility path now runs
+  preview and commit and requires both import create and update permissions.
+  Generic batch status/count updates are blocked. Concurrent commit,
+  replay and cross-branch denial passed the authorized canonical
+  `newerp_test` lifecycle proof. Migration `0045` removes external-reference
+  uniqueness while retaining tenant-safe punch replay protection.
+- **HR cross-batch and confidential-case security — 2026-12-04:** Migration
+  `0046` protects provider events by tenant/employee/direction/source/
+  device-reference when supplied. Events without external references remain
+  protected by employee/timestamp/direction replay identity. Legacy
+  `employeeRelations` mutations are generic-read-only and list/detail access
+  requires `hr.case.manage` plus branch authorization. Authorized
+  `newerp_test` lifecycle verification passed.

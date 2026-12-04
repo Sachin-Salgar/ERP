@@ -309,6 +309,27 @@
       "when": 1796400000004,
       "tag": "0043_hr_employee_number_sequence",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796400000005,
+      "tag": "0044_hr_attendance_import_replay",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796400000006,
+      "tag": "0045_hr_attendance_import_replay_compatibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796400000007,
+      "tag": "0046_hr_attendance_import_provider_event_identity",
+      "breakpoints": true
     }
   ]
 }

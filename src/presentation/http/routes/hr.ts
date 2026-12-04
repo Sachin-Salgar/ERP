@@ -560,6 +560,24 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
       ),
     };
   });
+  fastify.post('/hr/leave-encashments/:id/approve', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    encashment: await fastify.hrService.approveLeaveEncashment(
+      context(request),
+      requestParam(request.params, 'id') ?? '',
+    ),
+  }));
+  fastify.post('/hr/leave-encashments/:id/reject', { preHandler: [requireAuth] }, async (request) => {
+    const b = request.body as Record<string, unknown>;
+    return {
+      success: true,
+      encashment: await fastify.hrService.rejectLeaveEncashment(
+        context(request),
+        requestParam(request.params, 'id') ?? '',
+        typeof b.reason === 'string' ? b.reason : '',
+      ),
+    };
+  });
   fastify.post('/hr/attendance-regularizations/:id/approve', { preHandler: [requireAuth] }, async (request) => {
     const body = (request.body ?? {}) as { expectedVersion?: number };
     return {
@@ -580,8 +598,6 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
         context(request),
         String(b.employeeId),
         String(b.attendanceId),
-        Number(b.minutes),
-        Number(b.rate),
       ),
     };
   });
@@ -655,6 +671,24 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
       ),
     };
   });
+  fastify.post('/hr/attendance/import/preview', { preHandler: [requireAuth] }, async (request) => {
+    const b = request.body as any;
+    return {
+      success: true,
+      batch: await fastify.hrService.previewAttendanceImport(
+        context(request),
+        String(b.source ?? 'IMPORT'),
+        Array.isArray(b.rows) ? b.rows : [],
+      ),
+    };
+  });
+  fastify.post('/hr/attendance/import/:batchId/commit', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    batch: await fastify.hrService.commitAttendanceImport(
+      context(request),
+      requestParam(request.params, 'batchId') ?? '',
+    ),
+  }));
   fastify.post('/hr/leave/policy-run', { preHandler: [requireAuth] }, async (request) => {
     const b = request.body as any;
     return { success: true, run: await fastify.hrService.runLeavePolicy(context(request), Number(b.year)) };

@@ -202,6 +202,7 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       start_time: '17:00:00',
       end_time: '01:00:00',
       cross_midnight: true,
+      overtime_after_minutes: 480,
     });
     await hrService.create(ctx, 'employeeShifts', {
       employee_id: emp.id,
@@ -525,6 +526,102 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       'cannot precede check-in',
     );
     await hrService.punch(ctx, emp.id, 'OUT', '2026-07-02T18:00:00Z');
+    const replayRows = [
+      {
+        employeeId: emp.id,
+        punchAt: '2026-07-03T09:00:00Z',
+        direction: 'IN' as const,
+        externalReference: `ATT-${suffix}`,
+      },
+    ];
+    await hrService.importAttendance(ctx, 'REPLAY-PROOF', replayRows);
+    await hrService.importAttendance(ctx, 'REPLAY-PROOF', replayRows);
+    const replayProof = await value.adminPool.query<{ punch_count: number; duplicate_count: number }>(
+      `SELECT
+         (SELECT count(*)::int
+            FROM public.hr_attendance_punches
+           WHERE tenant_id=$1 AND employee_id=$2
+             AND punched_at=$3 AND direction='IN') AS punch_count,
+         (SELECT count(*)::int
+            FROM public.hr_attendance_import_rows
+           WHERE tenant_id=$1 AND employee_id=$2
+             AND punch_at=$3 AND status='DUPLICATE') AS duplicate_count`,
+      [tenant.tenantId, emp.id, new Date('2026-07-03T09:00:00Z')],
+    );
+    expect(replayProof.rows[0]).toMatchObject({ punch_count: 1, duplicate_count: 1 });
+    const previewBatch = await hrService.previewAttendanceImport(ctx, 'PREVIEW-PROOF', [
+      {
+        employeeId: emp.id,
+        punchAt: '2026-07-04T09:00:00Z',
+        direction: 'IN',
+        externalReference: `PREVIEW-${suffix}`,
+      },
+    ]);
+    expect(previewBatch.status).toBe('PREVIEW');
+    const previewPunchCount = await value.adminPool.query<{ count: number }>(
+      `SELECT count(*)::int AS count
+         FROM public.hr_attendance_punches
+        WHERE tenant_id=$1 AND employee_id=$2
+          AND punched_at=$3`,
+      [tenant.tenantId, emp.id, new Date('2026-07-04T09:00:00Z')],
+    );
+    expect(previewPunchCount.rows[0].count).toBe(0);
+    await expect(
+      hrService.commitAttendanceImport({ ...ctx, branchId: uuidV7() }, String(previewBatch.id)),
+    ).rejects.toThrow();
+    const concurrentCommits = await Promise.allSettled([
+      hrService.commitAttendanceImport(ctx, String(previewBatch.id)),
+      hrService.commitAttendanceImport(ctx, String(previewBatch.id)),
+    ]);
+    expect(concurrentCommits.every((result) => result.status === 'fulfilled')).toBe(true);
+    const committedBatch = concurrentCommits.find((result) => result.status === 'fulfilled');
+    expect(committedBatch?.status).toBe('fulfilled');
+    if (committedBatch?.status === 'fulfilled') {
+      expect(committedBatch.value.status).toBe('COMMITTED');
+    }
+    const concurrentPunchCount = await value.adminPool.query<{ count: number }>(
+      `SELECT count(*)::int AS count
+         FROM public.hr_attendance_punches
+        WHERE tenant_id=$1 AND employee_id=$2
+          AND punched_at=$3`,
+      [tenant.tenantId, emp.id, new Date('2026-07-04T09:00:00Z')],
+    );
+    expect(concurrentPunchCount.rows[0].count).toBe(1);
+    const providerExternalRef = `PROVIDER-${suffix}`;
+    const providerBatchA = await hrService.previewAttendanceImport(ctx, 'DEVICE-A', [
+      {
+        employeeId: emp.id,
+        punchAt: '2026-07-05T09:00:00Z',
+        direction: 'IN',
+        externalReference: providerExternalRef,
+      },
+    ]);
+    await hrService.commitAttendanceImport(ctx, String(providerBatchA.id));
+    const providerBatchB = await hrService.previewAttendanceImport(ctx, 'DEVICE-A', [
+      {
+        employeeId: emp.id,
+        punchAt: '2026-07-05T09:00:01Z',
+        direction: 'IN',
+        externalReference: providerExternalRef,
+      },
+    ]);
+    await hrService.commitAttendanceImport(ctx, String(providerBatchB.id));
+    const providerRows = await value.adminPool.query<{ status: string }>(
+      `SELECT status
+         FROM public.hr_attendance_import_rows
+        WHERE tenant_id=$1 AND batch_id=$2`,
+      [tenant.tenantId, providerBatchB.id],
+    );
+    expect(providerRows.rows.every((row) => row.status === 'DUPLICATE')).toBe(true);
+    await hrService.evaluateAttendance(ctx, attIn.id);
+    const overtime = await hrService.calculateOvertime(ctx, emp.id, attIn.id);
+    expect(overtime).toMatchObject({
+      minutes: 60,
+      rate: '0.0000',
+      amount: '0.00',
+      status: 'PENDING',
+    });
+    await expect(hrService.calculateOvertime(ctx, emp.id, attIn.id)).rejects.toThrow('already recorded');
     await hrService.finalizeAttendance(ctx, attIn.id);
     await expect(hrService.punch(ctx, emp.id, 'OUT', '2026-07-02T19:00:00Z')).rejects.toThrow('Finalized attendance');
 
@@ -541,6 +638,13 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       name: 'Sick Policy',
       max_consecutive_days: 3,
       allow_half_day: false,
+    });
+    const encashableType = await hrService.create(ctx, 'leaveTypes', {
+      code: 'ENC-DOM',
+      name: 'Encashable Annual Leave',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 10,
+      encashable: true,
     });
     await hrService.initializeLeaveBalances(ctx, emp.id, 2026);
 
@@ -573,6 +677,37 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     await expect(hrService.encashLeave(ctx, emp.id, nonEncashableType.id, 2026, 1, 500)).rejects.toThrow(
       'not encashable',
     );
+    const pendingEncashment = await hrService.encashLeave(ctx, emp.id, encashableType.id, 2026, 2, 2000);
+    expect(pendingEncashment.status).toBe('PENDING');
+    await expect(hrService.encashLeave(ctx, emp.id, encashableType.id, 2026, 1, 1000)).rejects.toThrow(
+      'pending leave encashment',
+    );
+    const pendingBalance = await value.adminPool.query<{ encashed: string }>(
+      'SELECT encashed::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',
+      [tenant.tenantId, emp.id, encashableType.id, 2026],
+    );
+    expect(Number(pendingBalance.rows[0].encashed)).toBe(0);
+    await hrService.approveLeaveEncashment(ctx, pendingEncashment.id);
+    const approvedBalance = await value.adminPool.query<{ encashed: string }>(
+      'SELECT encashed::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',
+      [tenant.tenantId, emp.id, encashableType.id, 2026],
+    );
+    expect(Number(approvedBalance.rows[0].encashed)).toBe(2);
+    await expect(hrService.approveLeaveEncashment(ctx, pendingEncashment.id)).rejects.toThrow('pending');
+    const rejectedEncashment = await hrService.encashLeave(ctx, emp.id, encashableType.id, 2026, 1, 1000);
+    await hrService.rejectLeaveEncashment(ctx, rejectedEncashment.id, 'Not eligible');
+    const rejectedState = await value.adminPool.query<{ status: string; encashed: string }>(
+      `SELECT e.status,b.encashed::text
+         FROM public.hr_leave_encashments e
+         JOIN public.hr_leave_balances b
+           ON b.tenant_id=e.tenant_id
+          AND b.employee_id=e.employee_id
+          AND b.leave_type_id=e.leave_type_id
+          AND b.year=e.year
+        WHERE e.tenant_id=$1 AND e.id=$2`,
+      [tenant.tenantId, rejectedEncashment.id],
+    );
+    expect(rejectedState.rows[0]).toMatchObject({ status: 'REJECTED', encashed: '2.00' });
 
     // Applications must reference an eligible, workflow-approved job opening.
     const draftReq = await hrService.create(ctx, 'requisitions', {

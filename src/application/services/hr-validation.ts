@@ -84,6 +84,16 @@ export function assertPositiveNumber(value: unknown, label: string): number {
   return n;
 }
 
+export function deriveShiftOvertimeMinutes(workedMinutes: number, overtimeAfterMinutes: number): number {
+  if (!Number.isSafeInteger(workedMinutes) || workedMinutes < 0) {
+    throw new ValidationError('Worked minutes must be a non-negative whole number.');
+  }
+  if (!Number.isSafeInteger(overtimeAfterMinutes) || overtimeAfterMinutes <= 0) {
+    throw new ValidationError('A positive shift overtime threshold is required.');
+  }
+  return Math.max(0, workedMinutes - overtimeAfterMinutes);
+}
+
 export function assertNonNegativeNumber(value: unknown, label: string): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) {

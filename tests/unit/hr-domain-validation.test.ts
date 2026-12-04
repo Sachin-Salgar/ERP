@@ -2,11 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { v7 as uuidV7 } from 'uuid';
 import {
   assertEligibleForErpAccess,
+  deriveShiftOvertimeMinutes,
   validateHrCreatePayload,
   validateHrUpdatePayload,
 } from '../../src/application/services/hr-validation.js';
 
 describe('HR domain validation rules', () => {
+  it('derives overtime from worked time and a positive shift threshold', () => {
+    expect(deriveShiftOvertimeMinutes(540, 480)).toBe(60);
+    expect(deriveShiftOvertimeMinutes(470, 480)).toBe(0);
+    expect(() => deriveShiftOvertimeMinutes(480, 0)).toThrow('A positive shift overtime threshold is required.');
+  });
+
   it('allows employee numbers to be allocated by the tenant sequence', () => {
     expect(() =>
       validateHrCreatePayload('employees', {

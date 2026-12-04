@@ -125,6 +125,17 @@ void main() {
     expect(transferBody?['managerEmployeeId'], isNull);
     await service.punch('emp-1', true);
     await service.finalizeAttendance('att-1');
+    await service.previewAttendanceImport(
+      source: 'DEVICE',
+      rows: [
+        {
+          'employeeId': 'emp-1',
+          'punchAt': '2026-04-01T09:00:00Z',
+          'direction': 'IN',
+        },
+      ],
+    );
+    await service.commitAttendanceImport('batch-1');
     await service.cancelLeave('lr-1', 'Plans changed');
     await service.acceptOffer('offer-1');
     await service.onboardOffer('offer-1');
@@ -142,6 +153,8 @@ void main() {
     expect(calls, contains('POST /api/v1/hr/employees/emp-1/transfer'));
     expect(calls, contains('POST /api/v1/hr/attendance/emp-1/check-in'));
     expect(calls, contains('POST /api/v1/hr/attendance/att-1/finalize'));
+    expect(calls, contains('POST /api/v1/hr/attendance/import/preview'));
+    expect(calls, contains('POST /api/v1/hr/attendance/import/batch-1/commit'));
     expect(calls, contains('POST /api/v1/hr/leave-requests/lr-1/cancel'));
     expect(calls, contains('POST /api/v1/hr/job-offers/offer-1/accept'));
     expect(calls, contains('POST /api/v1/hr/job-offers/offer-1/onboard'));
