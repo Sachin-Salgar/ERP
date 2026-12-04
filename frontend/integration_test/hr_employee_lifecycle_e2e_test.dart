@@ -199,9 +199,9 @@ void main() {
         matching: find.byType(TextFormField),
       );
       await tester.enterText(fields.at(0), targetDepartmentId);
-      await tester.enterText(fields.at(2), 'E2E-GRADE-2');
-      await tester.enterText(fields.at(3), _transferDate);
-      await tester.enterText(fields.at(4), 'Browser lifecycle acceptance');
+      await tester.enterText(fields.at(3), 'E2E-GRADE-2');
+      await tester.enterText(fields.at(4), _transferDate);
+      await tester.enterText(fields.at(5), 'Browser lifecycle acceptance');
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),

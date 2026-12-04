@@ -1691,16 +1691,14 @@ pg_control_system()` on the same administrative connection used for cleanup.
   tests against `newerp_test` (lifecycle and authorization). The requirement
   remains PARTIALLY IMPLEMENTED: no Browser/CI acceptance has run for this
   worktree, and future-effective transfers are rejected rather than scheduled.
-- The recruitment Browser E2E wait fix and employee-lifecycle Browser E2E
-  remain unverified on this worktree; interview evaluation remains unverified
-  in a browser.
-- Exact-HEAD Backend CI run
-  [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627)
+- Backend CI run
+  [47309153216](https://github.com/Sachin-Salgar/ERP/actions/runs/47309153216)
   passed dependency audits, quality/typecheck/unit/build/container checks and
-  PostgreSQL integration, but recruitment Browser E2E failed when the corrected
-  score field still contained `NaN` instead of `7.50`. Employee-lifecycle E2E
-  was skipped. The worktree now scrolls and focuses the score and notes fields
-  before correction; this E2E change remains unverified pending another CI run.
+  PostgreSQL integration. Recruitment Browser E2E passed, including corrected
+  interview score submission. Employee-lifecycle E2E failed because its
+  transfer test used stale field indices after the manager input was added.
+  The worktree now targets the current grade/date/reason fields; this
+  correction remains unverified pending another CI run.
 - The HR-ORG-01/02 worktree slice now uses parent selectors populated only from
   resources the authenticated user may read. Focused Flutter screen tests
   (25), `flutter analyze --no-pub`, and the Flutter Web release build pass.
@@ -1718,8 +1716,19 @@ pg_control_system()` on the same administrative connection used for cleanup.
   because it was an independent, explicitly specified data-integrity defect;
   future-effective transfers still require an operational scheduler contract
   before any assignment may take effect early.
-- **Immediate next implementation:** complete HR-ORG-04/HR-EMP-06
-  future-effective transfer processing without applying changes early, then
-  continue the remaining organization and employee-master requirements in
-  dependency order. Preserve HR-ESS-01's document-storage blocker and resume
-  document access only after the platform contract is supplied.
+- HR-TRN-04 no longer applies an unapproved score threshold or assumes 100%
+  attendance during completion. The service fails closed without changing the
+  enrollment until a versioned program assessment/completion policy is
+  approved and configurable. The targeted PostgreSQL lifecycle regression,
+  backend typecheck and ESLint pass locally. HR-TRN-02/04 remain blocked/partial;
+  no pass mark, score range or attendance rule has been invented.
+- HR-EMP-01 now records the initial JOIN event transactionally and reports a
+  tenant-unique employee-number collision as a conflict. The PostgreSQL
+  lifecycle regression, backend typecheck and targeted ESLint pass. No
+  sequential employee-number format is required by Section 20.2.
+- **Immediate next implementation:** continue organization and employee-master
+  requirements that do not depend on unavailable operational infrastructure.
+  Future-effective HR-ORG-04/HR-EMP-06 processing remains fail-closed until
+  scheduler worker runtime, handler registration and deployment ownership are
+  established; do not apply a future assignment early. Preserve HR-ESS-01's
+  document-storage blocker until its platform contract is supplied.

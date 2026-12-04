@@ -1,23 +1,31 @@
 # HR Module Scope and Implementation Audit
 
 **Audit date:** 2026-12-04
-**Current repository state audited:** `feat/hr-completion`, `888589a88215ebcad26d2d3cc9fa98e27f17e2ce`
-**Status:** Dated, non-authoritative audit snapshot; local implementation updates are listed separately below
+**Latest repository state reviewed:** `feat/hr-completion`, `91a88467d129f7fdfbc26d28ea85ab6fe87318da` (upstream matches)
+**Status:** Dated, non-authoritative audit snapshot; the detailed matrix is a prior baseline, superseded by the latest-state findings below
 **Conclusion:** HR remains partially implemented. The requirement matrix has been reconciled against the current HEAD and latest exact-HEAD CI evidence; local changes remain pending CI.
 
-> This report does not amend, replace, or add requirements to the authoritative [HR Module Architecture and Implementation Specification](./08-hr-module-architecture.md), approved ADRs, or [Implementation Roadmap](../00-overview/03-implementation-roadmap.md). The detailed matrix below records the prior audit baseline at `d1c508b6`; the current-HEAD status delta after the matrix supersedes stale status cells and findings.
+> This report does not amend, replace, or add requirements to the authoritative [HR Module Architecture and Implementation Specification](./08-hr-module-architecture.md), approved ADRs, or [Implementation Roadmap](../00-overview/03-implementation-roadmap.md). The detailed matrix below records the prior audit baseline at `d1c508b6`; the latest-state deltas below supersede stale status cells and findings.
 
 ## 1. Repository state and audit limits
 
 - **Branch:** `feat/hr-completion`
-- **HEAD and upstream:** `888589a88215ebcad26d2d3cc9fa98e27f17e2ce` (identical)
+- **HEAD and upstream:** `91a88467d129f7fdfbc26d28ea85ab6fe87318da` (identical)
 - **Worktree at session start:** clean. The current local changes are listed below; no unrelated pre-existing modifications were present.
 - Local validation on code at HEAD passed: backend typecheck, lint, formatting, build, migration recovery-manifest check (42 migrations), 414 unit tests; focused PostgreSQL-backed HR lifecycle, HR authorization, ESS authorization, HR module, workflow replay, leave idempotency and tenant-RLS tests on the authorized `newerp_test` target; 23 focused Flutter HR tests, `flutter analyze --no-pub`, and Flutter Web release build. Migrations 0039–0041 were applied through the canonical integration harness. The subsequent uncommitted selector slice passes 25 focused Flutter HR screen tests, `flutter analyze --no-pub`, and Flutter Web release build. No development database was used.
-- Local Browser E2E was not run. Exact-HEAD Backend CI run `47304066627` passed dependency audits, quality/typecheck/unit/build/container checks and PostgreSQL integration, but its Browser E2E job failed during interview evaluation. The employee-lifecycle Browser E2E was skipped.
+- Local Browser E2E was not run. Backend CI run `47309153216` passed dependency audits, quality/typecheck/unit/build/container checks and PostgreSQL integration. Recruitment Browser E2E passed; employee-lifecycle Browser E2E failed due stale transfer-form field indices.
 
-### CI evidence at the audited HEAD
+### Prior CI evidence at commit `888589a8`
 
-Backend CI [run 47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627) targets this exact HEAD. Dependency audits, quality/typecheck/unit/build/container checks, and PostgreSQL integration passed. Recruitment Browser E2E progressed through interview scheduling, then failed after an invalid-score attempt: the test expected the corrected score field to contain `7.50`, but it still contained `NaN`. The employee-lifecycle Browser E2E was skipped after that failure. The run log identifies the correction input as not being applied while the field was outside the visible scrolled form area; a local E2E test change now ensures the field is visible and focused before correction, but that change still requires Browser/CI verification. The earlier Browser failure at draft-opening-card lookup is resolved by the preceding pushed change.
+Backend CI [run 47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627) targets prior commit `888589a88215ebcad26d2d3cc9fa98e27f17e2ce`. Dependency audits, quality/typecheck/unit/build/container checks, and PostgreSQL integration passed. Recruitment Browser E2E progressed through interview scheduling, then failed after an invalid-score attempt: the test expected the corrected score field to contain `7.50`, but it still contained `NaN`. The employee-lifecycle Browser E2E was skipped after that failure. The run log identifies the correction input as not being applied while the field was outside the visible scrolled form area; the updated E2E test focuses the score and notes before correction, but exact-HEAD Browser/CI verification is pending in run 47309153216.
+
+### Latest implementation and verification delta
+
+- Pushed HEAD `91a88467d129f7fdfbc26d28ea85ab6fe87318da` adds permission-gated organization parent selectors and prevents overlapping employee shift assignments; migration 0042 was applied by the authorized local integration harness and its PostgreSQL lifecycle test passed.
+- Backend CI [run 47309153216](https://github.com/Sachin-Salgar/ERP/actions/runs/47309153216) passed security audits, quality/typecheck/unit/build/container checks and PostgreSQL integration. Recruitment Browser E2E passed, including corrected interview score submission. Employee-lifecycle E2E failed because stale test field indices targeted the wrong transfer inputs after the manager field was added; the worktree now uses the current grade/date/reason indices and awaits CI verification.
+- The current continuation adds transactionally-created initial JOIN history for generic employee registration and maps the tenant employee-number unique-index violation to a conflict. Training completion now rejects without writing enrollment or assessment state until an approved program-specific policy exists. The lifecycle E2E now uses the current transfer form field order.
+- The targeted PostgreSQL lifecycle test passed locally through the canonical `newerp_test` harness; backend typecheck, targeted ESLint, TypeScript formatting and `git diff --check` pass. The local worktree changes the service, integration test, employee-lifecycle E2E, and status documents; no migration is introduced.
+- No unrelated worktree changes were present before this continuation.
 
 ## 2. Authority and scope reviewed
 
@@ -53,26 +61,26 @@ Test references: [domain lifecycle](../../tests/integration/hr-domain-lifecycle.
 | HR-ORG-01 — Organization hierarchy | §20.1 | PARTIALLY IMPLEMENTED | Business-unit/division/department/section/team resources, tenant/branch parent checks, department-cycle rejection, transactional audit and deactivation exist. The local Flutter update adds permission-gated parent selectors using records the user may read. Configurable hierarchy, effective-dated reorganization, historical-assignment acceptance and Browser/CI acceptance remain incomplete (`dom`, `auth`, `UI`). |
 | HR-ORG-02 — Positions and vacancies | §20.1 | PARTIALLY IMPLEMENTED | Position reporting hierarchy cycle rejection is implemented and covered by the PostgreSQL lifecycle test; the local Flutter update adds read-permission-gated department and reporting-position selectors. Vacancy/occupancy/headcount behavior and complete position assignment/recruitment integration remain incomplete (`dom`, `UI`). |
 | HR-ORG-03 — Grades and workforce classifications | §20.1 | PARTIALLY IMPLEMENTED | Grade/catalog records and employee grade fields exist; effective-dated category/grade policy mappings and historical enforcement are incomplete. Compensation-linked grade data is sensitive; category-specific authorization tests are incomplete (`auth`). |
-| HR-ORG-04 — Branch and work-location assignment | §20.1 | DEFECTIVE | Branch-scoped employee assignment and transfer exist in [hr-service.ts](../../src/application/services/hr-service.ts), but a future-effective transfer changes the current branch immediately. Branch grants and employment history must remain aligned; add effective-date tests (`dom`, `auth`). |
+| HR-ORG-04 — Branch and work-location assignment | §20.1 | PARTIALLY IMPLEMENTED | Branch-scoped assignment and transfer exist. Future-dated transfers are rejected rather than being applied early; scheduling and complete effective-date/history behavior remain unavailable until an operational scheduler contract exists (`dom`, `auth`). |
 | HR-ORG-05 — Reporting relationships and organization chart | §20.1 | PARTIALLY IMPLEMENTED | Branch-scoped organization chart and controlled manager-transfer UI exist. Self and longer manager cycles are rejected in the controlled service path and covered by the PostgreSQL lifecycle proof; direct-report ESS authorization is separately verified. Future-effective relationship history and complete approval/browser acceptance remain incomplete (`dom`, `ess`). |
 | HR-ORG-06 — Headcount planning | §20.1 | PARTIALLY IMPLEMENTED | Headcount-plan records exist, but period-based planning, vacancy reconciliation, budget linkage and recruiting controls are incomplete. Branch scope and tenant-owned catalogs apply; no full planning acceptance test found (`dom`). |
-| HR-EMP-01 — Employee registration | §20.2 | PARTIALLY IMPLEMENTED | Employee creation and recruitment conversion exist. The approved tenant-wide sequential employee number is not implemented: generic creation expects a number and conversion uses a timestamp/UUID-derived value. Tenant uniqueness exists; add concurrent sequence tests (`dom`, `val`). |
+| HR-EMP-01 — Employee registration | §20.2 | PARTIALLY IMPLEMENTED | Generic creation validates required fields, the tenant unique index protects employee numbers, duplicate-number violations return a conflict, and creation now records an initial JOIN history event transactionally (`dom`). Recruitment conversion also generates a code. Full registration UI and broader identity/terms acceptance remain incomplete; Section 20.2 does not require sequential numbering. |
 | HR-EMP-02 — Personal and contact information | §20.2 | PARTIALLY IMPLEMENTED | Employee fields are allowlisted/masked by permissions; category-specific change-request/approval behavior and complete field history remain incomplete. PII needs least-privilege and sensitive-read audit; existing bounded checks in `auth`, `ess`. |
 | HR-EMP-03 — Identity, education and experience | §20.2 | PARTIALLY IMPLEMENTED | Identity links and skills exist, but education and prior-experience records/workflows are absent; employee documents are only references, not verified evidence. PII/document categories require restricted access; no complete lifecycle tests (`dom`, `ess`). |
 | HR-EMP-04 — Employment terms and category | §20.2 | PARTIALLY IMPLEMENTED | Employment type/status and some terms exist; effective-dated, category-governed contract lifecycle and policy mapping are incomplete. Employment data is branch-scoped and sensitive; category/term transition tests are missing (`dom`). |
 | HR-EMP-05 — Probation and confirmation | §20.2 | PARTIALLY IMPLEMENTED | Probation/status fields exist, but no complete configured review, reminder, decision and effective-dated confirmation flow. Confirmation must not be automatic from elapsed time; tests for configured transitions are missing (`dom`). |
-| HR-EMP-06 — Employee transfer | §20.2 | DEFECTIVE | Transfer/history code exists, but effective date is recorded while assignment changes immediately. Requires controlled branch/department/position update and approval policy; branch access and closed payroll constraints apply (`dom`, `auth`). |
+| HR-EMP-06 — Employee transfer | §20.2 | PARTIALLY IMPLEMENTED | Controlled transfer validates target references/scope, writes history, and rejects future-effective requests instead of changing current assignment early. Applying a future assignment needs an established scheduler runtime/handler contract; approval and full transfer acceptance remain incomplete (`dom`, `auth`). |
 | HR-EMP-07 — Promotion and designation change | §20.2 | PARTIALLY IMPLEMENTED | Promotion records and designation fields exist; authorized review and effective application to employee/salary assignment are incomplete. No automatic salary/grade change is approved; sensitive compensation tests are missing (`dom`, `auth`). |
-| HR-EMP-08 — Employment history, exit and rejoining | §20.2 | DEFECTIVE | Exit/rejoin and history paths exist, but rejoin does not reject a date preceding the prior exit. History is sensitive and tenant/branch scoped; add chronology and replay tests (`dom`). |
+| HR-EMP-08 — Employment history, exit and rejoining | §20.2 | PARTIALLY IMPLEMENTED | Exit/rejoin paths retain history; PostgreSQL lifecycle coverage rejects rejoining on/before the previous exit and accepts a later date. Configured exit/rejoin workflow and full chronology/replay acceptance remain incomplete (`dom`). |
 | HR-EMP-09 — Employee documents | §20.2 | PARTIALLY IMPLEMENTED | `hr_employee_documents` stores a text reference, not a bound central-storage object with publication/revocation lifecycle. Requires document-service binding, category authorization and audit; no ESS document endpoint or access test (`ess`). |
-| HR-EMP-10 — Employee ERP access lifecycle | §20.2 | DEFECTIVE | HR exit/access paths update global `identities.status`; [identity-provisioning-service.ts](../../src/application/services/identity-provisioning-service.ts) also changes it. This conflicts with ADR-0042’s context-specific membership/session model and can affect other usable contexts. Test tenant-specific revoke/restore and multi-context login (`auth`, `module`). |
+| HR-EMP-10 — Employee ERP access lifecycle | §20.2 | IMPLEMENTED — POSTGRESQL CI VERIFIED | Employee access revoke/suspend/restore operates on tenant membership/context, not global identity status. Backend PostgreSQL CI verified that a sibling tenant context remains usable through employee access changes and exit (`dom`, `auth`). Full lifecycle acceptance outside this bounded cross-context proof remains in review. |
 
 ### Recruitment and onboarding — §§20.3–20.4
 
 | ID / requirement | Source | Status | Existing implementation, gap, dependencies, security and test evidence |
 |---|---|---|---|
 | HR-REC-01 — Manpower requisition | §20.3 | PARTIALLY IMPLEMENTED | Requisition creation and fail-closed Workflow-definition guard exist; approval-required task discovery/decision UX, cancellation and full policy interaction remain. Branch/tenant Workflow scope is critical; bounded transaction tests exist (`wf`, `browser`). |
-| HR-REC-02 — Job opening | §20.3 | DEFECTIVE | Job-opening records exist, but application eligibility does not reliably require an active/open opening; requisition approval alone is insufficient. Branch-derived parent checks apply; add closed-opening and branch tests (`dom`, `auth`). |
+| HR-REC-02 — Job opening | §20.3 | PARTIALLY IMPLEMENTED — POSTGRESQL CI VERIFIED | Migration 0041 and submission enforcement require an approved, published, active, accepting opening within the configured UTC window; tenant-consistent references and preservation of historical applications are covered. Complete opening lifecycle/UI and reconciliation of ambiguous historical application links remain open (`dom`, `auth`). |
 | HR-REC-03 — Candidate profile | §20.3 | PARTIALLY IMPLEMENTED | Candidate CRUD and applicant links exist; sensitive PII field controls and full profile/document lifecycle are incomplete. Candidate data is sensitive and tenant-wide by the scope matrix; verify role-limited access and audit (`auth`, `dom`). |
 | HR-REC-04 — Application pipeline | §20.3 | PARTIALLY IMPLEMENTED | Application states and duplicate-active checks exist; opening eligibility, complete transition history and non-joining/reopen behavior remain. Candidate/application data is sensitive and branch-derived; expand transition tests (`dom`, `browser`). |
 | HR-REC-05 — Candidate screening | §20.3 | PARTIALLY IMPLEMENTED | Screening records exist, but assigned-reviewer authorization, policy-versioned criteria and complete evidence lifecycle are missing. Candidate PII and reviewer scope need backend enforcement; targeted authorization tests are missing (`auth`). |
@@ -148,9 +156,9 @@ Test references: [domain lifecycle](../../tests/integration/hr-domain-lifecycle.
 | HR-PERF-05 — Development and improvement plans | §20.11 | PARTIALLY IMPLEMENTED | Development-plan records exist; complete manager/employee ownership, PIP confidentiality, milestone and review workflows are missing. Restrict sensitive performance records; no complete lifecycle test (`dom`). |
 | HR-PERF-06 — Promotion/increment recommendations | §20.11 | PARTIALLY IMPLEMENTED | Promotion/recommendation entry points exist; review and authorized handoff to separate employee/salary changes are incomplete. No automatic compensation change is allowed; add separation-of-duties tests (`auth`, `dom`). |
 | HR-TRN-01 — Employee skills and skill matrix | §20.12 | PARTIALLY IMPLEMENTED | Employee skill records exist, but assessed proficiency, assessor, evidence and historical skill-matrix views are incomplete. Employee branch scope applies; no meaningful matrix/authorization acceptance (`dom`). |
-| HR-TRN-02 — Training program/catalog | §20.12 | BLOCKED | Catalog/program records exist, but `completeTraining` uses a hard-coded pass threshold. The approved policy is per-tenant/program configuration; no training process should be enabled without validated criteria. |
+| HR-TRN-02 — Training program/catalog | §20.12 | BLOCKED | Catalog/program records exist, but no approved versioned program assessment/completion policy or configuration path exists. Training completion fails closed until those criteria are configured; policy ownership and criteria remain unresolved. |
 | HR-TRN-03 — Training batches and enrollment | §20.12 | PARTIALLY IMPLEMENTED | Batch/enrollment tables and some flows exist; complete UI, capacity/schedule checks and controlled enrollment are missing. Tenant catalog vs employee branch scope must be enforced; no batch acceptance (`dom`, `UI`). |
-| HR-TRN-04 — Training attendance and completion | §20.12 | DEFECTIVE | Completion can use hard-coded attendance/score assumptions, including the 50-point threshold, rather than approved program policy. Add score-boundary, assessor, replay and authorization tests; keep unavailable when unconfigured. |
+| HR-TRN-04 — Training attendance and completion | §20.12 | BLOCKED | Completion now fails closed without writing attendance or assessment data because no approved program policy exists. Configured score bounds, attendance criteria, assessor authority, replay behavior and complete workflow remain unimplemented/unverified. |
 | HR-TRN-05 — Certificates and renewal | §20.12 | BLOCKED | Certificate structures exist, but issuance, validity, expiry reminders and renewal policy are not implemented/verified. Requires program-configured rules and evidence retention; no certificate lifecycle tests. |
 | HR-TRN-06 — Training needs and skill gaps | §20.12 | NOT STARTED | No complete skill-gap analysis and training-needs workflow found. Depends on verified skill matrix and training catalog; no tests. |
 
@@ -204,9 +212,9 @@ The following status corrections supersede the corresponding rows above. `PARTIA
 
 ### Current uncommitted worktree delta — 2026-12-04
 
-The audited commit is `888589a88215ebcad26d2d3cc9fa98e27f17e2ce`. The
-following local changes and test evidence supersede only the matching
-implementation observations; they do not complete these requirements.
+The base commit is `91a88467d129f7fdfbc26d28ea85ab6fe87318da`; current
+uncommitted source, test and documentation changes supersede only the matching
+implementation observations and do not complete these requirements.
 
 | Requirement(s) | Worktree status | Updated evidence and remaining boundary |
 |---|---|---|
@@ -214,15 +222,20 @@ implementation observations; they do not complete these requirements.
 | HR-ORG-02 | PARTIALLY IMPLEMENTED | Position hierarchy display and permission-gated CRUD remain; forms now offer only readable department/reporting-position options and exclude the position being edited from its reporting choices. Vacancy/headcount lifecycle and complete position assignment/recruitment integration remain incomplete. |
 | HR-ORG-05 | PARTIALLY IMPLEMENTED | The branch-scoped employee chart and controlled manager-transfer UI are present. Generic employee updates cannot set the manager field; tenant/branch validation, self/cycle rejection and transfer history are covered by the focused PostgreSQL lifecycle proof. Future-effective transfer scheduling and Browser/CI acceptance remain unverified/incomplete. |
 | HR-SHF-02 | PARTIALLY IMPLEMENTED | Employee shift-assignment create/update reject intersecting inclusive effective-date ranges; employee-row locking serializes assignment writes, with a concurrent duplicate-assignment assertion in the PostgreSQL lifecycle test. Migration `0042_hr_employee_shift_permissions.sql` registers the required tenant-scoped CRUD permissions without granting existing roles. The canonical `newerp_test` lifecycle integration test passed after the harness applied migration 0042. Bulk assignment and complete history/acceptance remain open. |
-| HR-REC-06 | PARTIALLY IMPLEMENTED | Backend CI `47304066627` passed audits, quality, unit/build/container and PostgreSQL integration jobs, but Browser E2E failed at the corrected score input assertion (`Expected: 7.50`, `Actual: NaN`); employee-lifecycle E2E was skipped. The worktree now scrolls and focuses the score and notes fields before editing; Browser/CI verification remains pending. |
+| HR-EMP-01 | PARTIALLY IMPLEMENTED | Employee creation now records the initial JOIN event and translates the tenant-unique employee-number violation into a conflict; the PostgreSQL lifecycle test verifies both behaviors. Full employee registration UI and broader identity/terms acceptance remain open. |
+| HR-TRN-02, HR-TRN-04 | BLOCKED / PARTIALLY IMPLEMENTED | The hard-coded score threshold and assumed 100% attendance update are removed. Completion now leaves the enrollment and assessment unchanged and returns a policy-configuration error. The per-program assessment/completion policy remains undefined and unconfigurable; the PostgreSQL lifecycle test verifies the fail-closed behavior. |
+| HR-REC-06 | PARTIALLY IMPLEMENTED | Backend CI `47309153216` passed recruitment Browser E2E, including corrected score submission; configured score bounds and reviewer authorization remain unresolved. |
+| HR-EMP-06, HR-EMP-08 | PARTIALLY IMPLEMENTED | Backend CI `47309153216` failed employee-lifecycle E2E because test indices targeted the wrong transfer fields after the manager input was added. The local test now targets the current grade/date/reason inputs; rerun required before lifecycle Browser acceptance is verified. |
 
 Focused Flutter HR screen tests pass (25 tests), `flutter analyze --no-pub`
-passes, and the Flutter Web release build passes. The parent-selector slice
-requires no backend change or migration. The separate HR-SHF-02 backend slice
-and migration 0042 pass the canonical PostgreSQL lifecycle integration test
-(1 file, 1 test against `newerp_test`); the harness verified the local
-integration target and applied the pending migration. `git diff --check`
-passes. The current local Browser E2E edit has not run in a browser or CI.
+passes, and the Flutter Web release build passes. HR-SHF-02 and migration 0042
+passed the canonical PostgreSQL lifecycle integration test on `newerp_test`;
+the harness verified the local target and applied the migration. The current
+employee-history, duplicate-code and training-policy regressions also pass
+that test. Backend typecheck, targeted ESLint and `git diff --check` pass.
+Backend CI 47309153216 passes non-browser jobs and PostgreSQL integration;
+recruitment Browser E2E passed, while employee-lifecycle E2E failed on stale
+test field indices. The corrected test is pending CI verification.
 
 ## 4. Security and technical findings
 
@@ -235,7 +248,7 @@ passes. The current local Browser E2E edit has not run in a browser or CI.
 
 ### Current material risks and blockers
 
-1. **Recruitment Browser E2E regression:** Exact-HEAD run 47304066627 reaches interview evaluation but fails because the corrected score remains `NaN` after entering `7.50`; employee-lifecycle E2E is skipped. The local test now scrolls/focuses the off-screen score field before correction, but this fix requires another exact-commit Browser E2E run.
+1. **Employee-lifecycle Browser E2E regression:** Run 47309153216 passed recruitment Browser E2E, including corrected score submission. Employee-lifecycle E2E failed because the test entered grade/date/reason values at stale field indices after the manager input was added. The local test now targets the current fields; rerun before claiming lifecycle Browser acceptance.
 2. **Remaining sensitive-data boundaries:** Case-content access now has assigned-participant/conflict checks and audit evidence, but broader field/category controls for candidate, compensation, employee documents, investigations and exports still require acceptance coverage. A `sensitive` metadata flag is not an authorization control.
 3. **Finance and Workflow contracts:** Payroll-to-Finance remains blocked pending the Finance-owned posting payload, mapping, idempotency, retry/reversal and reconciliation contract. Approval-required recruitment still lacks assignee-scoped Workflow task discovery/decision UX.
 4. **Policy/legal dependencies:** Payroll remains unavailable without the approved tenant-scoped versioned attendance/payroll policy. Statutory applicability/rates and gratuity/bonus/minimum-wage treatment require qualified compliance review; no values or formulas may be inferred.

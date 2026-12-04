@@ -137,6 +137,36 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       department_id: dept.id,
       branch_id: tenant.branchId,
     });
+    const initialEmploymentHistory = await value.adminPool.query<{
+      action: string;
+      effective_from: string;
+      new_value: Record<string, unknown>;
+    }>(
+      `SELECT action,effective_from::text,new_value
+         FROM public.hr_employment_history
+        WHERE tenant_id=$1 AND employee_id=$2`,
+      [tenant.tenantId, emp.id],
+    );
+    expect(initialEmploymentHistory.rows).toHaveLength(1);
+    expect(initialEmploymentHistory.rows[0]).toMatchObject({
+      action: 'JOIN',
+      effective_from: '2026-01-10',
+      new_value: {
+        source: 'HR',
+        branch_id: tenant.branchId,
+        department_id: dept.id,
+      },
+    });
+    await expect(
+      hrService.create(ctx, 'employees', {
+        employee_no: 'EMP-DOM-1',
+        first_name: 'Duplicate',
+        joining_date: '2026-01-10',
+        employment_status: 'ACTIVE',
+        employment_type: 'PERMANENT',
+        branch_id: tenant.branchId,
+      }),
+    ).rejects.toThrow('Employee number already exists in this tenant.');
 
     const dayShift = await hrService.create(ctx, 'shifts', {
       code: `DAY-${suffix}`.slice(0, 50),
@@ -943,6 +973,27 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       batch_id: trainingBatch.id,
       employee_id: emp.id,
     });
+    await expect(hrService.completeTraining(ctx, enrollment.id, 92)).rejects.toThrow(
+      'Training completion is blocked until an approved program-specific assessment policy is configured.',
+    );
+    const trainingCompletionState = await value.adminPool.query<{
+      status: string;
+      attendance_percent: string;
+      assessment_count: number;
+    }>(
+      `SELECT en.status,en.attendance_percent::text,
+              (SELECT count(*)::int
+                 FROM public.hr_training_assessments a
+                WHERE a.tenant_id=en.tenant_id AND a.enrollment_id=en.id) AS assessment_count
+         FROM public.hr_training_enrollments en
+        WHERE en.id=$1 AND en.tenant_id=$2`,
+      [enrollment.id, tenant.tenantId],
+    );
+    expect(trainingCompletionState.rows[0]).toMatchObject({
+      status: 'ENROLLED',
+      assessment_count: 0,
+    });
+    expect(Number(trainingCompletionState.rows[0].attendance_percent)).toBe(0);
     const certificate = await hrService.create(ctx, 'trainingCertificates', {
       enrollment_id: enrollment.id,
       certificate_no: `CERT-${suffix}`.slice(0, 80),

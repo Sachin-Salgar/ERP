@@ -55,6 +55,18 @@ type PayrollEmployeeSalary = {
   gross: number | string | null;
   component_values: Record<string, unknown>;
 };
+
+function isEmployeeNumberUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === '23505' &&
+    'constraint' in error &&
+    error.constraint === 'uq_hr_employee_no'
+  );
+}
+
 export const HR_PERMISSION_INVENTORY = [
   'hr.employee',
   'hr.department',
@@ -940,13 +952,57 @@ export class HrService {
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
         await validateHrParentReferences(client, c.tenantId, c.branchId, meta, createInput);
         await this.validateDomainCreateWithClient(client, c, kind, createInput);
-        const record = (
-          await client.query(
-            `INSERT INTO public.${meta.table} (id,tenant_id,${fields.join(',')}) VALUES (${vals.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`,
-            vals,
-          )
-        ).rows[0];
         if (kind === 'employees') {
+          await client.query('SAVEPOINT hr_employee_number_insert');
+        }
+        let record: HrRecord | undefined;
+        try {
+          record = (
+            await client.query<HrRecord>(
+              `INSERT INTO public.${meta.table} (id,tenant_id,${fields.join(',')}) VALUES (${vals.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`,
+              vals,
+            )
+          ).rows[0];
+        } catch (error) {
+          if (kind === 'employees') {
+            await client.query('ROLLBACK TO SAVEPOINT hr_employee_number_insert');
+            await client.query('RELEASE SAVEPOINT hr_employee_number_insert');
+          }
+          if (kind === 'employees' && isEmployeeNumberUniqueViolation(error)) {
+            throw new ConflictError('Employee number already exists in this tenant.');
+          }
+          throw error;
+        }
+        if (kind === 'employees') {
+          await client.query('RELEASE SAVEPOINT hr_employee_number_insert');
+        }
+        if (!record) throw new Error('HR insert did not return a record.');
+        if (kind === 'employees') {
+          await client.query(
+            `INSERT INTO public.hr_employment_history(
+               id,tenant_id,employee_id,effective_from,action,department_id,position_id,
+               manager_employee_id,grade,new_value,created_by
+             ) VALUES($1,$2,$3,$4,'JOIN',$5,$6,$7,$8,$9,$10)`,
+            [
+              uuidV7(),
+              c.tenantId,
+              record.id,
+              record.joining_date,
+              record.department_id ?? null,
+              record.position_id ?? null,
+              record.manager_employee_id ?? null,
+              record.grade ?? null,
+              JSON.stringify({
+                source: 'HR',
+                branch_id: record.branch_id,
+                department_id: record.department_id,
+                position_id: record.position_id,
+                manager_employee_id: record.manager_employee_id,
+                grade: record.grade,
+              }),
+              c.userId,
+            ],
+          );
           await this.audit.record(
             {
               tenantId: c.tenantId,
@@ -3855,26 +3911,21 @@ export class HrService {
     });
   }
 
-  async completeTraining(c: HrContext, id: string, score?: number) {
+  async completeTraining(c: HrContext, id: string, _score?: number) {
     await this.auth(c, 'training_enrollment', 'update', true);
     if (!isUuid(id)) throw new ValidationError('Invalid enrollment id.');
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const q = await client.query(
-        `UPDATE public.hr_training_enrollments en
-            SET status='COMPLETED', attendance_percent=GREATEST(attendance_percent,100)
-           FROM public.hr_employees e
-          WHERE en.id=$1 AND en.tenant_id=$2 AND e.id=en.employee_id AND e.tenant_id=en.tenant_id AND e.branch_id=$3
-          RETURNING en.*`,
+      const enrollment = await client.query(
+        `SELECT en.id
+           FROM public.hr_training_enrollments en
+           JOIN public.hr_employees e ON e.id=en.employee_id AND e.tenant_id=en.tenant_id
+          WHERE en.id=$1 AND en.tenant_id=$2 AND e.branch_id=$3`,
         [id, c.tenantId, c.branchId],
       );
-      if (!q.rowCount) throw new NotFoundError('Training enrollment not found.');
-      if (score !== undefined) {
-        await client.query(
-          'INSERT INTO public.hr_training_assessments(id,tenant_id,enrollment_id,assessment_date,score,passed) VALUES($1,$2,$3,CURRENT_DATE,$4,$5)',
-          [uuidV7(), c.tenantId, id, score, score >= 50],
-        );
-      }
-      return q.rows[0];
+      if (!enrollment.rowCount) throw new NotFoundError('Training enrollment not found.');
+      throw new ValidationError(
+        'Training completion is blocked until an approved program-specific assessment policy is configured.',
+      );
     });
   }
 
