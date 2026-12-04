@@ -1702,8 +1702,12 @@ pg_control_system()` on the same administrative connection used for cleanup.
   passed all non-browser jobs and PostgreSQL integration. Recruitment E2E and
   the other Browser steps passed; employee-lifecycle transfer, exit, rejoin and
   history assertions completed, but the final UI-error check found a
-  223-pixel horizontal `RenderFlex` overflow. Diagnostic phase assertions are
-  being added before the next Browser run.
+  223-pixel horizontal `RenderFlex` overflow. Follow-up run
+  [47316259891](https://github.com/Sachin-Salgar/ERP/actions/runs/47316259891)
+  passed all non-browser jobs and the other Browser steps, then localized a
+  228-pixel `RenderFlex` overflow to the organization screen after creating
+  the target department. Detailed Flutter widget diagnostics are being added
+  before the next Browser run.
 - The HR-ORG-01/02 worktree slice now uses parent selectors populated only from
   resources the authenticated user may read. Focused Flutter screen tests
   (25), `flutter analyze --no-pub`, and the Flutter Web release build pass.

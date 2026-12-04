@@ -19,6 +19,7 @@ import 'package:new_erp_final_frontend/modules/hr/hr_manager_employees_screen.da
 import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_widgets.dart';
 import 'package:new_erp_final_frontend/routing/route_config.dart';
+import 'package:new_erp_final_frontend/widgets/app_shell.dart';
 
 class _MemorySecureStorage implements SecureStorageLike {
   final Map<String, String> values = {};
@@ -369,6 +370,68 @@ void main() {
           request.url.path == '/api/v1/hr/departments',
     );
     expect(jsonDecode(createRequest.body)['parent_id'], 'department-root');
+  });
+
+  testWidgets('department records fit in a compact HR workspace', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const [
+        'hr.employee.read',
+        'hr.department.read',
+        'hr.department.create',
+        'hr.department.update',
+        'hr.department.delete',
+      ],
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'department-source',
+                'code': 'HR-E2E-LIFECYCLE-DEPT-A-TEST',
+                'name': 'HR E2E Lifecycle Source TEST',
+                'status': 'ACTIVE',
+              },
+              {
+                'id': 'department-target',
+                'code': 'HR-E2E-LIFECYCLE-DEPT-B-TEST',
+                'name': 'HR E2E Lifecycle Target TEST',
+                'status': 'ACTIVE',
+              },
+            ],
+            'total': 2,
+          }),
+          200,
+        ),
+      ),
+    );
+
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final rootNavigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(
+          child: const HrScreen(
+            initialSection: HrWorkspaceSection.organization,
+          ),
+          navigatorKey: navigatorKey,
+          rootNavigatorKey: rootNavigatorKey,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Departments'), findsOneWidget);
+    expect(GetIt.instance<HrService>().data['departments'], hasLength(2));
+    expect(tester.takeException(), isNull);
+    expect(find.text('HR E2E Lifecycle Source TEST'), findsOneWidget);
+    expect(find.text('HR E2E Lifecycle Target TEST'), findsOneWidget);
   });
 
   testWidgets('does not request organization records without read access', (

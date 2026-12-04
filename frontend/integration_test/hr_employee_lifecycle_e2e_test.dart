@@ -34,8 +34,14 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
 }
 
 void _expectNoFlutterException(WidgetTester tester, String phase) {
+  final exception = tester.takeException();
+  if (exception is FlutterError) {
+    for (final diagnostic in exception.diagnostics) {
+      debugPrint(diagnostic.toString());
+    }
+  }
   expect(
-    tester.takeException(),
+    exception,
     isNull,
     reason: 'Unexpected Flutter exception after $phase',
   );
