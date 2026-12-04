@@ -2106,21 +2106,23 @@ platform contract.
 workspace now exposes permission-filtered business-unit, division, department,
 section, team, grade, headcount-plan, and position resources. Departments and
 positions can be loaded across all pages and displayed as hierarchies; the
-department and position creation forms expose their documented parent
-references. Organization resources support server-side search, and the screen
-does not request resources when the user has no matching read permission. A
-regression test verifies that a cross-branch department parent is rejected by
-the backend. Organization create/update/deactivation audit writes now share
-the record transaction; the PostgreSQL lifecycle proof verifies department
-creation, update, and deactivation events and confirms deactivation preserves
-the row as INACTIVE. Focused Flutter HR tests (29 tests), Flutter
+department and position forms expose their documented parent references.
+Organization resources support server-side search and permission-gated
+create/edit/deactivate actions; the screen does not request resources when the
+user lacks read permission. A regression test verifies that a cross-branch
+department parent is rejected by the backend. Organization create/update/
+deactivation audit writes share the record transaction; PostgreSQL lifecycle
+coverage verifies department audit events and confirms deactivation preserves
+rows as INACTIVE for departments, business units, divisions, sections, and
+teams. Focused Flutter HR tests (29 tests), Flutter
 analysis, and the canonical PostgreSQL lifecycle integration test (1 file, 1
 test against `newerp_test`) pass. No migration was required. HR-ORG-01 and
-HR-ORG-02 remain PARTIALLY IMPLEMENTED: edit/deactivate lifecycle,
-configurable hierarchy, complete position/vacancy/headcount behavior,
-effective-dated reorganization, and full Browser/CI acceptance are still
-outstanding. The generic paginated loader now fails rather than looping if
-pages stop making progress. No Browser E2E or CI run covers this worktree.
+HR-ORG-02 remain PARTIALLY IMPLEMENTED: parent selection uses validated ID
+inputs rather than scoped pickers, configurable hierarchy, effective-dated
+reorganization, complete position/vacancy/headcount behavior, and full
+Browser/CI acceptance are still outstanding. The generic paginated loader now
+fails rather than looping if pages stop making progress. No Browser E2E or CI
+run covers this worktree.
 
 ### 24.6 Requirement-level execution order
 

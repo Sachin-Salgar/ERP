@@ -208,10 +208,14 @@ class HrService extends ChangeNotifier {
     return record;
   }
 
-  Future<void> deleteRecord(String resource, String id) async {
+  Future<void> deleteRecord(
+    String resource,
+    String id, {
+    bool reload = true,
+  }) async {
     final response = await apiClient.delete('/api/v1/hr/$resource/$id');
     _decodeJson(response);
-    await load(resource);
+    if (reload) await load(resource);
   }
 
   Future<void> submit(

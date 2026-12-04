@@ -50,6 +50,14 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
       'perm': 'hr.headcount_plan',
     },
   ];
+  static const _deactivatableOrgResources = {
+    'businessUnits',
+    'divisions',
+    'departments',
+    'sections',
+    'teams',
+    'positions',
+  };
 
   @override
   void initState() {
@@ -131,97 +139,108 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
     }
   }
 
-  Future<void> _createOrgRecord() async {
-    final List<HrFieldSpec> fields;
+  List<HrFieldSpec> _organizationFields({Map<String, dynamic>? record}) {
+    HrFieldSpec field(
+      String key,
+      String label, {
+      bool required = false,
+      String? defaultValue,
+      HrNumberFieldKind? numberKind,
+    }) => HrFieldSpec(
+      key: key,
+      label: label,
+      required: required,
+      initialValue: record?[key]?.toString() ?? defaultValue,
+      numberKind: numberKind,
+    );
+
     if (_orgResource == 'positions') {
-      fields = const [
-        HrFieldSpec(key: 'code', label: 'Code', required: true),
-        HrFieldSpec(key: 'title', label: 'Title', required: true),
-        HrFieldSpec(key: 'department_id', label: 'Department ID'),
-        HrFieldSpec(
-          key: 'reports_to_position_id',
-          label: 'Reports To Position ID',
-        ),
-        HrFieldSpec(key: 'grade', label: 'Grade'),
-        HrFieldSpec(
-          key: 'budgeted_headcount',
-          label: 'Budgeted Headcount',
-          initialValue: '1',
+      return [
+        field('code', 'Code', required: true),
+        field('title', 'Title', required: true),
+        field('department_id', 'Department ID'),
+        field('reports_to_position_id', 'Reports To Position ID'),
+        field('grade', 'Grade'),
+        field(
+          'budgeted_headcount',
+          'Budgeted Headcount',
+          defaultValue: '1',
           numberKind: HrNumberFieldKind.decimal,
         ),
-      ];
-    } else if (_orgResource == 'departments') {
-      fields = const [
-        HrFieldSpec(key: 'code', label: 'Code', required: true),
-        HrFieldSpec(key: 'name', label: 'Name', required: true),
-        HrFieldSpec(key: 'parent_id', label: 'Parent Department ID'),
-      ];
-    } else if (_orgResource == 'divisions') {
-      fields = const [
-        HrFieldSpec(key: 'code', label: 'Code', required: true),
-        HrFieldSpec(key: 'name', label: 'Name', required: true),
-        HrFieldSpec(key: 'business_unit_id', label: 'Business Unit ID'),
-      ];
-    } else if (_orgResource == 'sections') {
-      fields = const [
-        HrFieldSpec(key: 'code', label: 'Code', required: true),
-        HrFieldSpec(key: 'name', label: 'Name', required: true),
-        HrFieldSpec(key: 'division_id', label: 'Division ID'),
-        HrFieldSpec(key: 'department_id', label: 'Department ID'),
-      ];
-    } else if (_orgResource == 'teams') {
-      fields = const [
-        HrFieldSpec(key: 'code', label: 'Code', required: true),
-        HrFieldSpec(key: 'name', label: 'Name', required: true),
-        HrFieldSpec(key: 'section_id', label: 'Section ID'),
-        HrFieldSpec(key: 'manager_employee_id', label: 'Manager Employee ID'),
-      ];
-    } else if (_orgResource == 'grades') {
-      fields = const [
-        HrFieldSpec(key: 'code', label: 'Grade Code', required: true),
-        HrFieldSpec(key: 'name', label: 'Grade Name', required: true),
-        HrFieldSpec(
-          key: 'min_salary',
-          label: 'Minimum Salary',
-          numberKind: HrNumberFieldKind.decimal,
-        ),
-        HrFieldSpec(
-          key: 'max_salary',
-          label: 'Maximum Salary',
-          numberKind: HrNumberFieldKind.decimal,
-        ),
-      ];
-    } else if (_orgResource == 'headcountPlans') {
-      fields = const [
-        HrFieldSpec(
-          key: 'fiscal_year',
-          label: 'Fiscal Year',
-          required: true,
-          numberKind: HrNumberFieldKind.integer,
-        ),
-        HrFieldSpec(key: 'department_id', label: 'Department ID'),
-        HrFieldSpec(key: 'position_id', label: 'Position ID'),
-        HrFieldSpec(
-          key: 'planned_headcount',
-          label: 'Planned Headcount',
-          required: true,
-          initialValue: '1',
-          numberKind: HrNumberFieldKind.integer,
-        ),
-      ];
-    } else {
-      fields = const [
-        HrFieldSpec(key: 'code', label: 'Code', required: true),
-        HrFieldSpec(key: 'name', label: 'Name', required: true),
       ];
     }
+    if (_orgResource == 'departments') {
+      return [
+        field('code', 'Code', required: true),
+        field('name', 'Name', required: true),
+        field('parent_id', 'Parent Department ID'),
+      ];
+    }
+    if (_orgResource == 'divisions') {
+      return [
+        field('code', 'Code', required: true),
+        field('name', 'Name', required: true),
+        field('business_unit_id', 'Business Unit ID'),
+      ];
+    }
+    if (_orgResource == 'sections') {
+      return [
+        field('code', 'Code', required: true),
+        field('name', 'Name', required: true),
+        field('division_id', 'Division ID'),
+        field('department_id', 'Department ID'),
+      ];
+    }
+    if (_orgResource == 'teams') {
+      return [
+        field('code', 'Code', required: true),
+        field('name', 'Name', required: true),
+        field('section_id', 'Section ID'),
+        field('manager_employee_id', 'Manager Employee ID'),
+      ];
+    }
+    if (_orgResource == 'grades') {
+      return [
+        field('code', 'Grade Code', required: true),
+        field('name', 'Grade Name', required: true),
+        field(
+          'min_salary',
+          'Minimum Salary',
+          numberKind: HrNumberFieldKind.decimal,
+        ),
+        field(
+          'max_salary',
+          'Maximum Salary',
+          numberKind: HrNumberFieldKind.decimal,
+        ),
+      ];
+    }
+    if (_orgResource == 'headcountPlans') {
+      return [
+        field(
+          'fiscal_year',
+          'Fiscal Year',
+          required: true,
+          numberKind: HrNumberFieldKind.integer,
+        ),
+        field('department_id', 'Department ID'),
+        field('position_id', 'Position ID'),
+        field(
+          'planned_headcount',
+          'Planned Headcount',
+          required: true,
+          defaultValue: '1',
+          numberKind: HrNumberFieldKind.integer,
+        ),
+      ];
+    }
+    return [
+      field('code', 'Code', required: true),
+      field('name', 'Name', required: true),
+    ];
+  }
 
-    final values = await showHrFormDialog(
-      context,
-      title: 'Create $_orgResource Record',
-      fields: fields,
-    );
-    if (values == null) return;
+  Map<String, dynamic> _organizationPayload(Map<String, String> values) {
     final payload = <String, dynamic>{...values};
     for (final numKey in [
       'budgeted_headcount',
@@ -237,9 +256,86 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
             : double.parse(payload[numKey].toString());
       }
     }
+    return payload;
+  }
+
+  Future<void> _createOrgRecord() async {
+    final values = await showHrFormDialog(
+      context,
+      title: 'Create $_orgResource Record',
+      fields: _organizationFields(),
+    );
+    if (values == null) return;
     try {
-      await widget.service.create(_orgResource, payload);
+      await widget.service.create(_orgResource, _organizationPayload(values));
+      await _loadOrgRecords();
       if (mounted) showHrSnackBar(context, 'Organization record created');
+    } catch (e) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _editOrgRecord(Map<String, dynamic> record) async {
+    final id = record['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final values = await showHrFormDialog(
+      context,
+      title: 'Edit $_orgResource Record',
+      submitLabel: 'Update',
+      fields: _organizationFields(record: record),
+    );
+    if (values == null) return;
+    try {
+      await widget.service.updateRecord(
+        _orgResource,
+        id,
+        _organizationPayload(values),
+      );
+      await _loadOrgRecords();
+      if (mounted) showHrSnackBar(context, 'Organization record updated');
+    } catch (e) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _deactivateOrgRecord(Map<String, dynamic> record) async {
+    final id = record['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final name = record['name'] ?? record['title'] ?? record['code'] ?? id;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Deactivate organization record?'),
+        content: Text('$name will remain in history but will be inactive.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirm deactivation'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.service.deleteRecord(_orgResource, id, reload: false);
+      await _loadOrgRecords();
+      if (mounted) showHrSnackBar(context, 'Organization record deactivated');
     } catch (e) {
       if (mounted) {
         showHrSnackBar(
@@ -502,6 +598,10 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
     );
     final rows = widget.service.data[_orgResource] ?? const [];
     final canCreate = widget.auth.hasPermission('${meta['perm']}.create');
+    final canUpdate = widget.auth.hasPermission('${meta['perm']}.update');
+    final canDeactivate =
+        _deactivatableOrgResources.contains(_orgResource) &&
+        widget.auth.hasPermission('${meta['perm']}.delete');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -602,8 +702,39 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
                 subtitle: Text(
                   'Code: ${row['code'] ?? row['department_id'] ?? '-'}',
                 ),
-                trailing: HrStatusBadge(
-                  status: row['status']?.toString() ?? 'ACTIVE',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HrStatusBadge(
+                      status: row['status']?.toString() ?? 'ACTIVE',
+                    ),
+                    if (canUpdate ||
+                        (canDeactivate &&
+                            row['status']?.toString() != 'INACTIVE'))
+                      PopupMenuButton<String>(
+                        tooltip: 'Actions for ${meta['label']} record',
+                        onSelected: (action) {
+                          if (action == 'edit') {
+                            _editOrgRecord(row);
+                          } else if (action == 'deactivate') {
+                            _deactivateOrgRecord(row);
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          if (canUpdate)
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Text('Edit'),
+                            ),
+                          if (canDeactivate &&
+                              row['status']?.toString() != 'INACTIVE')
+                            const PopupMenuItem(
+                              value: 'deactivate',
+                              child: Text('Deactivate'),
+                            ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
             ),

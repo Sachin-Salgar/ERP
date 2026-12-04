@@ -269,13 +269,14 @@ hierarchy views, and parent-reference inputs for department and position
 creation. Server-side search is supported, and no records are requested when
 the user lacks organization read permissions. A regression test proves that
 cross-branch department parent references are rejected. Organization
-create/update/deactivation audit events are written in the data transaction;
-the PostgreSQL proof verifies the department lifecycle and preserved inactive
-row. Validation passed: 29 focused Flutter HR tests,
+create/edit/deactivation actions are permission-gated, and audit events are
+written in the data transaction. PostgreSQL coverage verifies department
+lifecycle audits and preserved inactive rows for hierarchy resources.
+Validation passed: 29 focused Flutter HR tests,
 `flutter analyze --no-pub`, and the canonical PostgreSQL lifecycle integration
 test (1 file, 1 test against `newerp_test`). No migration was required. These
-slices do not complete HR-ORG-01/02: edit/deactivate, configurable hierarchy,
-vacancy/headcount workflows, effective-dated reorganization, and
+slices do not complete HR-ORG-01/02: scoped parent pickers, configurable
+hierarchy, vacancy/headcount workflows, effective-dated reorganization, and
 Browser/CI acceptance remain outstanding. The previously recorded next step
 of safe future-effective transfer processing remains unresolved; its runtime
 execution contract must be established before applying a future assignment.

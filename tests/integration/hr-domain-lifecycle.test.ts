@@ -103,6 +103,29 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       is_deleted: false,
     });
 
+    const orgDeactivationCases = [
+      {
+        kind: 'businessUnits',
+        table: 'hr_business_units',
+        code: `BU-${suffix}`,
+      },
+      { kind: 'divisions', table: 'hr_divisions', code: `DIV-${suffix}` },
+      { kind: 'sections', table: 'hr_sections', code: `SEC-${suffix}` },
+      { kind: 'teams', table: 'hr_teams', code: `TEAM-${suffix}` },
+    ] as const;
+    for (const entry of orgDeactivationCases) {
+      const record = await hrService.create(ctx, entry.kind, {
+        code: entry.code.slice(0, 50),
+        name: `Deactivation ${entry.kind}`,
+      });
+      await hrService.remove(ctx, entry.kind, record.id);
+      const persisted = await value.adminPool.query<{ status: string }>(
+        `SELECT status FROM public.${entry.table} WHERE tenant_id=$1 AND id=$2`,
+        [tenant.tenantId, record.id],
+      );
+      expect(persisted.rows[0]?.status).toBe('INACTIVE');
+    }
+
     // Employee lifecycle: probation -> active -> transfer -> exit -> rejoin
     const emp = await hrService.create(ctx, 'employees', {
       employee_no: 'EMP-DOM-1',

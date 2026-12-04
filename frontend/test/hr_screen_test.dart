@@ -251,16 +251,21 @@ void main() {
   testWidgets('renders branch-scoped department hierarchy and parent input', (
     tester,
   ) async {
-    final requests = <Uri>[];
+    final requests = <http.Request>[];
     tester.view.physicalSize = const Size(1280, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await _registerHr(
-      permissions: const ['hr.department.read', 'hr.department.create'],
+      permissions: const [
+        'hr.department.read',
+        'hr.department.create',
+        'hr.department.update',
+        'hr.department.delete',
+      ],
       client: MockClient((request) async {
-        requests.add(request.url);
+        requests.add(request);
         return http.Response(
           jsonEncode({
             'items': [
@@ -310,7 +315,41 @@ void main() {
     );
     await tester.tap(find.byTooltip('Search organization records'));
     await tester.pumpAndSettle();
-    expect(requests.last.queryParameters['search'], 'Operations');
+    expect(requests.last.url.queryParameters['search'], 'Operations');
+
+    await tester.tap(find.text('Flat list'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Actions for Departments record').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit departments Record'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(1), 'Operations West');
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    expect(
+      requests.any(
+        (request) =>
+            request.method == 'PATCH' &&
+            request.url.path == '/api/v1/hr/departments/department-root',
+      ),
+      isTrue,
+    );
+
+    await tester.tap(find.byTooltip('Actions for Departments record').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deactivate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm deactivation'));
+    await tester.pumpAndSettle();
+    expect(
+      requests.any(
+        (request) =>
+            request.method == 'DELETE' &&
+            request.url.path == '/api/v1/hr/departments/department-root',
+      ),
+      isTrue,
+    );
 
     await tester.tap(find.text('New Departments'));
     await tester.pumpAndSettle();
