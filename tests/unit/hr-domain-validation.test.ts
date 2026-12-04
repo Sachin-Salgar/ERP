@@ -112,6 +112,62 @@ describe('HR domain validation rules', () => {
     ).toThrow('between 0 and 100');
   });
 
+  it('validates job-opening windows and only permits controlled reopening', () => {
+    const opening = {
+      opening_code: 'OPEN-1',
+      title: 'Engineer',
+      open_date: '2026-05-01',
+      close_date: '2026-06-01',
+      application_starts_at: '2026-05-01T09:00:00+05:30',
+      application_closes_at: '2026-06-01T17:00:00+05:30',
+      is_published: true,
+      is_active: true,
+      accepting_applications: true,
+    };
+    expect(() => validateHrCreatePayload('jobOpenings', opening)).not.toThrow();
+    expect(() =>
+      validateHrCreatePayload('jobOpenings', {
+        ...opening,
+        application_closes_at: '2026-05-01T09:00:00+05:30',
+      }),
+    ).toThrow('must be before');
+    expect(() =>
+      validateHrCreatePayload('jobOpenings', {
+        ...opening,
+        application_starts_at: '2026-05-01T09:00:00',
+      }),
+    ).toThrow('explicit UTC offset');
+
+    expect(() =>
+      validateHrUpdatePayload('jobOpenings', { status: 'CLOSED' }, { status: 'DRAFT' }, uuidV7()),
+    ).not.toThrow();
+    expect(() =>
+      validateHrUpdatePayload('jobOpenings', { status: 'CLOSED' }, { status: 'APPROVED' }, uuidV7()),
+    ).toThrow('only be closed');
+    expect(() =>
+      validateHrUpdatePayload(
+        'jobOpenings',
+        { status: 'APPROVED', requisition_id: uuidV7() },
+        { requisition_id: uuidV7() },
+        uuidV7(),
+      ),
+    ).toThrow('Only a draft job opening');
+  });
+
+  it('rejects non-finite interview evaluation scores on create and update', () => {
+    for (const score of [Number.NaN, Number.POSITIVE_INFINITY, 'NaN', '', true]) {
+      expect(() => validateHrCreatePayload('interviewEvaluations', { score })).toThrow('Score must be a finite number');
+      expect(() => validateHrUpdatePayload('interviewEvaluations', { score: 7.5 }, { score }, uuidV7())).toThrow(
+        'Score must be a finite number',
+      );
+    }
+
+    expect(() => validateHrCreatePayload('interviewEvaluations', { score: 7.5 })).not.toThrow();
+    expect(() =>
+      validateHrUpdatePayload('interviewEvaluations', { score: 7.5 }, { score: '8.25' }, uuidV7()),
+    ).not.toThrow();
+  });
+
   it('prevents editing finalized workflow-managed HR records', () => {
     expect(() =>
       validateHrUpdatePayload('leaveRequests', { status: 'APPROVED' }, { reason: 'Edit after approval' }, uuidV7()),

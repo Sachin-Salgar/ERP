@@ -15,6 +15,11 @@ const permissions = [
   'hr.employee.create',
   'hr.leave_type.create',
   'hr.leave_balance.create',
+  'hr.leave_balance.update',
+  'hr.leave_balance.delete',
+  'hr.leave_transaction.create',
+  'hr.leave_transaction.update',
+  'hr.leave_transaction.delete',
   'hr.leave_request.create',
 ];
 
@@ -128,7 +133,47 @@ describe('HR leave workflow decision idempotency', () => {
       accrual_method: 'ANNUAL',
       annual_entitlement: 10,
     });
-    await service.initializeLeaveBalances(context, employee.id, 2026);
+    const initializedBalances = await service.initializeLeaveBalances(context, employee.id, 2026);
+    const initializedBalance = initializedBalances[0];
+    expect(initializedBalance).toBeDefined();
+    await expect(
+      service.create(context, 'leaveBalances', {
+        employee_id: employee.id,
+        leave_type_id: leaveType.id,
+        year: 2026,
+        opening: 100,
+      }),
+    ).rejects.toThrow('read-only');
+    await expect(service.update(context, 'leaveBalances', initializedBalance.id, { adjusted: 100 })).rejects.toThrow(
+      'read-only',
+    );
+    await expect(service.remove(context, 'leaveBalances', initializedBalance.id)).rejects.toThrow('cannot be deleted');
+    await expect(
+      service.create(context, 'leaveTransactions', {
+        employee_id: employee.id,
+        leave_type_id: leaveType.id,
+        year: 2026,
+        transaction_type: 'ADJUSTMENT',
+        amount: 100,
+      }),
+    ).rejects.toThrow('append-only');
+    const initializedTransaction = await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) =>
+        client.query<{ id: string }>(
+          'SELECT id FROM public.hr_leave_transactions WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',
+          [tenant.tenantId, employee.id, leaveType.id, 2026],
+        ),
+    );
+    expect(initializedTransaction.rows[0]).toBeDefined();
+    await expect(
+      service.update(context, 'leaveTransactions', initializedTransaction.rows[0].id, { amount: 0 }),
+    ).rejects.toThrow('append-only');
+    await expect(service.remove(context, 'leaveTransactions', initializedTransaction.rows[0].id)).rejects.toThrow(
+      'append-only',
+    );
     const leaveRequest = await service.create(context, 'leaveRequests', {
       employee_id: employee.id,
       leave_type_id: leaveType.id,
@@ -188,14 +233,11 @@ describe('HR leave workflow decision idempotency', () => {
     const payrollRun = await service.create(context, 'payrollRuns', {
       payroll_period_id: payrollPeriod.id,
     });
-    const [firstPayrollDecision, replayedPayrollDecision] = await Promise.all([
-      service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'APPROVED'),
-      service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'APPROVED'),
-    ]);
-    expect(firstPayrollDecision.status).toBe('APPROVED');
-    expect(replayedPayrollDecision.status).toBe('APPROVED');
-    await expect(service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'REJECTED')).rejects.toThrow(
-      'HR record already has a different final workflow decision.',
+    await expect(service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'APPROVED')).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    await expect(service.applyWorkflowDecision(context, 'HR_PAYROLL_RUN', payrollRun.id, 'APPROVED')).rejects.toThrow(
+      'versioned attendance/proration policy',
     );
   });
 });

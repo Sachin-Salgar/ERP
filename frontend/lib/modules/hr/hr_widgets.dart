@@ -133,6 +133,7 @@ class HrFieldSpec {
   final String label;
   final bool required;
   final bool multiline;
+  final bool booleanField;
   final String? initialValue;
   final String? hint;
   final HrNumberFieldKind? numberKind;
@@ -142,6 +143,7 @@ class HrFieldSpec {
     required this.label,
     this.required = false,
     this.multiline = false,
+    this.booleanField = false,
     this.initialValue,
     this.hint,
     this.numberKind,
@@ -212,32 +214,57 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                 for (final f in widget.fields)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: TextFormField(
-                      controller: _controllers[f.key],
-                      maxLines: f.multiline ? 3 : 1,
-                      decoration: InputDecoration(
-                        labelText: f.required ? '${f.label} *' : f.label,
-                        hintText: f.hint,
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.isEmpty) {
-                          return f.required ? '${f.label} is required' : null;
-                        }
-                        if (f.numberKind == HrNumberFieldKind.integer &&
-                            int.tryParse(text) == null) {
-                          return '${f.label} must be a whole number.';
-                        }
-                        if (f.numberKind == HrNumberFieldKind.decimal) {
-                          final parsed = double.tryParse(text);
-                          if (parsed == null || !parsed.isFinite) {
-                            return '${f.label} must be a valid number.';
-                          }
-                        }
-                        return null;
-                      },
-                    ),
+                    child: f.booleanField
+                        ? DropdownButtonFormField<String>(
+                            initialValue: _controllers[f.key]!.text.isEmpty
+                                ? 'false'
+                                : _controllers[f.key]!.text,
+                            decoration: InputDecoration(
+                              labelText: f.required ? '${f.label} *' : f.label,
+                              border: const OutlineInputBorder(),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'true',
+                                child: Text('Yes'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'false',
+                                child: Text('No'),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              _controllers[f.key]!.text = value ?? 'false';
+                            },
+                          )
+                        : TextFormField(
+                            controller: _controllers[f.key],
+                            maxLines: f.multiline ? 3 : 1,
+                            decoration: InputDecoration(
+                              labelText: f.required ? '${f.label} *' : f.label,
+                              hintText: f.hint,
+                              border: const OutlineInputBorder(),
+                            ),
+                            validator: (value) {
+                              final text = value?.trim() ?? '';
+                              if (text.isEmpty) {
+                                return f.required
+                                    ? '${f.label} is required'
+                                    : null;
+                              }
+                              if (f.numberKind == HrNumberFieldKind.integer &&
+                                  int.tryParse(text) == null) {
+                                return '${f.label} must be a whole number.';
+                              }
+                              if (f.numberKind == HrNumberFieldKind.decimal) {
+                                final parsed = double.tryParse(text);
+                                if (parsed == null || !parsed.isFinite) {
+                                  return '${f.label} must be a valid number.';
+                                }
+                              }
+                              return null;
+                            },
+                          ),
                   ),
               ],
             ),

@@ -200,11 +200,9 @@ Verification
         ↓
 Approval
         ↓
-Disbursement Integration
-        ↓
-Finance Posting
-        ↓
-Payroll Close
+Payroll Close / Finalization
+        ├── Finance Posting (eligible only after close; contract pending)
+        └── Disbursement Integration (finalized payroll)
 ```
 
 ## 8. Performance Management
@@ -310,18 +308,18 @@ Sensitive employee-relations information shall follow the central security, auth
 
 HR integrates with other ERP capabilities while preserving ownership boundaries.
 
-| Area | HR responsibility | Other authoritative boundary |
-|---|---|---|
-| Identity | Employee-to-user relationship where applicable | Identity and access architecture |
-| Finance | Payroll financial inputs/posting requests | Finance/accounting |
-| Attendance devices | Attendance integration | External device/integration boundary |
-| Projects | Workforce/project assignment data | Project Management |
-| Manufacturing | Workforce/shift-related inputs | Manufacturing |
-| Assets | Employee/asset assignment references | Asset Management |
-| Workflow | HR process requirements | Workflow/BPM |
-| Documents | Employee document references | Document/file-storage architecture |
-| Notifications | HR notification requirements | Notification framework |
-| Analytics | HR metrics/data definitions | Central reporting/analytics architecture |
+| Area               | HR responsibility                              | Other authoritative boundary             |
+| ------------------ | ---------------------------------------------- | ---------------------------------------- |
+| Identity           | Employee-to-user relationship where applicable | Identity and access architecture         |
+| Finance            | Payroll financial inputs/posting requests      | Finance/accounting                       |
+| Attendance devices | Attendance integration                         | External device/integration boundary     |
+| Projects           | Workforce/project assignment data              | Project Management                       |
+| Manufacturing      | Workforce/shift-related inputs                 | Manufacturing                            |
+| Assets             | Employee/asset assignment references           | Asset Management                         |
+| Workflow           | HR process requirements                        | Workflow/BPM                             |
+| Documents          | Employee document references                   | Document/file-storage architecture       |
+| Notifications      | HR notification requirements                   | Notification framework                   |
+| Analytics          | HR metrics/data definitions                    | Central reporting/analytics architecture |
 
 HR shall not bypass these ownership boundaries by directly modifying another module's authoritative data.
 
@@ -364,21 +362,21 @@ Per **ADR-0041**, PostgreSQL Row-Level Security (`ENABLE ROW LEVEL SECURITY` + `
 
 Every HR resource is classified into one of the following authorization scopes in [`hr-scope.ts`](../../src/application/services/hr-scope.ts):
 
-| Resource Group / Kind | Classification | Employee-Specific | Sensitive | Read / Create / Update / Delete Auth | Workflow Approval Auth | DB RLS Policy | Required Integration Coverage |
-|---|---|---|---|---|---|---|---|
-| `employees` (`hr_employees`) | Branch-scoped (strict `branch_id = c.branchId`) | Yes | Yes (PII, bank, statutory) | `hr.employee.{read,create,update,delete}` + `hr.employee.grant_access` + branch context required | N/A | Tenant `FORCE RLS` (`hr_employees_tenant_policy`) | Cross-tenant, cross-branch read/create/update/delete, unauthorized branch, missing permission |
-| `headcountPlans` (`hr_headcount_plans`) | Branch-scoped (strict `branch_id = c.branchId`) | No | No | `hr.headcount_plan.{read,create,update}` + branch context required (no generic delete) | N/A | Tenant `FORCE RLS` | Cross-tenant, cross-branch read/write |
-| `departments` (`hr_departments`), `divisions` (`hr_divisions`), `holidays` (`hr_holidays`), `attendanceImportBatches` (`hr_attendance_import_batches`) | Branch-scoped (`branch_id IS NULL OR branch_id = c.branchId`; `create` stamps `c.branchId`) | No | No | `hr.<resource>.{read,create,update}` (+ `delete` on `departments`) + branch context required | N/A | Tenant `FORCE RLS` | Cross-tenant, cross-branch isolation, shared `NULL` branch visibility |
-| `positions`, `sections`, `teams` | Branch-derived via parent `department_id` / `division_id` / `section_id` | No | No | `hr.<resource>.{read,create,update}` (+ `delete` on `positions`) + branch context required | N/A | Tenant `FORCE RLS` | Cross-tenant, cross-branch parent FK rejection |
-| `requisitions` (`hr_recruitment_requisitions`) | Branch-scoped (`rq.branch_id = c.branchId` or parent department branch) | No | No | `hr.recruitment_requisition.{read,create,update}` + branch context required | `HR_RECRUITMENT_REQUISITION` (`workflow.task.decide` + branch match) | Tenant `FORCE RLS` | Cross-branch read/update, workflow callback replay & scope rejection |
-| `jobOpenings`, `applications`, `candidateScreenings`, `interviews`, `interviewEvaluations`, `jobOffers` | Branch-derived via `requisition_id` / `application_id` / `interview_id` (nullable parent on `jobOpenings` and `candidateScreenings`) | No | Yes (`applications`, `candidateScreenings`, `interviews`, `interviewEvaluations`, `jobOffers`) | `hr.<resource>.{read,create,update}` + branch context required | N/A (`jobOffers` uses `acceptOffer`) | Tenant `FORCE RLS` | Cross-branch recruitment pipeline isolation |
-| Employee-scoped PII/Financial/ER: `employeeDocuments`, `employeeRelations`, `exitRecords`, `employmentHistory`, `accessHistory` (read-only generic), `overtimeRecords`, `leaveEncashments`, `employeeSalary`, `payslips`, `payrollAdjustments`, `payrollLoans`, `payrollReimbursements`, `payrollStatutoryDeclarations`, `payrollSettlements`, `statutoryCalculations`, `performanceReviews`, `performanceFeedback`, `promotionRecords`, `grievances`, `warnings`, `disciplinaryActions`, `employeeAgreements`, `exitInterviews` | Branch-scoped via `hr_employees.branch_id = c.branchId` | Yes | Yes | `hr.<resource>.{read,create,update}` (except `accessHistory` read-only generic; `create`/`update` verify employee belongs to branch) + branch context required | `HR_PAYROLL_REIMBURSEMENT`, `HR_PAYROLL_LOAN` (`workflow.task.decide` + `e.branch_id = c.branchId`) | Tenant `FORCE RLS` | Cross-tenant, cross-branch read/create/update, missing RBAC permission, loan/reimbursement replay & scope |
-| Employee-scoped Operational: `employeeSkills`, `onboarding`, `employeeShifts`, `attendance`, `punches`, `attendanceCorrections`, `attendanceRegularizations`, `wfhRequests`, `businessTravelRequests`, `missingPunchCases`, `leaveBalances`, `leaveTransactions`, `leaveRequests`, `performanceGoals`, `developmentPlans`, `trainingRecords`, `trainingEnrollments`, `employeeRequests`, `policyAcknowledgements` | Branch-scoped via `hr_employees.branch_id = c.branchId` | Yes | No | `hr.<resource>.{read,create,update}` + branch context required (`ess/me` scoped strictly to `user_id = c.userId`) | `HR_LEAVE_REQUEST`, `HR_ATTENDANCE_CORRECTION`, `HR_EMPLOYEE_REQUEST` (`workflow.task.decide` + `e.branch_id = c.branchId`) | Tenant `FORCE RLS` | Cross-branch read/create/update, leave/attendance/ESS replay & side-effect idempotency |
-| Employee-nullable (`shiftCalendars`, `compliance`, `complianceTasks`, `investigations`, `attendanceImportRows`, `payrollValidationResults`) | Branch-scoped when `employee_id IS NOT NULL`; tenant-wide when `employee_id IS NULL` | Yes (when linked) | Yes (`compliance`, `investigations`, `payrollValidationResults`) | `hr.<resource>.{read,create,update}` + branch context required | N/A | Tenant `FORCE RLS` | Cross-branch rejection when `employee_id` belongs to another branch |
-| Indirect employee-scoped (`attendanceStateHistory`, `leaveCancellations`, `trainingAssessments`, `trainingCertificates`) | Branch-scoped via parent (`attendance_id`, `leave_request_id`, `enrollment_id` -> `hr_employees.branch_id`) | Yes | No | `hr.<resource>.{read,create,update}` + branch context required | N/A | Tenant `FORCE RLS` | Cross-branch parent rejection |
-| `analytics` (`workforceSummary`, `analyticsReport`) | Branch-scoped for employee metrics (`attrition`, `absenteeism`, `leave_utilization`, `overtime`, `headcount`); tenant-wide for `payroll_cost` | Aggregate | Yes (aggregate compensation/attrition) | `hr.analytics.read` + branch context required | N/A | Underlying tables `FORCE RLS` | Cross-branch isolation on workforce summary & employee reports |
-| Tenant-wide configuration & catalogs: `legalEntities`, `businessUnits`, `grades` (sensitive), `shifts`, `attendanceRules`, `leaveTypes`, `leavePolicies`, `salaryComponents`, `salaryStructures`, `statutoryRules`, `performanceCycles`, `competencies`, `ratingScales`, `trainingPrograms`, `trainingCatalog`, `trainingBatches`, `candidates` (sensitive PII) | **Tenant-wide** (rationale: shared enterprise policies, compensation templates, leave catalogs, shift templates, and shared applicant pool apply across branches; individual assignments/applications remain branch-scoped) | No | Yes (`grades`, `candidates`) | `hr.<resource>.{read,create,update}` (+ `delete` on `shifts`); tenant-isolated + branch access checked if session carries a branch | N/A | Tenant `FORCE RLS` | Cross-tenant read/write denial |
-| Tenant-wide batch & payroll runs: `leaveAccrualRuns`, `leavePolicyRuns`, `payrollPeriods`, `payrollRuns` (sensitive), `payrollReversals` (sensitive), `financePostings` (sensitive) | **Tenant-wide** aggregate (rationale: `hr_payroll_periods` and `hr_leave_accrual_runs` have tenant-unique period/year keys and `hr_payroll_runs` aggregates tenant payroll; individual `hr_payslips` are strictly branch-scoped, and `HR_PAYROLL_RUN` workflow approval is branch-scoped per ADR-0043) | No | Yes (`payroll*`, `financePostings`) | `hr.<resource>.{read,create,update}` + `hr.payroll.{calculate,close}` + `hr.leave_accrual_run.create` + `hr.leave_policy_run.create` | `HR_PAYROLL_RUN` (`workflow.task.decide` + branch workflow context) | Tenant `FORCE RLS` | Cross-tenant isolation, `HR_PAYROLL_RUN` concurrent replay & conflicting decision rejection |
+| Resource Group / Kind                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Classification                                                                                                                                                                                                                                                                                         | Employee-Specific | Sensitive                                                                                      | Read / Create / Update / Delete Auth                                                                                                                           | Workflow Approval Auth                                                                                                      | DB RLS Policy                                     | Required Integration Coverage                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `employees` (`hr_employees`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Branch-scoped (strict `branch_id = c.branchId`)                                                                                                                                                                                                                                                        | Yes               | Yes (PII, bank, statutory)                                                                     | `hr.employee.{read,create,update,delete}` + `hr.employee.grant_access` + branch context required                                                               | N/A                                                                                                                         | Tenant `FORCE RLS` (`hr_employees_tenant_policy`) | Cross-tenant, cross-branch read/create/update/delete, unauthorized branch, missing permission             |
+| `headcountPlans` (`hr_headcount_plans`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Branch-scoped (strict `branch_id = c.branchId`)                                                                                                                                                                                                                                                        | No                | No                                                                                             | `hr.headcount_plan.{read,create,update}` + branch context required (no generic delete)                                                                         | N/A                                                                                                                         | Tenant `FORCE RLS`                                | Cross-tenant, cross-branch read/write                                                                     |
+| `departments` (`hr_departments`), `divisions` (`hr_divisions`), `holidays` (`hr_holidays`), `attendanceImportBatches` (`hr_attendance_import_batches`)                                                                                                                                                                                                                                                                                                                                                                           | Branch-scoped (`branch_id IS NULL OR branch_id = c.branchId`; `create` stamps `c.branchId`)                                                                                                                                                                                                            | No                | No                                                                                             | `hr.<resource>.{read,create,update}` (+ `delete` on `departments`) + branch context required                                                                   | N/A                                                                                                                         | Tenant `FORCE RLS`                                | Cross-tenant, cross-branch isolation, shared `NULL` branch visibility                                     |
+| `positions`, `sections`, `teams`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Branch-derived via parent `department_id` / `division_id` / `section_id`                                                                                                                                                                                                                               | No                | No                                                                                             | `hr.<resource>.{read,create,update}` (+ `delete` on `positions`) + branch context required                                                                     | N/A                                                                                                                         | Tenant `FORCE RLS`                                | Cross-tenant, cross-branch parent FK rejection                                                            |
+| `requisitions` (`hr_recruitment_requisitions`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Branch-scoped (`rq.branch_id = c.branchId` or parent department branch)                                                                                                                                                                                                                                | No                | No                                                                                             | `hr.recruitment_requisition.{read,create,update}` + branch context required                                                                                    | `HR_RECRUITMENT_REQUISITION` (`workflow.task.decide` + branch match)                                                        | Tenant `FORCE RLS`                                | Cross-branch read/update, workflow callback replay & scope rejection                                      |
+| `jobOpenings`, `applications`, `candidateScreenings`, `interviews`, `interviewEvaluations`, `jobOffers`                                                                                                                                                                                                                                                                                                                                                                                                                          | Branch-derived via `requisition_id` / `application_id` / `interview_id` (nullable parent on `jobOpenings` and `candidateScreenings`)                                                                                                                                                                   | No                | Yes (`applications`, `candidateScreenings`, `interviews`, `interviewEvaluations`, `jobOffers`) | `hr.<resource>.{read,create,update}` + branch context required                                                                                                 | N/A (`jobOffers` uses `acceptOffer`)                                                                                        | Tenant `FORCE RLS`                                | Cross-branch recruitment pipeline isolation                                                               |
+| Employee-scoped PII/Financial/ER: `employeeDocuments`, `employeeRelations`, `exitRecords`, `employmentHistory`, `accessHistory` (read-only generic), `overtimeRecords`, `leaveEncashments`, `employeeSalary`, `payslips`, `payrollAdjustments`, `payrollLoans`, `payrollReimbursements`, `payrollStatutoryDeclarations`, `payrollSettlements`, `statutoryCalculations`, `performanceReviews`, `performanceFeedback`, `promotionRecords`, `grievances`, `warnings`, `disciplinaryActions`, `employeeAgreements`, `exitInterviews` | Branch-scoped via `hr_employees.branch_id = c.branchId`                                                                                                                                                                                                                                                | Yes               | Yes                                                                                            | `hr.<resource>.{read,create,update}` (except `accessHistory` read-only generic; `create`/`update` verify employee belongs to branch) + branch context required | `HR_PAYROLL_REIMBURSEMENT`, `HR_PAYROLL_LOAN` (`workflow.task.decide` + `e.branch_id = c.branchId`)                         | Tenant `FORCE RLS`                                | Cross-tenant, cross-branch read/create/update, missing RBAC permission, loan/reimbursement replay & scope |
+| Employee-scoped Operational: `employeeSkills`, `onboarding`, `employeeShifts`, `attendance`, `punches`, `attendanceCorrections`, `attendanceRegularizations`, `wfhRequests`, `businessTravelRequests`, `missingPunchCases`, `leaveBalances`, `leaveTransactions`, `leaveRequests`, `performanceGoals`, `developmentPlans`, `trainingRecords`, `trainingEnrollments`, `employeeRequests`, `policyAcknowledgements`                                                                                                                | Branch-scoped via `hr_employees.branch_id = c.branchId`                                                                                                                                                                                                                                                | Yes               | No                                                                                             | `hr.<resource>.{read,create,update}` + branch context required (`ess/me` scoped strictly to `user_id = c.userId`)                                              | `HR_LEAVE_REQUEST`, `HR_ATTENDANCE_CORRECTION`, `HR_EMPLOYEE_REQUEST` (`workflow.task.decide` + `e.branch_id = c.branchId`) | Tenant `FORCE RLS`                                | Cross-branch read/create/update, leave/attendance/ESS replay & side-effect idempotency                    |
+| Employee-nullable (`shiftCalendars`, `compliance`, `complianceTasks`, `investigations`, `attendanceImportRows`, `payrollValidationResults`)                                                                                                                                                                                                                                                                                                                                                                                      | Branch-scoped when `employee_id IS NOT NULL`; tenant-wide when `employee_id IS NULL`                                                                                                                                                                                                                   | Yes (when linked) | Yes (`compliance`, `investigations`, `payrollValidationResults`)                               | `hr.<resource>.{read,create,update}` + branch context required                                                                                                 | N/A                                                                                                                         | Tenant `FORCE RLS`                                | Cross-branch rejection when `employee_id` belongs to another branch                                       |
+| Indirect employee-scoped (`attendanceStateHistory`, `leaveCancellations`, `trainingAssessments`, `trainingCertificates`)                                                                                                                                                                                                                                                                                                                                                                                                         | Branch-scoped via parent (`attendance_id`, `leave_request_id`, `enrollment_id` -> `hr_employees.branch_id`)                                                                                                                                                                                            | Yes               | No                                                                                             | `hr.<resource>.{read,create,update}` + branch context required                                                                                                 | N/A                                                                                                                         | Tenant `FORCE RLS`                                | Cross-branch parent rejection                                                                             |
+| `analytics` (`workforceSummary`, `analyticsReport`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Branch-scoped for employee metrics (`attrition`, `absenteeism`, `leave_utilization`, `overtime`, `headcount`); tenant-wide for `payroll_cost`                                                                                                                                                          | Aggregate         | Yes (aggregate compensation/attrition)                                                         | `hr.analytics.read` + branch context required                                                                                                                  | N/A                                                                                                                         | Underlying tables `FORCE RLS`                     | Cross-branch isolation on workforce summary & employee reports                                            |
+| Tenant-wide configuration & catalogs: `legalEntities`, `businessUnits`, `grades` (sensitive), `shifts`, `attendanceRules`, `leaveTypes`, `leavePolicies`, `salaryComponents`, `salaryStructures`, `statutoryRules`, `performanceCycles`, `competencies`, `ratingScales`, `trainingPrograms`, `trainingCatalog`, `trainingBatches`, `candidates` (sensitive PII)                                                                                                                                                                  | **Tenant-wide** (rationale: shared enterprise policies, compensation templates, leave catalogs, shift templates, and shared applicant pool apply across branches; individual assignments/applications remain branch-scoped)                                                                            | No                | Yes (`grades`, `candidates`)                                                                   | `hr.<resource>.{read,create,update}` (+ `delete` on `shifts`); tenant-isolated + branch access checked if session carries a branch                             | N/A                                                                                                                         | Tenant `FORCE RLS`                                | Cross-tenant read/write denial                                                                            |
+| Tenant-wide batch & payroll runs: `leaveAccrualRuns`, `leavePolicyRuns`, `payrollPeriods`, `payrollRuns` (sensitive), `payrollReversals` (sensitive), `financePostings` (sensitive)                                                                                                                                                                                                                                                                                                                                              | **Tenant-wide** aggregate (rationale: `hr_payroll_periods` and `hr_leave_accrual_runs` have tenant-unique period/year keys and `hr_payroll_runs` aggregates tenant payroll; individual `hr_payslips` are strictly branch-scoped, and `HR_PAYROLL_RUN` workflow approval is branch-scoped per ADR-0043) | No                | Yes (`payroll*`, `financePostings`)                                                            | `hr.<resource>.{read,create,update}` + `hr.payroll.{calculate,close}` + `hr.leave_accrual_run.create` + `hr.leave_policy_run.create`                           | `HR_PAYROLL_RUN` (`workflow.task.decide` + branch workflow context)                                                         | Tenant `FORCE RLS`                                | Cross-tenant isolation, `HR_PAYROLL_RUN` concurrent replay & conflicting decision rejection               |
 
 ## 17. Reporting
 
@@ -574,9 +572,10 @@ re-enablement. Backend CI
 passed on commit `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`: 31 PostgreSQL
 integration files / 45 tests and all eight configured Browser E2E steps,
 including the HR workflows. Quality, typecheck, unit, build, Docker, and
-dependency-audit jobs also passed. Local typecheck, lint, 249 unit tests,
-build, and migration-recovery checks pass; local PostgreSQL integration could
-not run because `TEST_DATABASE_URL` is not configured. This change follows
+dependency-audit jobs also passed. At this earlier 2026-12-02 checkpoint,
+local typecheck, lint, 249 unit tests, build, and migration-recovery checks
+passed; local PostgreSQL integration could not run because `TEST_DATABASE_URL`
+was not configured. This change follows
 the approved optional-HR requirement and does not infer a subscription-plan
 mapping.
 Workflow definition reads require `workflow.definition.read`; workflow
@@ -643,7 +642,6 @@ Payroll results are staged in HR-owned `hr_finance_postings`. HR does not write
 Finance ledger tables and must not invent posting or settlement semantics until
 Finance publishes an authoritative consumer contract.
 
-
 ---
 
 # 20. Detailed Functional Specification
@@ -668,20 +666,20 @@ This specification extends the existing modular-monolith HR implementation. It m
 
 These are responsibility labels, not a proposal for hard-coded roles. Actual access must use the existing RBAC and permission catalog.
 
-| Actor | Responsibility |
-|---|---|
-| Employee | View permitted own information and submit own requests |
-| Reporting manager | Review assigned employees, attendance, leave, goals and requests |
-| Department/branch manager | Review local workforce, staffing and assigned approvals |
-| HR executive | Maintain employee records and execute HR operations |
-| HR manager | Own HR policies and oversee sensitive HR operations |
-| Recruiter | Manage requisitions, candidates, interviews and offers |
-| Payroll executive | Prepare, calculate and validate payroll |
-| Payroll approver | Review payroll actions where an approval policy requires it |
-| Training coordinator | Schedule training, manage enrolment and completion evidence |
-| Compliance officer | Maintain compliance records and due/expiry tasks |
-| Tenant administrator | Configure authorized tenant settings and access |
-| Finance user | Consume or reconcile Finance-owned postings through an approved contract |
+| Actor                     | Responsibility                                                           |
+| ------------------------- | ------------------------------------------------------------------------ |
+| Employee                  | View permitted own information and submit own requests                   |
+| Reporting manager         | Review assigned employees, attendance, leave, goals and requests         |
+| Department/branch manager | Review local workforce, staffing and assigned approvals                  |
+| HR executive              | Maintain employee records and execute HR operations                      |
+| HR manager                | Own HR policies and oversee sensitive HR operations                      |
+| Recruiter                 | Manage requisitions, candidates, interviews and offers                   |
+| Payroll executive         | Prepare, calculate and validate payroll                                  |
+| Payroll approver          | Review payroll actions where an approval policy requires it              |
+| Training coordinator      | Schedule training, manage enrolment and completion evidence              |
+| Compliance officer        | Maintain compliance records and due/expiry tasks                         |
+| Tenant administrator      | Configure authorized tenant settings and access                          |
+| Finance user              | Consume or reconcile Finance-owned postings through an approved contract |
 
 A user may hold multiple responsibilities. Backend authorization and tenant/branch scope remain authoritative; hiding a frontend action is not security.
 
@@ -705,36 +703,42 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.2 HR foundation and organization
 
 ### HR-ORG-01 — Organization hierarchy
+
 - **Operations:** create, view, edit, deactivate and search business units, divisions, departments, sections and teams using the existing hierarchy.
 - **Flow:** HR selects parent and branch scope → enters code/name/description → server validates uniqueness and parent ownership → saves and audits.
 - **Rules:** parent must belong to the same tenant and permitted scope; prevent circular hierarchy; referenced nodes are deactivated rather than destructively deleted; shared/null-branch behavior follows the existing scope matrix.
 - **Acceptance:** cross-tenant/branch parent references fail; historical employee assignments remain readable after reorganization.
 
 ### HR-ORG-02 — Positions and vacancies
+
 - **Operations:** create/edit/deactivate position; maintain code, title, department, reporting position, grade, employment type, vacancy state and budgeted headcount where supported.
 - **Flow:** create position under valid organization node → validate reporting hierarchy and attributes → make available for employee assignment/recruitment.
 - **Rules:** position exists independently of an employee; reporting positions cannot form cycles; budgeted headcount is not automatically hiring authorization.
 - **Acceptance:** invalid/circular references fail; occupied positions are not shown as vacant.
 
 ### HR-ORG-03 — Grades and workforce classifications
+
 - **Operations:** maintain grade and configured employee-category catalogs; assign active values to employees/positions where supported.
 - **Flow:** administrator maintains catalog → authorized user assigns value → historical value is retained where relevant.
 - **Rules:** grade does not imply salary range or promotion eligibility unless a separate policy defines it; inactive values cannot be newly assigned.
 - **Acceptance:** historical records remain readable and inactive catalog entries cannot be selected for new assignments.
 
 ### HR-ORG-04 — Branch and work-location assignment
+
 - **Operations:** view tenant branches; assign or transfer employee branch through the employee lifecycle; view branch-wise workforce.
 - **Flow:** authorized user requests assignment → server validates tenant membership and branch access → effective date/reason recorded → current assignment and history updated.
 - **Rules:** branch is operational location, not employer/legal entity; no cross-tenant branch assignment.
 - **Acceptance:** invalid branch is rejected; transfer retains prior assignment and audit history.
 
 ### HR-ORG-05 — Reporting relationships and organization chart
+
 - **Operations:** assign/change manager; view direct reports; display organization chart; identify vacancies where supported.
 - **Flow:** change relationship → validate both employees and scope → reject self-reporting/cycles → save effective-dated relationship.
 - **Rules:** primary reporting is distinct from future matrix reporting; matrix reporting is not assumed implemented.
 - **Acceptance:** self/circular reporting fails; manager access is limited to assigned scope; prior relationships can be reconstructed.
 
 ### HR-ORG-06 — Headcount planning
+
 - **Operations:** create/edit plans by period, branch, department or position; compare planned, occupied and vacant headcount; link approved requisitions where supported.
 - **Flow:** manager/HR enters plan → validate period/scope → approval if configured → reports compare plan and actual workforce.
 - **Rules:** plan is not itself a vacancy or requisition; avoid double-counting.
@@ -743,60 +747,70 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.3 Employee master and lifecycle
 
 ### HR-EMP-01 — Employee registration
+
 - **Operations:** create employee; allocate/validate employee code; enter required identity, contact, joining and organization details; save draft or activate through supported lifecycle.
 - **Flow:** HR enters mandatory fields → validate code and tenant/branch references → create employee → record initial employment history.
 - **Rules:** employee creation does not create an ERP login; employee code uniqueness follows tenant constraints; do not duplicate employee records because a login is absent.
 - **Acceptance:** duplicate codes and invalid references fail; employee appears only in authorized scope.
 
 ### HR-EMP-02 — Personal and contact information
+
 - **Operations:** view/edit legal/preferred name, date of birth, contact details, addresses, emergency contacts and dependants where supported.
 - **Flow:** employee/HR submits change → validate field-level self-service permission → approval/review for protected fields → save and audit.
 - **Rules:** employees edit only explicitly permitted fields; verified identity/bank changes may require HR review; dependant data is restricted.
 - **Acceptance:** direct API cannot bypass field permissions; sensitive edits are auditable.
 
 ### HR-EMP-03 — Identity, education and experience
+
 - **Operations:** maintain identity references, qualifications, education and prior experience; attach supporting documents; mark verification status.
 - **Flow:** submit record/document → central storage retains file → HR verifies or requests correction → status and verifier history saved.
 - **Rules:** upload is not verification; mask identifiers and restrict document access.
 - **Acceptance:** unauthorized access is denied; verification records who and when.
 
 ### HR-EMP-04 — Employment terms and category
+
 - **Operations:** record permanent/probationary/fixed-term/temporary/contractual category, joining date, status, contract dates and supported notice terms.
 - **Flow:** HR enters terms → validate category and dates → save effective-dated record → create reminders for configured milestones.
 - **Rules:** contract expiry does not silently terminate employment; category is configuration; contractual workers remain in the tenant workforce model.
 - **Acceptance:** invalid date ranges fail; reminders do not change status without authorization.
 
 ### HR-EMP-05 — Probation and confirmation
+
 - **Operations:** set probation period; view due employees; record manager/HR review; extend or confirm with effective date.
 - **Flow:** milestone due → manager/HR reviews → configured approval → status/terms updated and employee notified.
 - **Rules:** no automatic confirmation or termination merely because a date elapsed.
 - **Acceptance:** decisions are authorized, effective-dated and historically traceable.
 
 ### HR-EMP-06 — Employee transfer
+
 - **Operations:** propose branch/department/section/team/position/manager change; set effective date/reason; approve where configured; view history.
 - **Flow:** proposal → validate target references and scope → approval → apply assignment → retain employment history.
 - **Rules:** transfer does not create a new employee or tenant; historical attendance/payroll remains linked to its original period; do not rewrite past assignments.
 - **Acceptance:** invalid targets fail; history shows before/after/effective date.
 
 ### HR-EMP-07 — Promotion and designation change
+
 - **Operations:** propose grade/designation/position/responsibility change; record reason and date; approve; update current assignment.
 - **Flow:** proposal → validate target position/grade → approval → effective-dated update.
 - **Rules:** promotion does not automatically change salary; compensation change is a separate operation.
 - **Acceptance:** assignment history remains; salary changes only through authorized compensation flow.
 
 ### HR-EMP-08 — Employment history, exit and rejoining
+
 - **Operations:** view lifecycle history; record authorized rejoin; validate prior exit and new joining date.
 - **Flow:** select eligible former employee → validate status/date → record rejoin and current assignment → retain all prior events.
 - **Rules:** prevent contradictory/overlapping dates under current single-employer model; never erase exit history.
 - **Acceptance:** invalid dates and duplicate rejoin fail safely.
 
 ### HR-EMP-09 — Employee documents
+
 - **Operations:** upload/reference, categorize, view/download, version/replace, verify, expire and restrict employee documents.
 - **Flow:** central document upload → HR metadata/reference saved → authorization checked on every retrieval → expiry may create compliance task.
 - **Rules:** no parallel HR file store; retain required document history. Employee publication and ESS visibility follow the explicit HR-ESS-01 policy in Section 21.12; an `ACTIVE` HR record is not proof of employee publication.
 - **Acceptance:** unauthorized download denied; expiry searchable; document operations audited.
 
 ### HR-EMP-10 — Employee ERP access lifecycle
+
 - **Operations:** provision/link identity; assign roles and branch access; suspend, restore or revoke; inspect access history.
 - **Flow:** authorized request → canonical identity/tenant membership → role and branch access assignment → audit.
 - **Rules:** employee may exist without login; non-employee ERP users remain valid; HR is not universal user provisioning; respect existing unique employee/identity mapping.
@@ -805,48 +819,77 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.4 Recruitment and applicant tracking
 
 ### HR-REC-01 — Manpower requisition
+
 - **Operations:** create requisition with branch, department, position, employment type, headcount, reason, target date and requirements; draft, submit, amend or cancel.
 - **Flow:** manager/HR drafts → server validates scope and fields → configured Workflow approval → eligible requisition may create opening.
 - **Rules:** draft/submitted/rejected is not approved; approval profile/task UX must be explicitly configured; absence of policy must not be described as human approval.
 - **Acceptance:** opening cannot bypass required state; branch authorization and callback replay are tested.
 
 ### HR-REC-02 — Job opening
+
 - **Operations:** create opening from eligible requisition; define title, description, requirements, location, opening count, publication dates and channel; publish/close/withdraw.
 - **Flow:** recruiter selects eligible requisition → validates dates/headcount → publishes or keeps internal → applications accepted while eligible.
 - **Rules:** closed/withdrawn openings reject applications; external portals are optional integrations.
 - **Acceptance:** ineligible requisition cannot be used; opening state controls application eligibility.
 
 ### HR-REC-03 — Candidate profile
+
 - **Operations:** create/search/view/update candidate; maintain contact, source, skills, experience and resume reference.
 - **Flow:** recruiter captures candidate → validates profile → central storage retains resume → profile can be linked to applications.
 - **Rules:** candidate PII is restricted; candidate is not an employee until authorized conversion.
 - **Acceptance:** candidate data protected; invalid application/candidate pair rejected.
 
 ### HR-REC-04 — Application pipeline
+
 - **Operations:** create application; view pipeline; update allowed status; reject/withdraw/close.
 - **Flow:** select candidate and open job → validate linkage and eligibility → create application → apply permitted transitions.
 - **Rules:** prevent duplicate active application where policy requires; maintain status history.
 - **Acceptance:** mismatched references and duplicate active applications fail.
 
+### Approved application-to-opening data and eligibility contract (2026-12-04)
+
+- Each new application references one `job_opening_id`; its requisition is
+  derived from that opening. Existing applications are backfilled only where
+  exactly one opening matches the tenant/requisition pair. Ambiguous or
+  unmatched historical rows remain unchanged for reconciliation.
+- A new application requires an approved opening and its approved requisition,
+  with publication, activity, and application acceptance enabled. The service
+  validates these conditions transactionally with authoritative server time;
+  PostgreSQL repeats the insertion guard and locks the opening/requisition.
+- Explicit application window fields are UTC-offset timestamps stored as
+  `timestamptz`: the start is inclusive and the close is exclusive. A missing
+  boundary imposes no restriction. Existing date-only fields remain supported
+  as organization-timezone boundaries: opening date at local midnight and
+  closing date at midnight after the stated close date.
+- Closing, suspending, or deactivating an opening does not invalidate existing
+  applications. Reopening returns it to draft for configured Workflow
+  submission; the normal eligibility checks must pass before new applications
+  are accepted. Changing the requisition is blocked once the opening is
+  approved or has applications.
+
 ### HR-REC-05 — Candidate screening
+
 - **Operations:** record screening date, reviewer, notes, criteria and outcome only when approved screening policy defines outcome.
 - **Flow:** reviewer records evidence → save → explicit authorized action advances/rejects application.
 - **Rules:** no inferred score scale or automatic transition; notes are sensitive.
 - **Acceptance:** linkage validated; screening persists; no unapproved status transition.
 
 ### HR-REC-06 — Interview scheduling and evaluation
+
 - **Operations:** schedule/reschedule/cancel; assign interviewer; record meeting details; capture feedback and scores only under configured scale.
 - **Flow:** link interview to application → validate schedule and ownership → interviewer records evaluation → recruiter decides next step.
 - **Rules:** evaluation is not itself selection/offer; score range and meaning require policy.
 - **Acceptance:** invalid numeric input and mismatched references fail; unauthorized reviewer is denied.
 
 ### HR-REC-07 — Candidate selection and offer
+
 - **Operations:** record selection; create/revise/issue/withdraw offer; record proposed position, compensation reference, joining date, expiry and candidate response.
 - **Flow:** authorized selection → offer preparation → configured approval → issue → accept/decline/expire.
 - **Rules:** offer compensation does not silently become salary; only valid accepted offer can convert.
 - **Acceptance:** pre-acceptance conversion fails; offer history retained.
 
 ### HR-REC-08 — Accepted-offer conversion
+
 - **Operations:** validate accepted offer; map candidate data; choose joining date/branch/department/position; create employee and onboarding; mark application hired.
 - **Flow:** conversion request → validate offer and mandatory fields → create linked employee/onboarding/JOIN history → mark application hired.
 - **Rules:** idempotent; retries cannot create duplicate employee/onboarding.
@@ -855,30 +898,35 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.5 Onboarding and induction
 
 ### HR-ONB-01 — Pre-joining checklist
+
 - **Operations:** create checklist from configured template; assign tasks/owners/due dates; mark pending/completed/waived.
 - **Flow:** accepted offer or HR initiation opens onboarding → tasks assigned → evidence/status updated → HR reviews readiness.
 - **Rules:** checklist completion requires evidence/authorized confirmation where appropriate; overdue task does not automatically cancel employment.
 - **Acceptance:** tasks remain linked to employee/offer and restricted by role.
 
 ### HR-ONB-02 — Document collection and verification
+
 - **Operations:** request/upload documents; mark received, pending, verified, rejected or resubmission required.
 - **Flow:** HR requests → employee uploads → central reference saved → HR verifies or requests correction.
 - **Rules:** upload is not verification; missing mandatory items follow tenant policy.
 - **Acceptance:** verification history persists; unauthorized download denied.
 
 ### HR-ONB-03 — Appointment and employment letters
+
 - **Operations:** select template; preview/generate draft; approve/sign through configured process; store final reference.
 - **Flow:** validate employee/offer data → generate through approved document mechanism → store final version.
 - **Rules:** draft is not signed; templates/clauses are controlled; e-signature provider is optional.
 - **Acceptance:** generated values match authoritative data and access is restricted.
 
 ### HR-ONB-04 — Induction and initial assignment
+
 - **Operations:** schedule induction; assign owner/trainer; record attendance/completion; confirm initial organization and manager assignment.
 - **Flow:** onboarding opened → sessions scheduled → attendance/completion recorded → HR closes tasks.
 - **Rules:** induction does not automatically confirm probation or grant ERP access.
 - **Acceptance:** induction evidence links to employee; incomplete mandatory tasks remain visible.
 
 ### HR-ONB-05 — Asset and system-access coordination
+
 - **Operations:** request asset allocation through Asset Management; request ERP access through identity/access boundary; track returned references.
 - **Flow:** HR creates onboarding tasks → owning module processes → HR records reference/status.
 - **Rules:** HR is not asset inventory or identity source of truth.
@@ -887,42 +935,49 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.6 Attendance and time management
 
 ### HR-ATT-01 — Attendance punch capture
+
 - **Operations:** capture manual, mobile, imported or device-originated punches where configured; view punch source.
 - **Flow:** punch arrives → validate employee, tenant, branch and timestamp → store raw event → attendance calculation consumes eligible events.
 - **Rules:** preserve raw events; prevent duplicate replay; use consistent timezone policy; device integration is optional.
 - **Acceptance:** invalid scope rejected; duplicate source event does not duplicate attendance; raw history retained.
 
 ### HR-ATT-02 — Daily attendance calculation
+
 - **Operations:** calculate duration, first-in/last-out, breaks, late/early status and day result; show explanation.
 - **Flow:** punches + effective shift + calendar + attendance policy → calculation → result/exception → employee/manager/HR review.
 - **Rules:** grace, rounding and overtime values are configured; ambiguous/missing punches create exceptions; overnight shift work-date is explicit.
 - **Acceptance:** calculation reproducible from inputs/policy version; recalculation does not erase raw punches.
 
 ### HR-ATT-03 — Missing/incorrect punch correction
+
 - **Operations:** submit correction with date, proposed time and reason; review; approve/reject; inspect original/corrected values.
 - **Flow:** request → validate correction window/scope → approval if configured → recalculate attendance → notify requester.
 - **Rules:** original punch retained; requester cannot approve own request where prohibited; conflicting corrections handled safely.
 - **Acceptance:** invalid window rejected; approved correction applied once; rejection leaves authoritative attendance unchanged.
 
 ### HR-ATT-04 — Attendance regularization
+
 - **Operations:** request day-level attendance correction where raw punches are absent/insufficient; provide requested status/hours and reason.
 - **Flow:** request → policy validation → manager/HR decision → update derived attendance → update open payroll input if applicable.
 - **Rules:** regularization is not raw punch editing; closed payroll corrections use controlled adjustment/reopen.
 - **Acceptance:** rejected request has no side effect; approved request is idempotent and audited.
 
 ### HR-ATT-05 — Attendance import/device batches
+
 - **Operations:** upload/import batch; validate rows; preview errors/duplicates; commit valid rows; repair/reject invalid rows; inspect history.
 - **Flow:** submit file/provider batch → parse/validate → preview → explicit commit → row-level outcome report.
 - **Rules:** provider adapters are optional; replay-safe import; malformed rows cannot corrupt unrelated records.
 - **Acceptance:** totals reconcile to accepted/rejected/skipped rows; duplicate import safe; batch audited.
 
 ### HR-ATT-06 — Attendance period finalization
+
 - **Operations:** review exceptions; preview totals; close period; reopen only with permission/reason where supported.
 - **Flow:** review → identify unresolved items → authorized close → payroll consumes stable attendance snapshot.
 - **Rules:** no silent discard of exceptions; post-close corrections use controlled process.
 - **Acceptance:** blocking exceptions prevent close where configured; payroll can identify source period/version.
 
 ### HR-ATT-07 — WFH and business travel
+
 - **Operations:** request/record date range and reason; approve; view attendance calendar and effect.
 - **Flow:** employee submits → manager/HR decides → approved state informs attendance calculation.
 - **Rules:** WFH/travel is not leave; overlapping leave/state is validated; travel expenses remain in their owning process.
@@ -931,30 +986,35 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.7 Shift and workforce scheduling
 
 ### HR-SHF-01 — Shift definitions and calendars
+
 - **Operations:** create/edit/deactivate shift; define start/end, breaks, overnight behavior, weekly offs and effective dates.
 - **Flow:** configure → validate time ranges → make available for assignments.
 - **Rules:** overtime interpretation is policy-driven; overnight work date is unambiguous; closed periods retain historical shift basis.
 - **Acceptance:** invalid ranges rejected; calculations use shift effective on work date.
 
 ### HR-SHF-02 — Employee shift assignment
+
 - **Operations:** assign/change shift for employee or group; bulk assign where authorized; view history.
 - **Flow:** select employee, shift and period → validate employment and branch → save effective assignment.
 - **Rules:** reject overlapping assignments unless policy supports them; preserve history.
 - **Acceptance:** cross-branch unauthorized assignment denied; effective date deterministic.
 
 ### HR-SHF-03 — Shift roster planning
+
 - **Operations:** create roster; assign workers; inspect coverage; publish/revise; employee views published roster.
 - **Flow:** manager plans → system checks leave, availability and shift conflicts → manager publishes.
 - **Rules:** roster cannot override approved leave or employment status; conflict policy explicit.
 - **Acceptance:** conflicts visible before publication; roster versioned and scoped.
 
 ### HR-SHF-04 — Shift swap/change request
+
 - **Operations:** request swap with counterpart/date; validate coverage; approve/reject; update roster.
 - **Flow:** request → validate both employees → approval → update both assignments → notify.
 - **Rules:** prevent duplicate/conflicting swaps and rest/working-hour violations.
 - **Acceptance:** rejection leaves roster unchanged; approved swap updates once.
 
 ### HR-SHF-05 — Overtime and shift allowances
+
 - **Operations:** request/authorize overtime; record actual hours; validate attendance; classify eligible allowance; pass approved inputs to payroll.
 - **Flow:** request/record → manager approval → attendance validation → payroll input.
 - **Rules:** multiplier, limits and allowances are tenant/jurisdiction policy; never infer statutory rates.
@@ -963,36 +1023,42 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.8 Leave and holiday management
 
 ### HR-LVE-01 — Leave types and policies
+
 - **Operations:** configure types, eligibility, accrual, carry-forward, expiry, encashment, attachments and approval route.
 - **Flow:** HR configures → validates effective dates/rules → activates for eligible groups.
 - **Rules:** tenant-specific, versioned policies; no retroactive rewrite of consumed balances without explicit adjustment.
 - **Acceptance:** only eligible types shown; transaction policy version traceable.
 
 ### HR-LVE-02 — Leave balances and transactions
+
 - **Operations:** initialize opening balance; run accrual; adjust; carry forward; view transaction ledger and available balance.
 - **Flow:** opening/accrual/approved leave → ledger transaction → balance recalculated.
 - **Rules:** balance derives from ledger; negative balance only if policy allows; duplicate accrual idempotent.
 - **Acceptance:** balance reconciles; repeated accrual does not double-credit; adjustment requires reason/permission.
 
 ### HR-LVE-03 — Leave application
+
 - **Operations:** select type/date range/part-day/reason/attachment; submit; track status; cancel where permitted.
 - **Flow:** request → eligibility, balance and overlap validation → configured approval → calendar/balance/attendance/payroll effects.
 - **Rules:** weekend/holiday/half-day behavior configured; overlapping requests prevented; submission is not approval; cancellation reverses through ledger.
 - **Acceptance:** overlap rejected; rejected request does not consume balance; approved leave consumes once.
 
 ### HR-LVE-04 — Leave review and decision
+
 - **Operations:** view assigned requests; inspect balance/team coverage; approve/reject with comment.
 - **Flow:** Workflow task where configured → authorized reviewer decides → HR callback applies effect → employee sees final state.
 - **Rules:** prevent requester self-approval where required; validate branch/reviewer authority; conflicting decisions rejected.
 - **Acceptance:** unauthorized reviewer denied; callback replay does not duplicate leave transaction.
 
 ### HR-LVE-05 — Cancellation, carry-forward and encashment
+
 - **Operations:** cancel request; process carry-forward/expiry; request/process encashment where applicable.
 - **Flow:** authorized action → policy validation → approval if required → reversal/credit/debit ledger transaction.
 - **Rules:** do not delete consumed transactions; eligibility and approval explicit.
 - **Acceptance:** reversal references original transaction; repeated processing idempotent.
 
 ### HR-LVE-06 — Holiday and weekly-off calendar
+
 - **Operations:** maintain holidays, weekly offs and calendar assignment by applicable branch/group.
 - **Flow:** HR configures → validates dates/scope → assigns calendar → attendance and leave consume effective calendar.
 - **Rules:** resolve overlaps; calendar edits do not silently alter closed payroll.
@@ -1001,66 +1067,77 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.9 Payroll and compensation
 
 ### HR-PAY-01 — Salary components and structures
+
 - **Operations:** maintain earnings/deductions, classification, calculation ordering and reusable structures.
 - **Flow:** payroll admin configures → validates formula/dependency/effective dates → activates structure.
 - **Rules:** formula and tax treatment must be explicit; component changes versioned; no unverified statutory assumption.
 - **Acceptance:** invalid dependencies rejected; historical payslips retain calculation basis.
 
 ### HR-PAY-02 — Employee salary assignment/revision
+
 - **Operations:** assign structure and effective compensation; revise; approve; inspect salary history.
 - **Flow:** prepare assignment → validate employee/structure/dates → approval → effective assignment.
 - **Rules:** no ambiguous overlapping effective assignments; sensitive data audited; promotion does not implicitly revise salary.
 - **Acceptance:** payroll uses correct effective assignment; salary access restricted; history retained.
 
 ### HR-PAY-03 — Payroll period and run preparation
+
 - **Operations:** open period; define date range; identify eligible population; review inputs; create run.
 - **Flow:** payroll executive opens period → validate dates/duplicates → snapshot input scope → create run.
 - **Rules:** prevent duplicate periods/runs; snapshot input scope traceable. Every active employee in a payroll calculation must have exactly one salary assignment covering the entire period. A missing, partial-period, or overlapping assignment blocks calculation; no zero-pay substitution or proration is inferred.
 - **Acceptance:** invalid/overlapping period rejected; run input scope traceable; missing or ambiguous salary inputs identify affected employees and prevent payslip creation/replacement.
 
 ### HR-PAY-04 — Payroll calculation
+
 - **Operations:** calculate/recalculate eligible run; inspect employee components; view errors.
 - **Flow:** salary + attendance/leave + approved overtime + adjustments/loans/reimbursements + configured statutory rules → calculation → payslips/totals → validation.
 - **Rules:** deterministic from persisted inputs; no unverified legal rates; calculation requires exactly one assignment covering the full period for every active employee; missing, partial-period, or overlapping assignments block before payslip writes; validation records the affected employees as blocking errors; close rechecks assignments to prevent stale validation from finalizing an invalid run; closed/approved run cannot be silently recalculated.
 - **Acceptance:** totals reconcile; unchanged inputs produce deterministic results; invalid salary assignments block calculation with affected employee identifiers and leave existing payslips/run state unchanged; invalid assignments found during validation or close prevent progression.
 
 ### HR-PAY-05 — Payroll validation and review
+
 - **Operations:** run validations; inspect exceptions; compare period changes; correct source inputs; recalculate; record review.
 - **Flow:** calculate → validate → resolve exceptions → reviewer sign-off → ready for approval.
 - **Rules:** distinguish warning from blocking error; no silent employee exclusion; validation policy versioned.
 - **Acceptance:** blocking error prevents progression; warning acknowledgement audited.
 
 ### HR-PAY-06 — Payroll approval and close
+
 - **Operations:** submit for approval; approve/reject; close run/period; controlled reopen if supported.
 - **Flow:** reviewed run → canonical Workflow where configured → HR callback → close/finalize.
 - **Rules:** requester self-approval prevention where required; replay safe; close requires valid prior state.
 - **Acceptance:** premature close rejected; replay has no duplicate effect; closed period resists unauthorized edits.
 
 ### HR-PAY-07 — Payslips and payroll statements
+
 - **Operations:** generate payslips, payroll register and bank-transfer statement; explicitly release or withdraw individual or branch-scoped batches; employees view only their own currently released payslips.
 - **Flow:** approved Workflow/BPM payroll run → close/finalize → explicit authorized release → ESS disclosure; withdrawal is explicit and retains release history.
 - **Rules:** `DRAFT` and `FINALIZED` are hidden from ESS; `RELEASED` is visible only to its linked employee; `WITHDRAWN` is hidden and retained. Release requires a closed, approved payroll run and the dedicated `hr.payroll.payslip.release` permission; payroll, generic HR and manager permissions do not imply release. A releaser must also have explicit access to the employee's branch through the tenant's user-to-branch access assignments. Tenant Administrators may grant or revoke selected branch access; revocation blocks subsequent operations. Branch is an application authorization scope, while PostgreSQL RLS remains tenant-scoped under ADR-0041. No automatic release or mandatory second approval. Tenant-configured separation of duties, when enabled, prevents the releaser from being the preparer or finalizer. The optional `HR_PAYSLIP_RELEASE` Workflow/BPM integration is implemented and verified for the bounded path by PostgreSQL CI; approval remains separate from the explicit release action. A correction requires `hr.payslip.update`, a mandatory reason, an expected active document version and an idempotency key. It creates an immutable replacement with allowlisted display metadata only; payroll calculations and amounts cannot be changed through this operation. Each replacement has a separate release gate, preserves prior release/audit history, and becomes current in ESS only after explicit release. Migrations `0037_hr_payslip_correction_versions` and `0038_hr_payslip_correction_app_grants` passed PostgreSQL CI run [46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f` (34 integration files/55 tests, including the production-equivalent migration-role test). Frontend CI run [46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717) on the same commit passed formatting, analysis, 107 Flutter tests, and the Web release build. Backend CI run [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`, including the PostgreSQL integration suite, migration-role fidelity, and all eight Browser E2E steps. The HR payroll browser flow verifies initial release, immutable display-only correction, pending-version visibility, unchanged payroll amounts, explicit corrected-version release and retained release history. A separate migration rollback/recovery rehearsal is not verified; amount-changing corrections remain blocked pending an authorized payroll-adjustment create/approval path.
 - **Acceptance:** unreleased/withdrawn and cross-employee records are not visible; authorized release and withdrawal are idempotent and audited with actor, tenant, time, period, employee, release version and authorization context; batch actions enforce the same branch and payroll gates.
 
 ### HR-PAY-08 — Loans, advances, reimbursements and adjustments
+
 - **Operations:** request/record loan or advance; define repayment schedule; submit reimbursement with evidence; approve; track balance.
 - **Flow:** request → validation → Workflow where configured → HR records approved item → payroll consumes approved item.
 - **Rules:** not a second accounting system; no self-approval; prevent duplicate deductions; Finance contract owns posting.
 - **Acceptance:** unauthorized claim denied; repayment reconciles; replay cannot duplicate deductions.
 
 ### HR-PAY-09 — Statutory declarations and calculations
+
 - **Operations:** collect declarations/proofs; verify; configure effective statutory rules; calculate applicable deductions/contributions; report exceptions.
 - **Flow:** employee submits → HR verifies → payroll applies effective rule → reviewer validates.
 - **Rules:** PF, ESI, PT, TDS, labour welfare fund, gratuity, bonus and minimum-wage coverage depends on law, establishment and employee applicability; no universal legal-compliance claim.
 - **Acceptance:** calculation identifies rule version and input basis; unsupported cases flagged; evidence audited.
 
 ### HR-PAY-10 — Payroll-to-Finance posting
+
 - **Operations:** prepare idempotent posting request; validate payroll totals; submit; inspect Finance reference/status; reconcile failures.
-- **Flow:** approved/closed payroll → HR request → Finance validates and creates accounting entry → Finance returns reference → HR reconciles.
+- **Flow:** approved and closed/finalized payroll → HR request → Finance validates and creates accounting entry → Finance returns reference → HR reconciles.
 - **Rules:** HR never writes Finance ledger tables; do not invent accounts, journal rules or endpoints. Current implementation status records the payroll Finance consumer contract as missing.
 - **Acceptance:** no posting before eligible state; duplicate request safe; failure visible; Finance owns accounting persistence.
 
 ### HR-PAY-11 — Disbursement tracking
+
 - **Operations:** prepare authorized bank output; export; import/reconcile payment confirmation; record failed/reissued payments.
 - **Flow:** finalized payroll → payment output → external bank/provider → confirmation/reconciliation.
 - **Rules:** provider not assumed; payroll close, accounting posting and bank settlement are distinct; protect account data.
@@ -1069,42 +1146,49 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.10 Indian statutory and employment compliance
 
 ### HR-CMP-01 — Compliance applicability
+
 - **Operations:** record establishment/registration, jurisdiction, employee group applicability, effective dates and responsible owner.
 - **Flow:** compliance user records applicability → validates evidence/dates → applicable tasks/rules become available.
 - **Rules:** no blanket assumption every statutory scheme applies to every tenant/employee; legal applicability requires review.
 - **Acceptance:** obligation has basis, owner and effective period; missing applicability is visible.
 
 ### HR-CMP-02 — Statutory rule versions
+
 - **Operations:** maintain verified rule versions and effective dates; approve/publish; inspect history.
 - **Flow:** authorized admin enters reviewed rule → validate → publish → payroll uses period-effective version.
 - **Rules:** thresholds/rates from authoritative reviewed source; do not retroactively alter closed payroll.
 - **Acceptance:** calculation records rule version; overlapping active versions prevented or resolved.
 
 ### HR-CMP-03 — PF, ESI, PT, TDS and other applicable deductions
+
 - **Operations:** maintain employee applicability/identifiers; calculate contributions/deductions; review exceptions; generate supported registers/exports.
 - **Flow:** verified inputs + effective rule → calculation → validation → authorized report/export.
 - **Rules:** eligibility, wage definitions, caps, location and establishment coverage are rule-specific; no claim of complete filing/return capability without evidence.
 - **Acceptance:** input/rule traceability; inapplicable employee not charged without rule; exceptions reviewable.
 
 ### HR-CMP-04 — Gratuity, bonus, minimum wage and labour welfare
+
 - **Operations:** maintain service/wage inputs; calculate estimates/obligations where supported; review eligibility; provide settlement/report inputs.
 - **Flow:** history + effective rule → eligibility → calculation/exception → review.
 - **Rules:** estimates are not legally certified; qualifying service/wage/coverage need approved rules.
 - **Acceptance:** output explains inputs/rule; unsupported case flagged.
 
 ### HR-CMP-05 — Compliance and expiry tasks
+
 - **Operations:** run expiry sweep; view/assign due tasks; update status; attach evidence; close/reopen according to approved lifecycle.
 - **Flow:** scan finds due item → create/reconcile task → owner acts → evidence reviewed → task closed.
-- **Rules:** repeat-sweep identity/idempotency and completed-task recurrence require explicit policy; implementation status records this as unresolved.
+- **Rules:** identify an expiry occurrence by tenant, source type, source record and expiry date. Repeated/concurrent sweeps must not duplicate an occurrence or reopen a completed task; a changed expiry date is a new occurrence. Do not invent a recurrence interval.
 - **Acceptance:** first-run task creation remains verified; repeat/concurrent sweeps must not create uncontrolled duplicates; tenant/branch isolation enforced.
 
 ### HR-CMP-06 — Grievances, warnings, discipline and investigations
+
 - **Operations:** register case; assign handler; record chronology/evidence/response/outcome; close; restrict access.
 - **Flow:** restricted intake → case assignment → investigation/review → decision → communication → archive.
 - **Rules:** case-specific least privilege; protect complainant/witness details; company/legal procedure requires approval.
 - **Acceptance:** unauthorized user denied; chronology complete; access/change audited.
 
 ### HR-CMP-07 — Policy acknowledgement and agreements
+
 - **Operations:** publish versioned policy/agreement; target employees; collect acknowledgement; remind; report.
 - **Flow:** HR publishes version → employee receives task → acknowledges or records exception → HR reports.
 - **Rules:** acknowledgement references exact version/time; it is not legal consent where separate consent is required.
@@ -1113,36 +1197,42 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.11 Employee self-service and HR requests
 
 ### HR-ESS-01 — Own profile and employee home
+
 - **Operations:** view own profile, branch, department, manager, employment summary and permitted document links.
 - **Flow:** authenticated user resolves through canonical identity-to-employee link → backend filters to linked employee → returns permitted fields.
 - **Rules:** use separate ESS routes and `ess.*` permissions from generic HR routes and `hr.*` permissions. Resolve ownership only from the authenticated ERP identity-to-employee link; never accept a client-supplied employee ID as ownership proof. ESS availability is configurable by tenant policy, employee category and permissions. Unlinked users fail safely. Employees may see only allowlisted own fields returned by the backend; bank and government identifiers remain masked, compensation is limited to released own statements, and documents require the explicit publication and category policy in Section 21.12. Medical, disciplinary, grievance, investigation and confidential-note data are hidden unless a specific policy and permission allow access.
 - **Acceptance:** API proves own-only access; unlinked and cross-employee attempts denied.
 
 ### HR-ESS-02 — Personal information change requests
+
 - **Operations:** submit permitted changes with reason/evidence; track approval; withdraw if allowed.
 - **Flow:** employee submits → validate linked employee and editable-field policy → review/approval → update master data → notify.
 - **Rules:** ESS permission is distinct from HR-wide employee update; protected identity/bank fields require explicit authorization.
 - **Acceptance:** cannot update another employee; unapproved change does not alter master data.
 
 ### HR-ESS-03 — Leave, attendance and roster self-service
+
 - **Operations:** view own balances/calendar/attendance/roster; submit leave, correction and regularization; track decisions.
 - **Flow:** resolve linked employee → validate policy → invoke existing HR operation → reflect workflow result.
 - **Rules:** own-record filter mandatory; frontend route permission must match backend ESS contract; request and approval rights are separate. Leave records may be downloaded only where an explicitly released document exists; record visibility alone does not publish an attachment.
 - **Acceptance:** test own/other/unlinked user, manager and unauthorized branch cases.
 
 ### HR-ESS-04 — Payslip and compensation self-service
+
 - **Operations:** list and view the authenticated employee's currently released payslips; document download requires the explicit publication policy in Section 21.12 and a bound, authorized file.
 - **Flow:** resolve employee link → select only released payslips from closed payroll runs → return the allowlisted statement and audit the read.
 - **Rules:** `DRAFT`, `FINALIZED` and `WITHDRAWN` remain hidden; no cross-employee or cross-tenant access; no salary-master disclosure. Release is a distinct, audited action and withdrawal hides the slip without deleting history. A released payslip is currently viewable as statement data; no ESS binary-download path is implemented.
 - **Acceptance:** own released payslip succeeds; unreleased, withdrawn, other-employee, unlinked, disabled-HR and unauthorized requests fail safely; release/withdrawal and ESS visibility are verified against PostgreSQL.
 
 ### HR-ESS-05 — Employee service requests
+
 - **Operations:** request employment/salary certificate, ID card, address correction, document copy or HR clarification; attach evidence; track response.
 - **Flow:** categorized request → HR queue/owner → assignment and processing → response/document → closure.
 - **Rules:** category, SLA and approval configurable; request does not itself mutate master/payroll without corresponding authorized operation.
 - **Acceptance:** requester sees own request; assigned HR sees permitted queue; status history retained.
 
 ### HR-ESS-06 — Reimbursement, loan and advance requests
+
 - **Operations:** submit claim/request with evidence; inspect approval and repayment status.
 - **Flow:** employee submits → validate → configured approval → HR/payroll records approved item → owning Finance integration applies.
 - **Rules:** ESS is request surface, not accounting ledger; no self-approval; limits are policy-controlled.
@@ -1151,36 +1241,42 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.12 Performance management
 
 ### HR-PERF-01 — Performance cycle
+
 - **Operations:** create/edit/publish cycle; define eligible population, period, stages, reviewers, deadlines, templates and rating scale.
 - **Flow:** HR configures → validates dates/reviewer policy → publishes → tasks assigned.
 - **Rules:** do not invent reviewer assignment or rating scale; full appraisal policy is unresolved in implementation status.
 - **Acceptance:** eligible population and reviewer assignment deterministic and auditable.
 
 ### HR-PERF-02 — Goals and KPIs
+
 - **Operations:** create goals; assign owner/period/target/measurement/weight where configured; track progress; revise historically.
 - **Flow:** employee/manager proposes → review if configured → active goal → progress updates.
 - **Rules:** formulas/weights configured; goals do not automatically change salary/promotion.
 - **Acceptance:** ownership/period validated; history retained.
 
 ### HR-PERF-03 — Self and manager assessment
+
 - **Operations:** self-assessment; manager assessment; evidence/comments; submit/review/reopen through authorized action.
 - **Flow:** cycle opens → self-review → manager review → calibration if configured → final review.
 - **Rules:** stages/scales/reviewer assignments require policy; generic performance records do not prove complete assessment lifecycle.
 - **Acceptance:** unauthorized reviewer denied; stage history retained; final record immutable except controlled correction.
 
 ### HR-PERF-04 — Peer feedback and calibration
+
 - **Operations:** nominate reviewers; collect feedback; manage visibility; calibrate where policy defines it.
 - **Flow:** nomination → feedback → HR/manager review → calibration → final rating.
 - **Rules:** confidentiality and visibility must be explicit; calibration changes require reason/audit.
 - **Acceptance:** only authorized users see feedback; original ratings retained.
 
 ### HR-PERF-05 — Development and improvement plans
+
 - **Operations:** create development plan/PIP; assign goals, training, mentor and milestones; review progress; close/extend.
 - **Flow:** review outcome → manager/HR creates actions → employee acknowledges → progress review.
 - **Rules:** PIP is sensitive and does not automatically trigger discipline or termination.
 - **Acceptance:** ownership/due dates traceable; restricted access enforced.
 
 ### HR-PERF-06 — Promotion/increment recommendations
+
 - **Operations:** propose promotion/increment; record rationale; route approval; hand off to employee and compensation operations.
 - **Flow:** recommendation → policy/budget review → decision → approved effective-dated change.
 - **Rules:** recommendation is not an actual promotion/salary change.
@@ -1189,36 +1285,42 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.13 Training, skills and certification
 
 ### HR-TRN-01 — Employee skills and skill matrix
+
 - **Operations:** add skill, proficiency, evidence, assessor and date; view matrix by employee/team/branch.
 - **Flow:** record skill → validate/assess → update matrix with history.
 - **Rules:** proficiency scale configured; skill claim is not certification.
 - **Acceptance:** history retained; unverified skills distinguishable.
 
 ### HR-TRN-02 — Training program/catalog
+
 - **Operations:** create/edit/deactivate program; define objectives, duration, category, prerequisites, trainer and certification applicability.
 - **Flow:** coordinator defines → validates metadata → program becomes available.
 - **Rules:** pass threshold, assessment and certificate rules must be explicit; current implementation status flags hard-coded threshold as unapproved.
 - **Acceptance:** inactive program cannot receive new enrolments; policy versioned.
 
 ### HR-TRN-03 — Training batches and enrollment
+
 - **Operations:** create batch/session; set trainer, venue, dates and capacity; enroll/waitlist/cancel employees.
 - **Flow:** create batch from program → validate capacity/dates → enroll → publish schedule.
 - **Rules:** complete batch-creation UI is not currently verified; prevent duplicate enrolment and schedule conflicts.
 - **Acceptance:** capacity/linkage correct; unauthorized branch enrolment denied.
 
 ### HR-TRN-04 — Training attendance and completion
+
 - **Operations:** record attendance, completion evidence and assessment outcome under program policy.
 - **Flow:** employee attends → trainer records attendance → assessment captured → completion calculated from approved criteria.
 - **Rules:** do not treat hard-coded score threshold as policy; score range/pass criteria configured; attendance and pass are distinct where required.
 - **Acceptance:** invalid score rejected; result reproducible; branch authorization enforced.
 
 ### HR-TRN-05 — Certificates and renewal
+
 - **Operations:** issue/verify/revoke/renew certificate; record issuer, issue/expiry dates and evidence; track expiry.
 - **Flow:** eligibility met → authorized issue → expiry task → renewal/revocation recorded.
 - **Rules:** enrollment/completion alone does not imply certificate; program rules govern.
 - **Acceptance:** certificate linked to evidence; expiry tracked; previous certificate history retained.
 
 ### HR-TRN-06 — Training needs and skill gaps
+
 - **Operations:** define role skill requirements; compare verified employee skills; identify gaps; recommend training; report coverage.
 - **Flow:** role requirements + employee matrix → gap analysis → recommendation → manager/HR review.
 - **Rules:** skill levels configured; recommendation does not automatically enroll.
@@ -1227,24 +1329,28 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.14 Engagement, welfare and communication
 
 ### HR-ENG-01 — Announcements
+
 - **Operations:** draft/review/publish/schedule/expire/archive HR notices; target branch/department/group.
 - **Flow:** HR prepares → review if required → publish through shared notification/document channels → track acknowledgement where supported.
 - **Rules:** validate target audience; confidential content excluded from broad notices.
 - **Acceptance:** target restrictions enforced; publication history retained.
 
 ### HR-ENG-02 — Feedback and surveys
+
 - **Operations:** configure survey/audience/period; collect responses; report aggregates; close survey.
 - **Flow:** prepare → publish → employee response → close → authorized analysis.
 - **Rules:** anonymity must be explicit; do not claim anonymous if identity stored; suppress unauthorized individual responses.
 - **Acceptance:** audience and retention match stated survey design.
 
 ### HR-ENG-03 — Recognition and welfare
+
 - **Operations:** create recognition/activity; nominate employee; record reason/date; manage participation.
 - **Flow:** nomination/activity → authorized review → publish/record → report.
 - **Rules:** recognition does not change payroll unless a separate approved incentive is created.
 - **Acceptance:** history auditable; payroll impact explicit and separate.
 
 ### HR-ENG-04 — Grievances and workplace investigations
+
 - **Operations:** submit grievance; acknowledge; assign investigator; record evidence/actions; communicate outcome; close/reopen by policy.
 - **Flow:** restricted intake → case assignment → investigation → decision → communication → retention.
 - **Rules:** case-specific access; protect complainant/witness data; legal/company procedure requires approval.
@@ -1253,36 +1359,42 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.15 Separation and exit management
 
 ### HR-EXT-01 — Resignation
+
 - **Operations:** submit resignation; record requested last day/reason; acknowledge; review/decide; track notice.
 - **Flow:** employee/HR initiates → manager/HR review → configured approval → confirmed exit date → exit checklist.
 - **Rules:** request is not completed exit; date cannot precede joining; status changes only through authorized decision.
 - **Acceptance:** invalid dates rejected; history retained; callback replay safe.
 
 ### HR-EXT-02 — Notice and early release
+
 - **Operations:** calculate notice; request waiver/buyout/early release; approve; record revised last day.
 - **Flow:** accepted resignation → derive notice from terms/policy → exception request → decision → final date.
 - **Rules:** no universal notice duration or deduction; source terms shown.
 - **Acceptance:** waiver authorized/audited; calculation traceable.
 
 ### HR-EXT-03 — Exit checklist, handover and asset recovery
+
 - **Operations:** create checklist; assign manager/IT/asset/HR tasks; record handover; confirm asset return through Asset Management; request access revocation through identity boundary.
 - **Flow:** exit initiated → tasks assigned → owning teams complete → HR reviews outstanding items.
 - **Rules:** HR does not duplicate asset inventory or identity records.
 - **Acceptance:** outstanding items visible; references reconcile; completion audited.
 
 ### HR-EXT-04 — Exit interview
+
 - **Operations:** schedule interview; record feedback/reason; restrict access; report aggregate trends.
 - **Flow:** eligible exit → interview → restricted record → authorized analysis.
 - **Rules:** sensitive feedback excluded from ordinary employee view; participation policy explicit.
 - **Acceptance:** access restricted; aggregate reports do not leak notes.
 
 ### HR-EXT-05 — Full and final settlement
+
 - **Operations:** assemble final salary, attendance, leave, notice, reimbursement, loan, statutory/gratuity/bonus items where applicable; validate, review, approve and finalize.
 - **Flow:** last day confirmed → inputs collected → calculation/exceptions → approval → settlement statement → payroll/Finance handoff.
 - **Rules:** no unapproved deduction; statutory rules require applicability; closed payroll not silently rewritten; Finance owns accounting.
 - **Acceptance:** every line traces to source/rule; blocking inputs prevent finalization; duplicate finalization prevented.
 
 ### HR-EXT-06 — Relieving and experience documents
+
 - **Operations:** prepare template; validate dates; generate draft; approve/sign; store final; provide permitted employee copy.
 - **Flow:** required exit gates satisfied → generate → store → deliver.
 - **Rules:** draft not represented as issued; templates controlled.
@@ -1291,54 +1403,63 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 ## 20.16 HR reporting, analytics and administration
 
 ### HR-RPT-01 — Employee register
+
 - **Operations:** search/filter by branch, department, status, category, manager, position and joining date; export permitted fields.
 - **Flow:** select filters → backend applies tenant/branch and field permissions → return results.
 - **Rules:** salary/bank/identity/case data excluded unless separately authorized; pagination/filtering server-side.
 - **Acceptance:** no cross-scope records; export follows screen permissions.
 
 ### HR-RPT-02 — Headcount, movement and vacancy reports
+
 - **Operations:** as-of headcount; joins/exits/transfers; planned versus actual; vacancy reports.
 - **Flow:** select period/scope → effective-dated records aggregated → authorized drill-down.
 - **Rules:** inclusion rules for active, notice, suspended, contract and temporary categories must be defined; do not double-count.
 - **Acceptance:** reconciles to lifecycle records; as-of behavior explicit.
 
 ### HR-RPT-03 — Attendance, leave, shift and overtime reports
+
 - **Operations:** absenteeism, late/early, missing punches, overtime, leave use, shift coverage and exceptions.
 - **Flow:** select period/branch/team → aggregate authorized records → permitted drill-down.
 - **Rules:** distinguish approved events from draft requests.
 - **Acceptance:** totals reconcile; employee drill-down restricted.
 
 ### HR-RPT-04 — Payroll cost and compensation reports
+
 - **Operations:** payroll register, gross/net, component totals, overtime, deductions and branch/department cost.
 - **Flow:** select identified run state → aggregate authorized payroll data → summary/drill-down.
 - **Rules:** distinguish calculated, approved, closed, posted and paid; payroll visibility restricted.
 - **Acceptance:** totals reconcile to run/payslips; status is not overstated.
 
 ### HR-RPT-05 — Recruitment, performance and training reports
+
 - **Operations:** pipeline, time-to-hire, review completion, training participation and certification status.
 - **Flow:** query source records → apply metric definitions and scope → report.
 - **Rules:** metric numerator/denominator/date basis documented; do not infer missing milestones.
 - **Acceptance:** metrics reproducible; sensitive candidate/review data restricted.
 
 ### HR-RPT-06 — Compliance and employee-relations reports
+
 - **Operations:** due/overdue obligations, document expiry, statutory exceptions and case workload.
 - **Flow:** applicability/task records → filters → authorized report and action.
 - **Rules:** distinguish tracking from legally validated filing; grievance details excluded from broad dashboards.
 - **Acceptance:** counts reconcile; scope enforced; no unsupported compliance claim.
 
 ### HR-ADM-01 — HR policies and catalogs
+
 - **Operations:** maintain employment categories/statuses and attendance, leave, shift, payroll, performance, training and compliance configuration.
 - **Flow:** authorized admin edits → validate dependencies → approval/publication if configured → effective configuration used by new transactions.
 - **Rules:** version/effective-date policy; existing records retain historical basis; no generic hard-coded policy defaults.
 - **Acceptance:** inactive config cannot be newly selected; changes audited.
 
 ### HR-ADM-02 — Workflow and approval configuration
+
 - **Operations:** configure supported HR document profiles using existing Workflow administration; view submissions/decisions in HR.
 - **Flow:** HR submits supported document/version/branch context → Workflow owns tasks/decisions → callback applies HR effect → status reconciled.
 - **Rules:** no parallel approval engine; unsupported document types fail closed; no unsupported policy is described as human approval; recovery limits remain as implementation status documents.
 - **Acceptance:** supported profile has positive, negative, branch-scope, replay and recovery tests.
 
 ### HR-ADM-03 — Audit, retention and privacy
+
 - **Operations:** inspect authorized audit history; use central governance for retention/privacy requests.
 - **Flow:** sensitive operation → central audit metadata → authorized review → retention/privacy process.
 - **Rules:** no separate HR audit store; avoid unnecessary PII/secrets in logs; retention requires approved policy/legal review.
@@ -1346,17 +1467,17 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 
 ## 20.17 Cross-module contracts
 
-| Integration | HR responsibility | System of record / boundary | Rule |
-|---|---|---|---|
-| Identity/access | Employee-user link and access lifecycle request | Platform identity, tenant membership, RBAC and branch access | Employee creation is separate from login |
-| Workflow/BPM | Submit supported HR document and apply callback effect | Canonical Workflow owns definitions/tasks/decisions; HR owns HR records | No second workflow engine |
-| Documents | Employee/candidate/HR document references | Central file/document storage | No parallel file store |
-| Finance | Approved payroll posting request and reconciliation | Finance owns accounting persistence | No direct Finance table writes; payroll consumer contract remains a gap |
-| Asset Management | Asset issue/return request and reference | Asset Management | No duplicate asset inventory |
-| Manufacturing/Projects | Employee/skill/shift/availability references | Owning operational module | HR remains authoritative for employee data |
-| Attendance devices | Device/import events | Integration adapter/provider | Optional integration; replay-safe events |
-| Notifications | HR event and recipient intent | Shared notification framework | Notification is not authoritative transaction |
-| Analytics | HR metric definitions and authorized data | Shared reporting boundary | Reports do not mutate HR source records |
+| Integration            | HR responsibility                                      | System of record / boundary                                             | Rule                                                                    |
+| ---------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Identity/access        | Employee-user link and access lifecycle request        | Platform identity, tenant membership, RBAC and branch access            | Employee creation is separate from login                                |
+| Workflow/BPM           | Submit supported HR document and apply callback effect | Canonical Workflow owns definitions/tasks/decisions; HR owns HR records | No second workflow engine                                               |
+| Documents              | Employee/candidate/HR document references              | Central file/document storage                                           | No parallel file store                                                  |
+| Finance                | Approved payroll posting request and reconciliation    | Finance owns accounting persistence                                     | No direct Finance table writes; payroll consumer contract remains a gap |
+| Asset Management       | Asset issue/return request and reference               | Asset Management                                                        | No duplicate asset inventory                                            |
+| Manufacturing/Projects | Employee/skill/shift/availability references           | Owning operational module                                               | HR remains authoritative for employee data                              |
+| Attendance devices     | Device/import events                                   | Integration adapter/provider                                            | Optional integration; replay-safe events                                |
+| Notifications          | HR event and recipient intent                          | Shared notification framework                                           | Notification is not authoritative transaction                           |
+| Analytics              | HR metric definitions and authorized data              | Shared reporting boundary                                               | Reports do not mutate HR source records                                 |
 
 ## 20.18 Acceptance and release rules
 
@@ -1370,7 +1491,7 @@ A table, service method, API route, navigation item or screen alone does not mak
 6. Browser E2E for representative PostgreSQL-backed end-to-end flows, negative cases and reload/persistence.
 7. Documentation reconciliation after implementation evidence exists.
 
-This architecture document is authoritative for current requirements, status and evidence; the companion implementation-status document is only a pointer. Keep bounded verified slices distinct from the broader target. HR remains PARTIAL. Unresolved implementation or policy boundaries include approval-required recruitment, completion and acceptance of the approved ESS authorization contract, statutory breadth, payroll-to-Finance contract, appraisal policy, training pass/certificate policy and compliance task recurrence. HR-PAY-SAL-01 adopts the fail-closed full-period salary assignment rule recorded in Section 20.9; proration and zero-pay policy remain undefined. HR-INT-WF-01 is recorded as verified in Section 24. This specification does not silently resolve other open decisions.
+This architecture document is authoritative for current requirements, status and evidence; the companion implementation-status document is only a pointer. Keep bounded verified slices distinct from the broader target. HR remains PARTIAL. Unresolved implementation or policy boundaries include approval-required recruitment, completion and acceptance of the approved ESS authorization contract, statutory breadth, payroll-to-Finance contract, appraisal policy, training pass/certificate policy and compliance task assignment/resolution. HR-PAY-SAL-01 adopts the fail-closed full-period salary assignment rule recorded in Section 20.9; proration and zero-pay policy remain undefined, and D-03 blocks payroll calculation pending an approved policy input. HR-INT-WF-01 is recorded as verified in Section 24. This specification does not silently resolve other open decisions.
 
 ## 20.19 Existing implementation preservation checklist
 
@@ -1394,6 +1515,7 @@ Use the implementation-status document and current source/tests to classify each
 ## 20.20 Deferred capabilities and explicit non-goals
 
 Do not add by implication:
+
 - Multiple employing legal entities within one tenant, simultaneous group-company employment or legal-entity-specific payroll.
 - A new HR microservice or separate HR database.
 - A second identity, RBAC, Workflow, document, notification, audit or accounting subsystem.
@@ -1418,6 +1540,7 @@ This section records the business decisions approved during HR product discovery
 All HR processes that require approval shall use the existing canonical Workflow/BPM engine (ADR-0043). HR shall not introduce a second approval engine.
 
 Use a **hybrid approval model**:
+
 - Provide standard approval templates for applicable HR processes.
 - Allow each tenant to customize its approval templates and routing within platform security and workflow constraints.
 - Make approval configuration available per workflow/process, rather than hard-coding a universal approver hierarchy or job title.
@@ -1430,6 +1553,7 @@ Examples such as Employee → Reporting Manager → HR for leave, or Payroll Exe
 ### 21.2 Workflow configuration authority
 
 Workflow configuration permissions shall be configurable:
+
 - The Tenant Administrator controls which users or roles receive or lose HR workflow-configuration permissions.
 - Authorized workflow administrators may create, edit, activate, deactivate and maintain templates only within their granted permissions and scope.
 - Separate permissions should be available for viewing configuration, editing drafts, activating/publishing changes and administering access where supported by the platform's permission model.
@@ -1440,6 +1564,7 @@ Workflow configuration permissions shall be configurable:
 ### 21.3 Approver unavailability, delegation and reassignment
 
 Each workflow may independently configure the following mechanisms:
+
 - **Manual reassignment:** an authorized person can reassign a pending task to another eligible approver.
 - **Automatic escalation:** a pending task can be escalated after its configured elapsed-time threshold.
 - **Temporary delegation:** an approver may delegate to another eligible person for a defined period, subject to the configured delegation authority and scope.
@@ -1449,6 +1574,7 @@ The system must validate that replacement approvers/delegates are active and aut
 ### 21.4 Rejection, correction and resubmission
 
 Rejection behavior is configurable per workflow. A workflow may permit:
+
 - **Final rejection:** close the request as rejected; a new request is required for a subsequent attempt.
 - **Return for correction:** return the request to its requester with approver comments; require correction and explicit resubmission before approval continues.
 
@@ -1457,6 +1583,7 @@ The configuration determines which action(s) are available for each approval ste
 ### 21.5 Self-approval and conflict-of-interest controls
 
 Self-approval rules are configurable per workflow, with a strict default:
+
 - A requester must not approve their own request for leave, expenses/reimbursements, payroll, employee master/employment changes, or other sensitive or financially consequential transactions.
 - A workflow may permit a narrowly defined exception only when an authorized administrator explicitly configures it.
 - Any exception must identify the permitted scope and any compensating higher-level approval required, and must be recorded in the audit trail.
@@ -1467,6 +1594,7 @@ The existing platform/Workflow self-approval protections remain mandatory. A ten
 ### 21.6 Stalled approvals, timeout and fallback
 
 Timeout, escalation and fallback behavior are configurable per workflow. Configuration may define:
+
 - The elapsed time before a reminder or escalation.
 - The escalation destination or next eligible approver.
 - The action when no eligible approver is available.
@@ -1477,6 +1605,7 @@ A timeout must never silently approve a transaction or bypass a required approva
 ### 21.7 HR information access and confidentiality
 
 HR data access shall combine:
+
 1. **Role/permission authorization** — permitted actions such as read, create, update, submit, approve, export and administer.
 2. **Organizational scope** — tenant and authorized branch, department, team and reporting relationships, as applicable to the resource.
 3. **Field/category restrictions** — access to specific classes of information, including personal/contact data, attendance, leave, compensation, bank/payment details, statutory identifiers, performance, employee relations and confidential documents.
@@ -1500,6 +1629,7 @@ Employees may access only their own records unless a separate, explicit authoriz
 ### 21.10 Employee master data ownership
 
 Ownership and maintenance permissions are configurable by employee-information category. For each category, the tenant's authorized configuration shall determine:
+
 - The responsible owner role(s) or user(s), such as HR, manager, employee, payroll or another authorized function.
 - Which actions are allowed (view, create, edit, submit for change, verify, approve and administer).
 - The applicable employee, branch, department or reporting scope.
@@ -1534,7 +1664,6 @@ These approved decisions close the business-policy questions listed above. They 
 - **Implementation gap:** The current `hr_employee_documents` record contains `document_type`, a text `document_reference`, `issued_on`, `expiry_date`, a generic `status` defaulting to `ACTIVE`, and unstructured `metadata`; it has no bound stored-file identifier or explicit publication/revocation lifecycle. The generic `FileStorageService` and metadata repository have no registered HTTP route or HR association/access-policy wiring. The ESS profile has no document list/download route; generic `/hr/employeeDocuments` access requires HR permission. Released payslips are returned as statement data, not downloadable files; leave and attendance ESS reads expose own records but no released-document download contract. Therefore no employee document category is currently enabled for file view/download through ESS. Do not treat `ACTIVE`, Workflow approval, record ownership, or a reference string as publication; do not add fields, permissions, routes, or storage behavior until the existing document/storage contract is defined and verified.
 - ESS permissions do not imply employee-master update authority. Requests do not themselves alter employee master or payroll data; the authorized change/verification/approval path remains in force.
 - Payslip publication is a distinct tenant-authorized operation. A tenant must explicitly configure its separation-of-duties setting before any release operation; an absent policy fails closed rather than assuming a default. Only `hr.payroll.payslip.release` can publish and only `hr.payroll.payslip.withdraw` can withdraw; neither employee self-service, generic HR access nor manager access implies either permission. Release requires a Workflow-approved and closed payroll run and explicit user-to-branch access for the payslip's branch. Tenant Administrators manage those branch grants through tenant membership administration; each grant and revocation is audited, and revocation is effective on the next sensitive action. Branch access is not a PostgreSQL RLS boundary; RLS continues to enforce tenant isolation as required by ADR-0041. The dedicated release history stores immutable statement snapshots and actor, tenant, period, employee, release version, policy version and authorization context. Approved ADR-0044's optional `HR_PAYSLIP_RELEASE` document type, separate explicit release action, and Tenant Administrator control of Workflow configuration are implemented and verified for the bounded path by PostgreSQL CI. The Project Owner has approved replacing the active payslip with a new immutable version for corrections. The current correction operation requires `hr.payslip.update`, a reason, expected version and idempotency key, and is restricted to allowlisted display metadata; it never changes payroll-owned values or mutates/reopens a closed run. Each replacement must pass the release gate independently, and ESS continues showing the prior released version until the replacement is explicitly released. Amount-changing corrections remain unavailable until an authorized payroll-adjustment workflow exists. Migrations `0037_hr_payslip_correction_versions` and `0038_hr_payslip_correction_app_grants` and the backend integration suite passed PostgreSQL CI run [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581) on exact commit `a0579aac4f512466c2072529012ec26f3429342c`; local Flutter workflow tests are not included in that commit.
-
 
 ## 23. Consolidated HR Functional Policy Decisions
 
@@ -1669,6 +1798,39 @@ All Q50–Q53 selections are **D — configurable** by permission, organizationa
 
 Before enabling each process in production, provide validated tenant configuration for applicable rates, thresholds, leave entitlements, attendance rules, salary components, statutory parameters, appraisal scales, training pass criteria, document retention periods and approval profiles. Store these as governed configuration, not unreviewed hard-coded assumptions. Implementation findings, blockers, evidence, and requirement-level completion status are maintained in Section 24 of this same document. No separate implementation-status document is authoritative.
 
+### 23.14 Accepted implementation decisions (2026-12-04)
+
+- **D-01 — Finance posting sequence:** Finance posting is eligible only after payroll is approved and closed/finalized. This specific rule governs over any general lifecycle diagram. It does not define the Finance payload, mapping, idempotency, failure/retry, reversal or reconciliation contract; posting remains blocked until the Finance owner supplies that contract.
+- **D-02 — Compliance expiry occurrences:** use the source record and its expiry date as the occurrence identity. Repeated or concurrent sweeps do not create duplicates or reopen a completed occurrence. A changed expiry date creates a new occurrence. Do not add a recurrence interval.
+- **D-03 — Attendance/proration policy:** payroll must fail closed until an approved, tenant-scoped, versioned attendance/payroll policy and its explicit applicable version are available as payroll input. Do not assume a universal work-minute divisor, zero-attendance treatment or proration formula. Missing/invalid policy or required inputs must block dependent payroll transitions with auditable reasons.
+- **D-04 — Legal-entity catalog:** preserve the existing `legalEntities` schema and data. Keep it read-only or hidden from HR workflows pending a separate usage review; do not add HR workflow dependencies or infer approval for multi-entity employment.
+
+### 23.15 Approved case-level access model
+
+Sensitive grievances, warnings, disciplinary actions, and investigations require
+tenant and branch scope plus a dedicated case permission and an explicit
+case-specific participant assignment for access to case content. Generic HR
+resource permissions and a `sensitive` metadata flag are not authorization.
+Case-manager access to list metadata and manage assignments does not by itself
+grant access to case narratives, responses, evidence, or restricted identity
+details. No administrator receives case-content access automatically.
+
+Assignments identify a participant role and reason, are tenant-bound, and may
+expire or be explicitly revoked. Assignment, reassignment, expiry, revocation,
+and authorized case access must be auditable. Conflicted participants and the
+case subject are denied generic case access; a conflicted participant cannot
+receive another access role. Investigation access is stricter and requires an
+explicit investigator relationship and permission. Readers and editors receive
+only the fields required by their assigned role; lifecycle, decision, and
+assignment fields are not editable through generic CRUD.
+
+Requester, complainant, subject, witness, and referrer disclosures require
+separate, allowlisted operations and must not expose the generic case record.
+Evidence and attachments must use the shared document-storage architecture,
+with case/category authorization checked on each access; HR must not create a
+parallel file store. Case closure, communication, retention, export, and any
+break-glass path remain subject to their governing policies and are not
+implicitly enabled by this access model.
 
 ## 24. Implementation Baseline, Requirement Status and AI Execution Ledger
 
@@ -1714,22 +1876,22 @@ The current overall HR status is **PARTIALLY IMPLEMENTED**. Do not change the ov
 
 ### 24.4 Domain-level implementation ledger
 
-| Domain | Current status | Verified implementation baseline | Remaining work / acceptance boundary |
-|---|---|---|---|
-| Organization structure and workforce planning | PARTIALLY IMPLEMENTED | Organization records, parent references and bounded branch-scope validation exist. | Configurable hierarchy and lifecycle, position/headcount planning, matrix relationships, effective-dated reorganization and complete UI/API acceptance. |
-| Employee master and lifecycle | PARTIALLY IMPLEMENTED | Employee create/read/update paths, lifecycle transitions, transfer, exit/rejoin, history, access eligibility and tenant/branch proofs exist. | Complete category-specific ownership, field-level permissions, effective-dated change requests, configurable direct-vs-approval rules, full employee master UI and acceptance. |
-| Recruitment and onboarding | PARTIALLY IMPLEMENTED | Requisition submission requires an active branch-specific Workflow definition; explicitly approval-disabled definitions can proceed through the shared Workflow engine. Requisition/application creation, screening records, interview scheduling/evaluation, offers, accepted-offer conversion and bounded onboarding acceptance exist. | Recruitment-specific approver task discovery/decision UX, complete recruitment lifecycle, offer authority rules, non-joining outcomes, onboarding checklist/configuration and end-to-end approval acceptance. |
-| Attendance and shifts | PARTIALLY IMPLEMENTED | Punches, attendance corrections/regularization, missing-punch handling, imports, evaluation/finalization and bounded scope tests exist. | Complete shift/calendar policy administration, device integration adapters where selected, cross-midnight rules, overtime policy/approval and full employee/manager/HR acceptance. |
-| Leave and holidays | PARTIALLY IMPLEMENTED | Leave policies, balances, requests, overlap validation, accrual/policy runs, encashment, calendar and bounded workflow replay/Browser E2E exist. | Full policy configuration, holiday interactions, cancellation/return-to-work rules, notification/calendar coverage and full approval acceptance under active configured workflows. |
-| Compensation and payroll | PARTIALLY IMPLEMENTED | Salary structures/assignments, payroll calculation, validation, payslips, approval/close/reversal paths and bounded Browser E2E exist. | Resolve employees without effective salary, statutory breadth and configuration, complete payroll controls, Finance posting contract, disbursement integration and complete payroll acceptance. |
-| ESS and employee requests | PARTIALLY IMPLEMENTED | Separate `/ess/me` and `/hr/*` routes, independent permission namespaces, authenticated identity-to-employee ownership lookup, allowlisted/masked profile data, own-request operations, direct-report manager reads, sensitive-read audit events, and separate Flutter navigation exist. Migrations `0033`–`0038` provide ESS authorization, release history, tenant Workflow configuration, branch grants, and immutable display-only correction versions. Backend CI [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581) passed 34 integration files/55 tests on exact commit `a0579aac4f512466c2072529012ec26f3429342c`. Focused Flutter correction UI tests (14 HR screen tests) and `flutter analyze` pass locally. Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`, including the correction Browser E2E and PostgreSQL integration suite. | Verify direct-report-only scope including indirect-report denial; implement the approved employee document policy only after the HR-to-file binding, explicit publication/revocation lifecycle, category authorization and audit contract are available. No ESS document view/download routes currently exist. |
-| Performance and appraisal | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Performance cycles/goals and persistence/UI entry points exist. | Define reviewer assignment, self/manager/peer assessments, rating scale, review states, calibration, outcome/development-plan lifecycle and acceptance. |
-| Learning, training and certification | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Programs, enrollments and completion paths exist. | Remove hard-coded pass threshold; define program-specific assessment/scoring/certification rules, batch creation, certificate issuance/renewal and acceptance. |
-| Employee relations and engagement | PARTIALLY IMPLEMENTED / UNVERIFIED | Some employee-relations, grievance, warning and investigation resource surfaces exist. | Verify complete confidential lifecycle, restricted field/document access, investigation state transitions, evidence retention and role/scope acceptance. |
-| Separation and final settlement | PARTIALLY IMPLEMENTED | Employee exit, exit records and settlement entry points exist. | Complete configurable separation initiation/approval, notice, exit clearance, mandatory access revocation, Finance contract and full-and-final acceptance. |
-| Compliance and statutory records | PARTIALLY IMPLEMENTED | First-run document/training expiry sweep and scoped task creation have bounded PostgreSQL/Browser evidence. | Idempotent recurrence, task resolution lifecycle, statutory applicability/rules/returns, evidence and compliance acceptance. |
-| HR reporting and analytics | PARTIALLY IMPLEMENTED | Bounded workforce summary and report endpoints exist. | Complete report catalog, configurable report permissions, row/field-level sensitive-data controls, export audit and workforce planning acceptance. |
-| HR administration and policy configuration | PARTIALLY IMPLEMENTED | Catalogs, permissions, tenant-scoped records and workflow integration foundations exist. | Complete governed policy administration, effective dating/versioning, validation, permission delegation, change audit and configuration acceptance. |
+| Domain                                        | Current status                                      | Verified implementation baseline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Remaining work / acceptance boundary                                                                                                                                                                                                                                                                           |
+| --------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organization structure and workforce planning | PARTIALLY IMPLEMENTED                               | Organization records, parent references and bounded branch-scope validation exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Configurable hierarchy and lifecycle, position/headcount planning, matrix relationships, effective-dated reorganization and complete UI/API acceptance.                                                                                                                                                        |
+| Employee master and lifecycle                 | PARTIALLY IMPLEMENTED                               | Employee create/read/update paths, lifecycle transitions, transfer, exit/rejoin, history, access eligibility and tenant/branch proofs exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Complete category-specific ownership, field-level permissions, effective-dated change requests, configurable direct-vs-approval rules, full employee master UI and acceptance.                                                                                                                                 |
+| Recruitment and onboarding                    | PARTIALLY IMPLEMENTED                               | Requisition submission requires an active branch-specific Workflow definition; explicitly approval-disabled definitions can proceed through the shared Workflow engine. Requisition/application creation, screening records, interview scheduling/evaluation, offers, accepted-offer conversion and bounded onboarding acceptance exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Recruitment-specific approver task discovery/decision UX, complete recruitment lifecycle, offer authority rules, non-joining outcomes, onboarding checklist/configuration and end-to-end approval acceptance.                                                                                                  |
+| Attendance and shifts                         | PARTIALLY IMPLEMENTED                               | Punches, attendance corrections/regularization, missing-punch handling, imports, evaluation/finalization and bounded scope tests exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Complete shift/calendar policy administration, device integration adapters where selected, cross-midnight rules, overtime policy/approval and full employee/manager/HR acceptance.                                                                                                                             |
+| Leave and holidays                            | PARTIALLY IMPLEMENTED                               | Leave policies, controlled balance initialization, policy/accrual runs, requests, overlap validation, encashment, calendar and bounded workflow replay/Browser E2E exist. Generic balance and transaction writes are blocked so balances cannot bypass policy or ledger history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Define and implement the controlled adjustment workflow with reason/permission; complete policy configuration, holiday interactions, cancellation/return-to-work rules, notification/calendar coverage and full approval acceptance under active configured workflows.                                         |
+| Compensation and payroll                      | PARTIALLY IMPLEMENTED — D-03 BLOCKED                | Salary structures/assignments and validation remain; payroll calculation, validation pass, submission, approval, statutory calculation and close fail closed because no approved versioned attendance/payroll policy input exists. No payslips are created/replaced by blocked calculations.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Resolve D-03 policy ownership/version/input contract, then complete payroll controls, statutory breadth, Finance posting contract, disbursement integration and full payroll acceptance.                                                                                                                       |
+| ESS and employee requests                     | PARTIALLY IMPLEMENTED                               | Separate `/ess/me` and `/hr/*` routes, independent permission namespaces, authenticated identity-to-employee ownership lookup, allowlisted/masked profile data, own-request operations, direct-report manager reads, sensitive-read audit events, and separate Flutter navigation exist. Migrations `0033`–`0038` provide ESS authorization, release history, tenant Workflow configuration, branch grants, and immutable display-only correction versions. Backend CI [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581) passed 34 integration files/55 tests on exact commit `a0579aac4f512466c2072529012ec26f3429342c`. Focused Flutter correction UI tests (14 HR screen tests) and `flutter analyze` pass locally. Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`, including the correction Browser E2E and PostgreSQL integration suite. | Verify direct-report-only scope including indirect-report denial; implement the approved employee document policy only after the HR-to-file binding, explicit publication/revocation lifecycle, category authorization and audit contract are available. No ESS document view/download routes currently exist. |
+| Performance and appraisal                     | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Performance cycles/goals and persistence/UI entry points exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Define reviewer assignment, self/manager/peer assessments, rating scale, review states, calibration, outcome/development-plan lifecycle and acceptance.                                                                                                                                                        |
+| Learning, training and certification          | BLOCKED — BUSINESS DECISION / PARTIALLY IMPLEMENTED | Programs, enrollments and completion paths exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Remove hard-coded pass threshold; define program-specific assessment/scoring/certification rules, batch creation, certificate issuance/renewal and acceptance.                                                                                                                                                 |
+| Employee relations and engagement             | PARTIALLY IMPLEMENTED / UNVERIFIED                  | Some employee-relations, grievance, warning and investigation resource surfaces exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Verify complete confidential lifecycle, restricted field/document access, investigation state transitions, evidence retention and role/scope acceptance.                                                                                                                                                       |
+| Separation and final settlement               | PARTIALLY IMPLEMENTED                               | Employee exit, exit records and settlement entry points exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Complete configurable separation initiation/approval, notice, exit clearance, mandatory access revocation, Finance contract and full-and-final acceptance.                                                                                                                                                     |
+| Compliance and statutory records              | PARTIALLY IMPLEMENTED                               | First-run document/training expiry sweep and scoped task creation have bounded PostgreSQL/Browser evidence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Idempotent recurrence, task resolution lifecycle, statutory applicability/rules/returns, evidence and compliance acceptance.                                                                                                                                                                                   |
+| HR reporting and analytics                    | PARTIALLY IMPLEMENTED                               | Bounded workforce summary and report endpoints exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Complete report catalog, configurable report permissions, row/field-level sensitive-data controls, export audit and workforce planning acceptance.                                                                                                                                                             |
+| HR administration and policy configuration    | PARTIALLY IMPLEMENTED                               | Catalogs, permissions, tenant-scoped records and workflow integration foundations exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Complete governed policy administration, effective dating/versioning, validation, permission delegation, change audit and configuration acceptance.                                                                                                                                                            |
 
 **Current working-tree frontend validation (local, not CI):** HR numeric form
 fields that previously silently substituted numeric defaults now reject
@@ -1746,16 +1908,75 @@ domain remains partially implemented.
 
 These findings must be tracked against the corresponding feature IDs in Section 20. Do not close them merely by documenting an intended design.
 
-| ID | Priority | Finding | Required resolution and proof |
-|---|---|---|---|
-| HR-INT-FIN-01 | P1 — BLOCKED — PLATFORM CONTRACT | HR stages payroll posting requests in HR-owned `hr_finance_postings`; the Finance posting adapter/contract for payroll is not established by the reviewed implementation. | Finance must define accepted payroll journal payload, account mapping ownership, idempotency key, posting/rejection response, retry, reversal and reconciliation. HR must use that contract and must not write Finance-owned tables. Test success, rejection, retry, duplicate delivery and reversal. |
-| HR-INT-WF-01 | P1 — RESOLVED FOR THE BOUNDED HR SUBMISSION PATH; CI VERIFIED | HR submission and canonical Workflow creation, decision callbacks, and their HR lifecycle effects use the existing shared PostgreSQL UnitOfWork. | Implementation and PostgreSQL proof are recorded below. This is not distributed atomicity across independent databases/services. |
-| HR-ESS-01 | P1 — PARTIALLY IMPLEMENTED | Separate HR/ESS routes, identity-linked own access, field allowlisting/masking, own requests, direct-report manager reads, audit hooks and Flutter navigation are implemented. Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f` applied and verified migrations `0037`/`0038`; PostgreSQL integration passed (34 files / 55 tests, including migration-role fidelity), and all eight configured Browser E2E steps passed. Frontend CI [run 46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717) on the same commit passed formatting, analysis, 107 Flutter tests, and the Web release build. Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`; the PostgreSQL suite and migration-role fidelity passed, and all eight Browser E2E steps passed, including payslip correction/release browser acceptance. The 2026-12-03 user-approved manager scope is direct reports only. The approved employee document policy is not implemented: current records have no stored-file binding or explicit publication/revocation state, and no ESS document endpoint exists. CI migration recovery-manifest validation passed; a separate rollback/recovery rehearsal was not run. | Verify direct-report/indirect-report/tenant/branch authorization; implement category-aware employee document view/download only after storage binding, publication lifecycle, category permissions and audit paths are established. Amount-changing corrections remain blocked pending an authorized payroll-adjustment create/approval contract. Cross-branch release grant/revocation coverage passed Backend CI [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306) on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`. HR remains partial until the full HR-ESS-01 criteria pass. |
-| HR-REC-APP-01 | P1 — PARTIALLY IMPLEMENTED; CORE GUARD VERIFIED; TASK UX / POLICY REMAIN | Requisition submission fails closed without an active branch-specific Workflow definition; an explicit approval-disabled definition can proceed through the shared engine. Flutter submission is permission-gated and reports missing configuration. Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) passed PostgreSQL integration (34 files / 55 tests) and all eight configured Browser E2E steps on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f`. The recruitment browser flow activates an explicit no-approval policy; approval-required recruitment remains unverified. No universal approval hierarchy is inferred. | Complete recruitment-specific approver task discovery/decision UX and approved configurable profile interaction. Current Workflow APIs expose instance listing by document filters and decisions by known instance/task IDs, but no assignee-scoped task inbox; do not use a broad instance list as an inbox. Define task-discovery and cancellation/rejection policy contracts, then test required approval, rejection, cancellation, unauthorized actor, branch/tenant scope, duplicate callback and transaction failure. Keep HR partial. |
-| HR-PAY-SAL-01 | P1 — IMPLEMENTED; POSTGRESQL VERIFIED | Calculation fails closed unless each active employee has exactly one salary assignment covering the entire period; validation records affected employees as blocking errors, and close rechecks assignment validity. Missing, partial-period, and overlapping assignments are checked before payslip replacement; no zero-pay or proration policy is inferred. Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) passed PostgreSQL integration (34 files / 55 tests), including the missing/partial/overlap, no-partial-write, validation, recalculation, and stale-close assertions, and all eight configured Browser E2E steps on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f`. This bounded safeguard does not complete the payroll domain. |
-| HR-PERF-01 | P1 — BLOCKED — BUSINESS DECISION | Full appraisal assessment lifecycle is not implemented/verified; reviewer assignment, rating scale and transitions are not defined. | Define versioned appraisal policy and reviewer lifecycle; implement self/manager/peer flows, authorized review, historical outcomes and development plans; test scope and conflicts. |
-| HR-TRAIN-01 | P1 — BLOCKED — BUSINESS DECISION | `completeTraining` contains a hard-coded pass threshold of 50 and there is no verified complete batch/certificate workflow. | Replace hard-coded threshold with validated per-program assessment policy. Define score bounds, pass criteria, attempts, assessor, completion, certificate issuance/expiry/renewal. Test boundaries and unauthorized actions. |
-| HR-COMP-01 | P2 | Repeated compliance expiry sweeps can create duplicate tasks; source identity and completed-task recurrence behavior are not defined. | Define idempotency/source identity and whether a completed task is reopened or a new recurrence is created. Test repeated/concurrent sweeps and completed/open task behavior. |
+| ID                                            | Priority                                                                     | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Required resolution and proof                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HR-INT-FIN-01                                 | P1 — BLOCKED — PLATFORM CONTRACT                                             | D-01 is accepted: the HR-side posting boundary is eligible only after payroll is approved and CLOSED/finalized. HR currently stages a PENDING request in HR-owned `hr_finance_postings`; it does not transmit to Finance. The Finance posting adapter/contract remains undefined.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Finance must define accepted payroll journal payload, account mapping ownership, idempotency key, posting/rejection response, retry, reversal and reconciliation. HR must use that contract and must not write Finance-owned tables. Test success, rejection, retry, duplicate delivery and reversal.                                                                                                                                                                                                                                                                                                                  |
+| HR-INT-WF-01                                  | P1 — RESOLVED FOR THE BOUNDED HR SUBMISSION PATH; CI VERIFIED                | HR submission and canonical Workflow creation, decision callbacks, and their HR lifecycle effects use the existing shared PostgreSQL UnitOfWork.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Implementation and PostgreSQL proof are recorded below. This is not distributed atomicity across independent databases/services.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| HR-LVE-02                                     | P1 — PARTIALLY IMPLEMENTED; LOCAL POSTGRESQL VERIFIED                        | Balances can be initialized through the controlled service path; generic create/update/delete of balances and generic create/update/delete of ledger transactions are rejected. The local `hr-leave-workflow-idempotency.test.ts` verifies generic-write denial and that approved leave consumes balance through one ledger entry on callback replay.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Define a controlled balance-adjustment operation with reason, permission, and append-only ledger semantics; verify accrual idempotency and carry-forward/expiry policy behavior.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| HR-REC-02 / HR-REC-04                         | P1 — PARTIAL; OPENING ELIGIBILITY IMPLEMENTED, VALIDATION PENDING            | The 2026-12-04 user-approved contract adds a tenant-bound opening link, backfills only unambiguous historical relationships, and requires an approved opening/requisition, publication, activity, acceptance, and an eligible server-time window for new applications. Existing date-only windows use organization-local day boundaries; timestamp windows are stored in UTC and displayed in organization timezone. Closing/deactivation preserves submitted applications.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Complete migration 0041 and add service/database enforcement, Workflow approval, UI, and regression coverage. Keep historical ambiguous links visible for reconciliation; keep this requirement partial until PostgreSQL and browser validation pass.                                                                                                                                                                                                                                                                                                                                                                  |
+| HR-ESS-01                                     | P1 — PARTIALLY IMPLEMENTED                                                   | Separate HR/ESS routes, identity-linked own access, field allowlisting/masking, own requests, direct-report manager reads, audit hooks and Flutter navigation are implemented. Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f` applied and verified migrations `0037`/`0038`; PostgreSQL integration passed (34 files / 55 tests, including migration-role fidelity), and all eight configured Browser E2E steps passed. Frontend CI [run 46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717) on the same commit passed formatting, analysis, 107 Flutter tests, and the Web release build. Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`; the PostgreSQL suite and migration-role fidelity passed, and all eight Browser E2E steps passed, including payslip correction/release browser acceptance. The 2026-12-03 user-approved manager scope is direct reports only. The approved employee document policy is not implemented: current records have no stored-file binding or explicit publication/revocation state, and no ESS document endpoint exists. CI migration recovery-manifest validation passed; a separate rollback/recovery rehearsal was not run. | Verify direct-report/indirect-report/tenant/branch authorization; implement category-aware employee document view/download only after storage binding, publication lifecycle, category permissions and audit paths are established. Amount-changing corrections remain blocked pending an authorized payroll-adjustment create/approval contract. Cross-branch release grant/revocation coverage passed Backend CI [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306) on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`. HR remains partial until the full HR-ESS-01 criteria pass. |
+| HR-REC-APP-01                                 | P1 — PARTIALLY IMPLEMENTED; CORE GUARD VERIFIED; TASK UX / POLICY REMAIN     | Requisition submission fails closed without an active branch-specific Workflow definition; an explicit approval-disabled definition can proceed through the shared engine. Flutter submission is permission-gated and reports missing configuration. Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) passed PostgreSQL integration (34 files / 55 tests) and all eight configured Browser E2E steps on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f`. The recruitment browser flow activates an explicit no-approval policy; approval-required recruitment remains unverified. No universal approval hierarchy is inferred.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Complete recruitment-specific approver task discovery/decision UX and approved configurable profile interaction. Current Workflow APIs expose instance listing by document filters and decisions by known instance/task IDs, but no assignee-scoped task inbox; do not use a broad instance list as an inbox. Define task-discovery and cancellation/rejection policy contracts, then test required approval, rejection, cancellation, unauthorized actor, branch/tenant scope, duplicate callback and transaction failure. Keep HR partial.                                                                           |
+| HR-PAY-SAL-01                                 | P1 — PARTIALLY IMPLEMENTED; D-03 BLOCKED                                     | Payroll validation still records employee-specific missing, partial-period, and overlapping salary assignments. Calculation and closure now fail earlier under D-03 because no approved, versioned attendance/payroll policy is available; salary-specific calculation and stale-close assertions therefore remain unverified in the current worktree. No inferred proration or zero-pay behavior is used.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | After the D-03 policy contract is approved and implemented, restore focused missing/partial/overlap calculation and stale-close verification without weakening the current fail-closed gate.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| HR-PERF-01                                    | P1 — BLOCKED — BUSINESS DECISION                                             | Full appraisal assessment lifecycle is not implemented/verified; reviewer assignment, rating scale and transitions are not defined.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Define versioned appraisal policy and reviewer lifecycle; implement self/manager/peer flows, authorized review, historical outcomes and development plans; test scope and conflicts.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| HR-TRAIN-01                                   | P1 — BLOCKED — BUSINESS DECISION                                             | `completeTraining` contains a hard-coded pass threshold of 50 and there is no verified complete batch/certificate workflow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Replace hard-coded threshold with validated per-program assessment policy. Define score bounds, pass criteria, attempts, assessor, completion, certificate issuance/expiry/renewal. Test boundaries and unauthorized actions.                                                                                                                                                                                                                                                                                                                                                                                          |
+| HR-EMP-10                                     | P0 — IMPLEMENTED — LOCAL POSTGRESQL VERIFIED                                 | Access suspension, revocation and restoration change only the employee's tenant user, tenant membership, tenant login identifiers and tenant sessions; membership security versions advance, and employee exit does not disable the global identity. The local `hr-domain-lifecycle.test.ts` PostgreSQL test resolves two tenant contexts for one identity and verifies the sibling context survives revoke, restore, suspension and exit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Retain CI coverage and verify tenant-membership restoration and session revocation under the production migration role.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| HR-REC-06                                     | P0 — PARTIALLY IMPLEMENTED                                                   | Backend create/update validation rejects non-finite interview evaluation scores. The recruitment Browser E2E now submits `NaN` and asserts the existing inline finite-number validation message; it also checks that no evaluation is persisted. The previous assertion waited for a snackbar that the form validator prevents from being reached. Reviewer assignment/authorization and configured score bounds remain unimplemented because the interview schema has no authoritative assignment or scale contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Validate the E2E change; establish the interviewer assignment and tenant-configured score-scale contract before implementing reviewer authorization or bounds.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| HR-CMP-05                                     | P2 — IMPLEMENTED — LOCAL POSTGRESQL VERIFIED                                 | Accepted D-02 uses source type, source ID and expiry date as occurrence identity, with a unique index and transactional `ON CONFLICT DO NOTHING`; repeated/concurrent sweeps do not duplicate or reopen a completed occurrence, and changed expiry creates a distinct task. Migration `0039_hr_compliance_expiry_occurrences.sql` is applied on the configured dedicated local integration target. `hr-domain-lifecycle.test.ts` passed locally with the repeated/completed/changed-expiry cases.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Retain occurrence identity and tenant/branch evidence in CI; task assignment/resolution workflow remains incomplete.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| HR-ENG-04 / HR-CMP-06 / HR-ADM-03             | PARTIALLY IMPLEMENTED — LOCAL POSTGRESQL SLICE VERIFIED                      | Additive migration `0040_hr_case_access_control.sql` adds tenant-RLS participant assignments and case permissions. Backend list/detail/create/update enforce branch-scoped permissions, participant roles, conflict/subject denial, projections and field allowlists; assignment/reassignment/revocation and access events are audited, and generic case deletion is blocked. Migrations `0039` and `0040` are applied on the configured dedicated local integration target; the focused `hr-domain-lifecycle.test.ts` passed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Separate requester/subject disclosure, complete investigation/decision/closure workflows, evidence/document authorization through shared storage, retention/export and any approved break-glass path remain incomplete. Keep these requirements partial.                                                                                                                                                                                                                                                                                                                                                               |
+| HR-PAY-03 / HR-PAY-04 / HR-PAY-05 / HR-PAY-06 | PARTIAL — D-03 POLICY CONTRACT BLOCKER; FAIL-CLOSED PATH POSTGRESQL VERIFIED | No approved tenant-scoped, versioned attendance/payroll policy schema or explicit run-version input exists. Calculation, validation, payroll submission/approval, statutory calculation and close now fail closed; missing policy creates a blocking validation result and immutable audit event. Generic updates cannot set validation status or calculated totals, and no payslips are created/replaced. The local PostgreSQL lifecycle, module-proof, workflow-replay and leave-idempotency integration tests passed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Obtain the approved policy ownership, version/effective-date contract, required attendance/payroll inputs and applicable-version selection. Then implement the configuration/input path and restore successful payroll calculation/finalization tests. Do not invent formulas, zero-attendance behavior or statutory rates.                                                                                                                                                                                                                                                                                            |
+| D-04 — legal-entity catalog                   | IMPLEMENTED — UNVERIFIED                                                     | The existing `legalEntities` catalog remains in place and generic HR create/update are now blocked; no new workflow dependency is introduced.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Run the focused unit checks and review other HR workflow entry points for catalog writes before treating the catalog as read-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+
+**Current local worktree validation update — 2026-12-04 (supersedes earlier
+validation-pending notes for the slices below):**
+
+- **HR-REC-02 / HR-REC-04 — PARTIALLY IMPLEMENTED; opening/application slice
+  locally PostgreSQL-verified.** The canonical integration setup applied
+  migration `0041_hr_job_opening_application_eligibility.sql` to the authorized
+  `newerp_test` target with migrations enabled. `hr-domain-lifecycle.test.ts`
+  and `hr-authorization-proof.test.ts` passed; the lifecycle test also asserts
+  that a newly persisted application references its selected opening and
+  derives `requisition_id` from that opening. The tests cover approved/opening
+  eligibility, configured windows, closed-opening preservation, and
+  cross-tenant rejection. Legacy ambiguous/unresolved rows still require
+  reconciliation, and browser acceptance remains unverified.
+- **HR-ENG-04 / HR-CMP-06 / HR-ADM-03 — PARTIALLY IMPLEMENTED; case-access
+  slice locally PostgreSQL-verified.** Migration `0040_hr_case_access_control.sql`
+  was applied by the same harness. The lifecycle and authorization proofs pass
+  for assigned case access, conflict denial/revocation, audited access, tenant
+  and branch boundaries, and tenant RLS. Requester/subject disclosures,
+  complete investigation decisions/closure, shared-file evidence access,
+  retention/export, and break-glass policy remain incomplete.
+- **HR-EMP-08 / HR-EMP-10 — lifecycle safeguards locally PostgreSQL-verified.**
+  `hr-domain-lifecycle.test.ts` rejects rejoining before the prior exit date
+  and verifies that employee access suspension/revocation/restoration affects
+  only the tenant membership and preserves the identity's sibling context.
+  Complete lifecycle and employer-specific history requirements remain partial.
+- **HR-ESS-01 — PARTIALLY IMPLEMENTED; manager-scope slice locally
+  PostgreSQL-verified.** `hr-ess-authorization.test.ts` passes with a direct
+  report and an indirect report; only the direct report is returned and
+  accessible. The existing identity-linked own-record, field filtering,
+  permission, branch and audit checks also pass. Employee document binding,
+  explicit publication/revocation, category-authorized downloads and
+  binary-payslip delivery remain blocked on the shared document-storage
+  contract; this does not complete HR-ESS-01.
+- **HR-CMP-05 — expiry-occurrence slice remains IMPLEMENTED — LOCAL
+  POSTGRESQL VERIFIED.** The focused lifecycle test passed against migration
+  `0039_hr_compliance_expiry_occurrences.sql`; complete task assignment and
+  resolution are still missing.
+- **HR-PAY-03 / HR-PAY-04 / HR-PAY-05 / HR-PAY-06 — fail-closed path locally
+  PostgreSQL-verified; business operations remain PARTIAL/BLOCKED.** The
+  lifecycle, module-proof, workflow-replay and leave-idempotency tests pass.
+  Successful calculation/approval/close still requires the approved
+  tenant-scoped, versioned attendance/payroll policy and explicit applicable
+  version. No payroll formula or statutory value was introduced.
+- `hr-module-proof.test.ts`, `hr-workflow-replay.test.ts`,
+  `hr-leave-workflow-idempotency.test.ts`, and `tenant-rls.test.ts` each pass
+  through the canonical local harness. Backend typecheck, lint, format check,
+  build, migration recovery (42 entries), and all 414 unit tests pass; focused
+  Flutter HR screen/service tests (23), Flutter analysis, and web release
+  build pass. Browser E2E and CI have not run against this uncommitted
+  worktree; HR-REC-06's updated finite-score browser assertion therefore
+  remains unverified.
 
 **HR-INT-WF-01 implementation and validation evidence (2026-12-02):** HR
 submission runs record lookup/reconciliation, Workflow instance/task creation,

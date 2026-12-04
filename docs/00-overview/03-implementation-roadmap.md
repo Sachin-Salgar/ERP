@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-03 (core-only entitlements, Workflow permission grouping and source-module isolation, HR Browser E2E isolation, OpenSSL remediation, HR-INT-WF-01 transaction/recovery, ADR-0044 payslip correction/release integration, HR-PAY-SAL-01 PostgreSQL verification, HR-REC-APP-01 fail-closed Workflow verification, HR-ESS-01 payslip correction Browser E2E, and approved manager/document visibility policy; Backend CI verified through commit `d087f009237e85131658fdc7143a8382aa980ac8`)
+**Last reconciled:** 2026-12-04 (HR D-01–D-04 decisions recorded; migrations 0039–0041 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report and rejoin-chronology proofs passed locally; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -45,8 +45,9 @@ validated. The approved Workflow/BPM foundation is implemented through the
 bounded Procurement Purchase Order integration and the HR/Sales document
 profiles authorized by ADR-0043. HR workflow requester self-approval,
 Workflow read-permission alignment, and HR-E2E-10 payroll close acceptance are
-verified; HR-E2E-09 is blocked by the missing recruitment approval-policy/
-task-UX contract. The 2026-12-02 branch audit found that Workflow permissions
+verified; the user-approved application-to-opening policy is implemented and
+locally PostgreSQL-verified, while HR-E2E-09 remains partial because
+approval-required recruitment task UX is incomplete. The 2026-12-02 branch audit found that Workflow permissions
 were grouped under Core despite a distinct non-core Workflow module; migration
 0029 and regression assertions correct the grouping. The selected new-tenant
 default is to enable only catalog modules marked `is_core=true`; optional
@@ -69,9 +70,10 @@ and policy review when `is_core` changes. A unit regression also verifies that
 ordinary module management rejects disabling a core module. Tenant module
 management now writes through the existing executor connection while retaining
 the authenticated tenant RLS context; an absent optional entitlement can be
-explicitly enabled, and disabling updates only an existing grant. Local quality,
-typecheck, 249 unit tests, build, and migration-recovery verification pass;
-local PostgreSQL integration is not configured. Backend CI
+explicitly enabled, and disabling updates only an existing grant. At that
+earlier 2026-12-02 checkpoint, local quality, typecheck, 249 unit tests, build,
+and migration-recovery verification passed; local PostgreSQL integration was
+not configured. Backend CI
 [run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
 passed on `a599e78b844f9d3edfae77d05e72e8da4156327a`: quality/typecheck/unit/
 build/Docker, both dependency audits, PostgreSQL 18 integration (31/31 files,
@@ -213,7 +215,55 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Current branch update — 2026-12-02 (HR-PAY-SAL-01 PostgreSQL-verified; HR-REC-APP-01 core safeguard CI-verified):**
+**Current branch update — 2026-12-04 (D-03 fail-closed implementation and local PostgreSQL verification):**
+No approved tenant-scoped, versioned attendance/payroll policy schema or
+explicit applicable-version input exists. Payroll calculation, validation,
+submission, approval, statutory calculation and close now fail closed; the
+missing-policy reason is persisted in payroll validation results and immutable
+audit events. Generic HR updates cannot set payroll validation status or
+calculated totals, and calculation creates/replaces no payslips. The
+authorized dedicated local PostgreSQL integration tests verify those guards,
+case access, employee-context revocation and compliance-expiry idempotency;
+migrations `0039` and `0040` are applied on that target. Generic leave-balance
+and transaction writes are also blocked; the controlled initialization,
+accrual, approved-leave and encashment paths remain responsible for ledgered
+changes. The configured
+policy's ownership, version/effective-date rules, attendance inputs and
+calculation behavior remain a genuine external policy contract; do not infer
+or implement formulas until approved. HR-PAY-SAL-01 is partial while this
+earlier gate blocks salary-specific calculation and close verification.
+The current worktree's `hr-ess-authorization.test.ts` also passes on the
+verified local integration target; focused Flutter HR screen/service tests
+(23 tests) and `flutter analyze` pass. This does not resolve the approved
+employee-document or binary-payslip gap: no HR document download is enabled
+because there is no bound file/publication lifecycle. No Browser E2E or CI run
+covers the current uncommitted worktree.
+
+**Current continuation update — 2026-12-04 (authorized local validation):**
+The integration configuration was confirmed in sanitized form as local mode,
+targeting `newerp_test`, with migrations enabled; the canonical integration
+setup applied pending migrations `0039`–`0041`. No development database,
+standalone migration command, alternate environment file, or database
+provisioning was used. The following focused PostgreSQL-backed tests passed:
+`hr-domain-lifecycle.test.ts` (rerun after adding an assertion that the
+persisted application references the selected opening and derives its
+requisition), `hr-authorization-proof.test.ts`,
+`hr-ess-authorization.test.ts`, `hr-module-proof.test.ts`,
+`hr-workflow-replay.test.ts`, `hr-leave-workflow-idempotency.test.ts`, and
+`tenant-rls.test.ts`. These verify the opening eligibility/link, case access,
+context-specific employee access and rejoin chronology, direct-versus-indirect
+manager scope, compliance expiry occurrence idempotency, payroll fail-closed
+behavior, HR optional-module behavior, workflow replay and tenant RLS slices.
+
+Backend typecheck, lint, formatting, build, migration-recovery verification
+(42 migration records), and all 414 unit tests pass. Focused Flutter HR
+screen/service tests (23), `flutter analyze`, and the Flutter Web release
+build pass. No Browser E2E or CI run validates the current uncommitted
+worktree. HR-REC-06 remains unverified in a browser; HR-REC-02/04, HR-ESS-01,
+case access, and D-03 remain partial for the outstanding lifecycle, document,
+policy, and external-contract gaps recorded in the HR specification.
+
+**Historical branch update — 2026-12-02 (HR-PAY-SAL-01 PostgreSQL-verified; HR-REC-APP-01 core safeguard CI-verified):**
 Payroll calculation now rejects an active employee unless exactly one salary
 assignment covers the complete payroll period. Missing, partial-period, and
 overlapping assignments are reported before existing payslips are replaced;
@@ -243,7 +293,7 @@ Rejection/cancellation policy and task-discovery contracts remain unresolved;
 no approval hierarchy or policy has been invented.
 
 **Next implementation:** Continue with independent, documented HR gaps while
-keeping HR-REC-APP-01 partial. Approval-required recruitment acceptance needs
+keeping HR-REC-APP-01 and D-03 payroll work partial. Approval-required recruitment acceptance needs
 an authorized task-discovery/decision surface and defined rejection,
 cancellation, and approver-policy contracts before it can be claimed complete.
 
@@ -401,17 +451,17 @@ project governance; no Board approval or unanimity is claimed.
 
 **ADR-0044 implementation checklist (audited 2026-12-02):**
 
-| ADR-0044 criterion | Status | Evidence and remaining work |
-|---|---|---|
-| 1. Governance approval before integration | **APPROVED** | ADR-0044 is Approved by the Project Owner. |
-| 2. No additional approval by default; optional branch workflow | **IMPLEMENTED — VERIFIED** | PostgreSQL integration verifies the default path and tenant-configured `HR_PAYSLIP_RELEASE` through the shared profile map and authenticated tenant/branch Workflow configuration permission `workflow.configuration.manage`; exact-commit CI passed. |
-| 3. Payroll approval and closure prerequisites | **IMPLEMENTED — VERIFIED** | PostgreSQL integration and Browser E2E verify payroll approval/closure gates; release rejects an ineligible payroll run. |
-| 4. Separate release action and permission | **IMPLEMENTED — VERIFIED** | Workflow callbacks validate eligibility and pinned version without publishing. PostgreSQL integration verifies explicit release after approval, required `hr.payroll.payslip.release`, and denial when an approver lacks that permission. |
-| 5. Separate withdrawal authorization/history | **IMPLEMENTED — VERIFIED** | PostgreSQL integration verifies independent withdrawal authorization and append-only release/withdrawal history. |
-| 6. Version-specific correction/reissue release | **BACKEND POSTGRESQL + FLUTTER CI + CORRECTION BROWSER VERIFIED; FINANCIAL ADJUSTMENT BLOCKED** | Migrations `0037_hr_payslip_correction_versions` and `0038_hr_payslip_correction_app_grants` and immutable, reasoned, idempotent display-only replacement versions passed PostgreSQL integration CI run [46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825), 34 files/55 tests, on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f`; the test suite includes the fresh-database migration-role fidelity test. A corrected version requires its own version-pinned Workflow gate and explicit release, and ESS retains the prior released version until then. Frontend CI run [46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717) on the same commit passed 107 Flutter tests, analyzer, formatting and Web release build. Payslip correction/release Browser E2E passed in Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`, including pending-version visibility, unchanged amounts, explicit release and retained history. Amount/calculation changes remain blocked until an authorized payroll-adjustment create/approval path exists. |
-| 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **IMPLEMENTED — VERIFIED** | Existing PostgreSQL integration verifies tenant authorization/isolation, permission revocation, audit/history, idempotency/replay, concurrency, and exact Workflow document-version pinning. Cross-branch grant/revocation, tenant-RLS proof, and migration `0036_user_branch_access_multi_branch` passed Backend CI [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306) on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`. RLS remains tenant-only; branch isolation is application-enforced under ADR-0041. |
-| 8. Required security, replay, concurrency and PostgreSQL tests | **BACKEND POSTGRESQL + FLUTTER CI + CORRECTION BROWSER ACCEPTANCE VERIFIED** | Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f` passed PostgreSQL integration (34 files/55 tests), including correction authorization, idempotent retries, competing requests, amount-field rejection, immutable version records, tenant RLS, configured approval before explicit release, permission revocation and ESS visibility. Frontend CI [run 46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717) passed 107 Flutter tests on the same commit. Payslip correction/release Browser E2E, the PostgreSQL suite and migration-role fidelity passed Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`. |
-| 9. Additive migration, recovery and rollback | **PARTIAL — MIGRATIONS 0035–0038 VERIFIED; EXPLICIT RECOVERY EXERCISE NOT RUN** | Migrations `0035`–`0038` passed PostgreSQL integration CI; migrations `0037`/`0038` also ran through the fresh-database production-equivalent migration-role test in run [46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825). CI's migration recovery-manifest validation passed. A separate rollback/recovery rehearsal was not run and must not be inferred; no destructive rollback was attempted. No document-profile migration is needed. |
+| ADR-0044 criterion                                                         | Status                                                                                          | Evidence and remaining work                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Governance approval before integration                                  | **APPROVED**                                                                                    | ADR-0044 is Approved by the Project Owner.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2. No additional approval by default; optional branch workflow             | **IMPLEMENTED — VERIFIED**                                                                      | PostgreSQL integration verifies the default path and tenant-configured `HR_PAYSLIP_RELEASE` through the shared profile map and authenticated tenant/branch Workflow configuration permission `workflow.configuration.manage`; exact-commit CI passed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 3. Payroll approval and closure prerequisites                              | **IMPLEMENTED — VERIFIED**                                                                      | PostgreSQL integration and Browser E2E verify payroll approval/closure gates; release rejects an ineligible payroll run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 4. Separate release action and permission                                  | **IMPLEMENTED — VERIFIED**                                                                      | Workflow callbacks validate eligibility and pinned version without publishing. PostgreSQL integration verifies explicit release after approval, required `hr.payroll.payslip.release`, and denial when an approver lacks that permission.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 5. Separate withdrawal authorization/history                               | **IMPLEMENTED — VERIFIED**                                                                      | PostgreSQL integration verifies independent withdrawal authorization and append-only release/withdrawal history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 6. Version-specific correction/reissue release                             | **BACKEND POSTGRESQL + FLUTTER CI + CORRECTION BROWSER VERIFIED; FINANCIAL ADJUSTMENT BLOCKED** | Migrations `0037_hr_payslip_correction_versions` and `0038_hr_payslip_correction_app_grants` and immutable, reasoned, idempotent display-only replacement versions passed PostgreSQL integration CI run [46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825), 34 files/55 tests, on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f`; the test suite includes the fresh-database migration-role fidelity test. A corrected version requires its own version-pinned Workflow gate and explicit release, and ESS retains the prior released version until then. Frontend CI run [46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717) on the same commit passed 107 Flutter tests, analyzer, formatting and Web release build. Payslip correction/release Browser E2E passed in Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`, including pending-version visibility, unchanged amounts, explicit release and retained history. Amount/calculation changes remain blocked until an authorized payroll-adjustment create/approval path exists. |
+| 7. Authorization, tenant/branch scope, audit, idempotency, version pinning | **IMPLEMENTED — VERIFIED**                                                                      | Existing PostgreSQL integration verifies tenant authorization/isolation, permission revocation, audit/history, idempotency/replay, concurrency, and exact Workflow document-version pinning. Cross-branch grant/revocation, tenant-RLS proof, and migration `0036_user_branch_access_multi_branch` passed Backend CI [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306) on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`. RLS remains tenant-only; branch isolation is application-enforced under ADR-0041.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 8. Required security, replay, concurrency and PostgreSQL tests             | **BACKEND POSTGRESQL + FLUTTER CI + CORRECTION BROWSER ACCEPTANCE VERIFIED**                    | Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f` passed PostgreSQL integration (34 files/55 tests), including correction authorization, idempotent retries, competing requests, amount-field rejection, immutable version records, tenant RLS, configured approval before explicit release, permission revocation and ESS visibility. Frontend CI [run 46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717) passed 107 Flutter tests on the same commit. Payslip correction/release Browser E2E, the PostgreSQL suite and migration-role fidelity passed Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`.                                                                                                                                                                                                                                                                                                                                                             |
+| 9. Additive migration, recovery and rollback                               | **PARTIAL — MIGRATIONS 0035–0038 VERIFIED; EXPLICIT RECOVERY EXERCISE NOT RUN**                 | Migrations `0035`–`0038` passed PostgreSQL integration CI; migrations `0037`/`0038` also ran through the fresh-database production-equivalent migration-role test in run [46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825). CI's migration recovery-manifest validation passed. A separate rollback/recovery rehearsal was not run and must not be inferred; no destructive rollback was attempted. No document-profile migration is needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 **Local validation evidence (2026-12-02):** Backend typecheck, lint, build,
 unit tests (254 tests), migration recovery metadata verification, Docker image
@@ -445,26 +495,40 @@ sweep tenant and branch scope — is verified in Backend CI
 [run 46777892002](https://github.com/Sachin-Salgar/ERP/actions/runs/46777892002)
 on commit `118718f1fc701f48569bec7189ce411f5f823b87`. Local PostgreSQL
 integration execution was unavailable because `TEST_DATABASE_URL` is not
-configured; CI ran the proof against its isolated test database. Neither slice
-defines duplicate-sweep or task-resolution semantics or claims statutory/legal
-compliance.
+configured; CI ran the proof against its isolated test database. D-02 now
+defines expiry-occurrence identity and completion behavior; migration `0039`,
+transactional conflict handling, and repeated/concurrent/changed-expiry
+regression coverage are in the worktree pending PostgreSQL CI. Task-resolution
+workflow and statutory/legal compliance remain unverified.
 
-**Next implementation gate:** HR-INT-WF-01 is completed and CI-verified.
-HR-ESS-01 is the current ordered slice under the approved authorization and
-field-visibility decisions; finish and verify its remaining acceptance
-criteria before advancing. Continue with the remaining ordered HR backlog only
-when its required decisions are established for
-approval-required recruitment (HR-E2E-09), appraisal lifecycle (HR-PERF-01),
-training assessment and certification (HR-TRAIN-01), compliance recurrence
-(HR-COMP-01), and Finance payroll posting (HR-FIN-01). Until then, keep HR
-PARTIAL and do not infer policy, authorization, event, or accounting behavior.
+**Historical implementation gate — 2026-12-04, before authorized local PostgreSQL validation:** HR-INT-WF-01 is completed and CI-verified. The
+2026-12-04 execution slice also addressed HR-EMP-10 context-specific access,
+the HR-REC-06 finite-score Browser E2E failure, D-02 compliance occurrence
+idempotency, and D-04 legal-entity catalog safety; these changes still require
+CI verification. The user-approved case-level access policy is recorded in
+Section 23.15. Its migration `0040_hr_case_access_control.sql`, backend
+authorization/assignment paths, and focused regression coverage are now in
+progress. Safe local validation now passes: `pnpm run typecheck`,
+`pnpm run lint`, `pnpm run format:check`, `pnpm run build`,
+`pnpm run test:unit` (67 files/413 tests), `pnpm run db:verify-recovery`
+(41 migrations), and `git diff --check`. The new PostgreSQL authorization,
+RLS, migration-application and concurrency cases have not run; local database
+operations remain unauthorized, so this slice is not verified. Obtain
+PostgreSQL CI evidence before treating HR-ENG-04/HR-CMP-06/HR-ADM-03 as
+anything beyond PARTIAL. After that P0 slice is validated, resume HR-ESS-01
+under its approved authorization and field-visibility decisions.
+Approval-required recruitment (HR-E2E-09), appraisal lifecycle (HR-PERF-01),
+training assessment and certification (HR-TRAIN-01), and Finance payroll
+posting (HR-INT-FIN-01) remain blocked by their documented policy or platform
+contracts. Keep HR PARTIAL and do not infer policy, authorization, event, or
+accounting behavior.
 
 HR-BIZ-01 audit evidence: performance has cycle/goal entry points but no
 verified assessment lifecycle; training has program/enrollment/completion
 surfaces but batch creation is not exposed and assessment/certificate rules
-are not authoritative; compliance generates expiry tasks but task resolution
-is unverified and repeated sweeps can create duplicate tasks; ESS is partially
-implemented under the approved HR-ESS-01 decisions, with the bounded payslip
+are not authoritative; compliance occurrence idempotency is implemented but
+awaits PostgreSQL validation, and task resolution remains unverified; ESS is
+partially implemented under the approved HR-ESS-01 decisions, with the bounded payslip
 release path and correction/reissue browser acceptance verified by CI.
 Cross-branch grant/revocation coverage passed Backend CI
 [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306).
@@ -472,9 +536,10 @@ The direct-report-only manager scope is now explicit; add regression proof for
 direct versus indirect reports. Employee document policy is approved, but
 document/file binding, publication lifecycle and category authorization are
 not implemented. Active-policy recruitment remains blocked by HR-E2E-09. The
-compliance duplicate/reopen semantics, appraisal transitions,
-training pass/certificate rules, and ESS/recruitment authorization contracts
-need authoritative decisions before implementation. Do not invent these rules.
+accepted compliance duplicate/reopen semantics are recorded in the HR
+architecture; appraisal transitions, training pass/certificate rules, and
+ESS/recruitment authorization contracts still need authoritative decisions
+before implementation. Do not invent these rules.
 
 **HR-E2E-09 — Approval-required recruitment acceptance (BLOCKED):**
 ADR-0043 authorizes the recruitment document type and configurable required
@@ -705,6 +770,37 @@ Audit findings:
 - **Migration impact:** none.
 - **Remaining:** recruitment screening, interviews, offers, onboarding, and
   approval-required workflow acceptance are not covered by this slice.
+
+### HR-REC-02 / HR-REC-04 — Opening-to-application eligibility (partial)
+
+- **Approved contract:** each new application selects one specific opening;
+  its requisition is derived from that opening. Only uniquely matched legacy
+  applications are backfilled. New applications require an approved opening
+  and requisition, publication, activity, acceptance, and an eligible server-
+  time window. Start is inclusive, close is exclusive, and absent boundaries
+  impose no restriction.
+- **Implementation:** migration `0041_hr_job_opening_application_eligibility`
+  adds the tenant-bound opening relationship and flags/timestamps, preserves
+  ambiguous historical links for reconciliation, and enforces the insertion
+  guard in PostgreSQL. Requisition/opening approval uses the existing
+  branch-specific Workflow service. Closing or deactivating an opening does
+  not alter existing applications. The list UI displays effective boundaries
+  in the tenant's configured timezone.
+- **Migration/test execution:** the canonical local PostgreSQL integration
+  harness validated the dedicated `newerp_test` target and applied migration
+  `0041` after `0039` and `0040`. The following targeted PostgreSQL tests
+  passed locally: `hr-domain-lifecycle.test.ts`,
+  `hr-authorization-proof.test.ts`, and `hr-module-proof.test.ts`.
+- **Other local validation:** all backend unit tests passed (67 files / 414
+  tests); typecheck, lint, build, and format check passed. Flutter analysis,
+  23 focused HR screen/service tests, and the web release build passed.
+- **Browser/CI:** the recruitment Browser E2E fixture was updated for opening
+  approval and specific-opening applications, but it was not run locally; no
+  CI run validates this uncommitted worktree.
+- **Remaining:** the requirement remains partial. Approval-required recruiter
+  task discovery/decision UX, historical ambiguous-link reconciliation,
+  broader screening/interview/offer pipeline acceptance, and independent
+  Browser E2E/CI validation remain open.
 
 ### Milestone HR-E2E-04 — Employee lifecycle (verified)
 
@@ -1024,45 +1120,45 @@ passed Browser E2E.
 
 ## 3. Tenancy, identity and authentication
 
-| Area                                       | Status                               | Current implementation / remaining work                                                                                                                                            |
-| ------------------------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tenant data boundary                       | **COMPLETED**                        | Tenant-scoped model and PostgreSQL RLS architecture implemented.                                                                                                                   |
+| Area                                       | Status                               | Current implementation / remaining work                                                                                                                                                                                                                                                  |
+| ------------------------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tenant data boundary                       | **COMPLETED**                        | Tenant-scoped model and PostgreSQL RLS architecture implemented.                                                                                                                                                                                                                         |
 | Identity-wide usable-context resolution    | **COMPLETED**                        | Unified backend login resolves current tenant/platform contexts after credential authentication; zero fails closed, one issues a direct context session, and multiple issue only a one-time pending challenge. Phase 1 is recorded in commit `a0b20b8442853923f368da1749bc67977dba22ea`. |
-| Tenant-scoped session                      | **COMPLETED**                        | Normal login resolves exactly one active tenant server-side, fails closed on ambiguity/no match, and issues a tenant-bound session and JWT.                                                               |
-| TenantContext                              | **IMPLEMENTED — VALIDATION PENDING** | Server derives tenant from authenticated session; DB helper establishes transaction-local context.                                                                                 |
-| PostgreSQL RLS                             | **COMPLETED**                        | Integration coverage proves tested tenant visibility/write isolation, rollback and pooled-connection context isolation.                                                            |
-| Legacy host/deployment TenantResolver      | **DEFERRED / RETIRED**               | Tenant authority remains server-established from the authenticated tenant account; do not reintroduce host or client tenant resolution.                                           |
-| Login/session frontend                     | **COMPLETED**                        | Flutter authentication/session restoration and Unified Login Phase 2 direct tenant/platform routing and pending selection are complete in commit `97dfcb9da058c4ebedeae1acc33d683eec66e964`; the broader browser matrix remains a separate known residual. |
-| Cross-deployment tenancy verification      | **PENDING**                          | Deployment-independent architecture exists, but required representative cross-deployment verification is not yet evidenced.                                                        |
-| Ambiguous multi-tenant credential handling | **IMPLEMENTED**                      | Fail-closed behavior is covered by tests.                                                                                                                                          |
+| Tenant-scoped session                      | **COMPLETED**                        | Normal login resolves exactly one active tenant server-side, fails closed on ambiguity/no match, and issues a tenant-bound session and JWT.                                                                                                                                              |
+| TenantContext                              | **IMPLEMENTED — VALIDATION PENDING** | Server derives tenant from authenticated session; DB helper establishes transaction-local context.                                                                                                                                                                                       |
+| PostgreSQL RLS                             | **COMPLETED**                        | Integration coverage proves tested tenant visibility/write isolation, rollback and pooled-connection context isolation.                                                                                                                                                                  |
+| Legacy host/deployment TenantResolver      | **DEFERRED / RETIRED**               | Tenant authority remains server-established from the authenticated tenant account; do not reintroduce host or client tenant resolution.                                                                                                                                                  |
+| Login/session frontend                     | **COMPLETED**                        | Flutter authentication/session restoration and Unified Login Phase 2 direct tenant/platform routing and pending selection are complete in commit `97dfcb9da058c4ebedeae1acc33d683eec66e964`; the broader browser matrix remains a separate known residual.                               |
+| Cross-deployment tenancy verification      | **PENDING**                          | Deployment-independent architecture exists, but required representative cross-deployment verification is not yet evidenced.                                                                                                                                                              |
+| Ambiguous multi-tenant credential handling | **IMPLEMENTED**                      | Fail-closed behavior is covered by tests.                                                                                                                                                                                                                                                |
 
 ## 4. Core Enterprise
 
-| Capability                                  | Status                                 | Evidence / remaining work                                                                                                                                                                          |
-| ------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authentication                              | **COMPLETED**                          | Backend authentication, token/session handling, security tests, and admin/limited-user browser E2E pass in CI.                                                                                     |
-| Session management / refresh / logout       | **COMPLETED**                          | Rotation, replay detection, invalidation, logout, and lifecycle tests pass; browser matrix teardown remains a validation residual.                                                                 |
-| Login-time context selection                | **COMPLETED**                         | `/auth/select-context` atomically consumes a short-lived challenge, re-resolves current membership state, and issues only the selected tenant/platform session; no post-login tenant switching is introduced. Backend and Flutter implementation and validation are complete under ADR-0042. |
-| Branch selection                            | **IMPLEMENTED — VALIDATION PENDING**   | Branch is the only business subdivision below Tenant; branch defaults/access remain the supported working-context contract.                                                                        |
-| Generic location selection                  | **DEFERRED / RETIRED**                 | Generic Location is not an architecture level; domain-specific physical locations remain owned by their bounded module where applicable.                                                           |
-| Active tenant/branch context                | **IMPLEMENTED — VALIDATION PENDING**   | Active fixture/bootstrap context is tenant-scoped with branch access.                                                                                                                               |
-| Tenant administration                       | **COMPLETED**                          | Tenant lifecycle and membership administration are the active platform boundary.                                                                                                                     |
-| Branch administration                       | **COMPLETED**                          | Backend lifecycle operations, Flutter module, integration coverage, and CI validation exist.                                                                                                       |
-| User administration                         | **COMPLETED**                          | Backend administration and Flutter list/create/edit/details/access surfaces are covered by tests and CI.                                                                                           |
-| User → role assignment                      | **COMPLETED**                          | Backend endpoints and Flutter assignment UI are covered by tests and CI.                                                                                                                           |
-| Backend RBAC                                | **COMPLETED**                          | Roles, permissions, assignments, effective permissions and middleware implemented.                                                                                                                 |
-| Role management UI                          | **COMPLETED**                          | Flutter role module and backend CRUD are covered by tests and CI.                                                                                                                                  |
-| Permission catalog UI                       | **COMPLETED**                          | Flutter permission module and gated backend listing are covered by tests and CI.                                                                                                                   |
-| Role → permission assignment UI             | **COMPLETED**                          | Backend assignment/removal and Flutter surfaces are covered by tests and CI.                                                                                                                       |
-| Frontend authorization state                | **COMPLETED**                          | AuthZ state and widget/service tests pass.                                                                                                                                                         |
-| Permission-aware navigation                 | **COMPLETED**                          | Sidebar and shell consume canonical route metadata; backend remains authoritative.                                                                                                                 |
-| Permission-aware route guards               | **COMPLETED**                          | Flutter guards wait for authorization readiness and are covered by tests.                                                                                                                          |
-| Module enablement/licensing                 | **COMPLETED**                          | Module access service/middleware and CRM enablement are implemented and tested.                                                                                                                    |
-| Persistent authenticated shell              | **COMPLETED**                          | Router owns one authenticated shell and nested content navigator; login/dashboard shell is exercised by CI E2E.                                                                                    |
-| Responsive admin UI migration               | **COMPLETED WITH VALIDATION RESIDUAL** | Responsive layout, breakpoints, cards/spacing and Material 3 foundation are implemented; broad browser-width matrix remains residual.                                                              |
-| Web navigation/routing                      | **COMPLETED WITH VALIDATION RESIDUAL** | Router 2.0, route parser/delegate, persistent shell/content navigator, shared route metadata and controlled not-found behavior are implemented; matrix teardown remains residual.                  |
-| Project-wide theme switching                | **COMPLETED**                          | Shared light/dark theme infrastructure is active across login and authenticated responsive layouts.                                                                                                |
-| Core frontend/backend E2E                   | **COMPLETED WITH VALIDATION RESIDUAL** | Admin and limited-user Flutter Web E2E scenarios pass in GitHub Actions against deterministic Postgres-backed CI. The broader matrix fails only during Flutter teardown after assertions complete. |
+| Capability                            | Status                                 | Evidence / remaining work                                                                                                                                                                                                                                                                    |
+| ------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication                        | **COMPLETED**                          | Backend authentication, token/session handling, security tests, and admin/limited-user browser E2E pass in CI.                                                                                                                                                                               |
+| Session management / refresh / logout | **COMPLETED**                          | Rotation, replay detection, invalidation, logout, and lifecycle tests pass; browser matrix teardown remains a validation residual.                                                                                                                                                           |
+| Login-time context selection          | **COMPLETED**                          | `/auth/select-context` atomically consumes a short-lived challenge, re-resolves current membership state, and issues only the selected tenant/platform session; no post-login tenant switching is introduced. Backend and Flutter implementation and validation are complete under ADR-0042. |
+| Branch selection                      | **IMPLEMENTED — VALIDATION PENDING**   | Branch is the only business subdivision below Tenant; branch defaults/access remain the supported working-context contract.                                                                                                                                                                  |
+| Generic location selection            | **DEFERRED / RETIRED**                 | Generic Location is not an architecture level; domain-specific physical locations remain owned by their bounded module where applicable.                                                                                                                                                     |
+| Active tenant/branch context          | **IMPLEMENTED — VALIDATION PENDING**   | Active fixture/bootstrap context is tenant-scoped with branch access.                                                                                                                                                                                                                        |
+| Tenant administration                 | **COMPLETED**                          | Tenant lifecycle and membership administration are the active platform boundary.                                                                                                                                                                                                             |
+| Branch administration                 | **COMPLETED**                          | Backend lifecycle operations, Flutter module, integration coverage, and CI validation exist.                                                                                                                                                                                                 |
+| User administration                   | **COMPLETED**                          | Backend administration and Flutter list/create/edit/details/access surfaces are covered by tests and CI.                                                                                                                                                                                     |
+| User → role assignment                | **COMPLETED**                          | Backend endpoints and Flutter assignment UI are covered by tests and CI.                                                                                                                                                                                                                     |
+| Backend RBAC                          | **COMPLETED**                          | Roles, permissions, assignments, effective permissions and middleware implemented.                                                                                                                                                                                                           |
+| Role management UI                    | **COMPLETED**                          | Flutter role module and backend CRUD are covered by tests and CI.                                                                                                                                                                                                                            |
+| Permission catalog UI                 | **COMPLETED**                          | Flutter permission module and gated backend listing are covered by tests and CI.                                                                                                                                                                                                             |
+| Role → permission assignment UI       | **COMPLETED**                          | Backend assignment/removal and Flutter surfaces are covered by tests and CI.                                                                                                                                                                                                                 |
+| Frontend authorization state          | **COMPLETED**                          | AuthZ state and widget/service tests pass.                                                                                                                                                                                                                                                   |
+| Permission-aware navigation           | **COMPLETED**                          | Sidebar and shell consume canonical route metadata; backend remains authoritative.                                                                                                                                                                                                           |
+| Permission-aware route guards         | **COMPLETED**                          | Flutter guards wait for authorization readiness and are covered by tests.                                                                                                                                                                                                                    |
+| Module enablement/licensing           | **COMPLETED**                          | Module access service/middleware and CRM enablement are implemented and tested.                                                                                                                                                                                                              |
+| Persistent authenticated shell        | **COMPLETED**                          | Router owns one authenticated shell and nested content navigator; login/dashboard shell is exercised by CI E2E.                                                                                                                                                                              |
+| Responsive admin UI migration         | **COMPLETED WITH VALIDATION RESIDUAL** | Responsive layout, breakpoints, cards/spacing and Material 3 foundation are implemented; broad browser-width matrix remains residual.                                                                                                                                                        |
+| Web navigation/routing                | **COMPLETED WITH VALIDATION RESIDUAL** | Router 2.0, route parser/delegate, persistent shell/content navigator, shared route metadata and controlled not-found behavior are implemented; matrix teardown remains residual.                                                                                                            |
+| Project-wide theme switching          | **COMPLETED**                          | Shared light/dark theme infrastructure is active across login and authenticated responsive layouts.                                                                                                                                                                                          |
+| Core frontend/backend E2E             | **COMPLETED WITH VALIDATION RESIDUAL** | Admin and limited-user Flutter Web E2E scenarios pass in GitHub Actions against deterministic Postgres-backed CI. The broader matrix fails only during Flutter teardown after assertions complete.                                                                                           |
 
 ## 5. Platform foundation
 
@@ -1085,36 +1181,36 @@ passed Browser E2E.
 
 ## 6. Database, quality and operational foundation
 
-| Area                                                       | Status                                       | Notes                                                                                                                                                                                                                                |
-| ---------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PostgreSQL/Drizzle database layer                          | **IMPLEMENTED — VALIDATION PENDING**         | Current schema, repositories, migrations, connection and RLS infrastructure exist.                                                                                                                                                   |
-| Migration system                                           | **IMPLEMENTED**                              | Migration runner and migration set exist.                                                                                                                                                                                            |
-| Tenant RLS integration tests                               | **COMPLETED**                                | Current integration coverage proves tested transaction-local tenant isolation behavior.                                                                                                                                              |
-| Backend unit/integration CI                                | **COMPLETED**                                | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106) passed quality/typecheck/unit/build/Docker, production and full dependency audits, PostgreSQL integration (31 files/45 tests), and Browser E2E. |
-| Flutter unit/widget tests                                  | **COMPLETED**                                | Flutter format, analyzer, and test steps passed in Frontend CI run [46467712088](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712088). Browser navigation and responsive validation are tracked separately. |
-| Flutter frontend→backend E2E                               | **PARTIAL**                                   | Admin/limited-user E2E, the authenticated navigation matrix, and HR payroll, business, leave, recruitment, and employee-lifecycle Browser E2E tests passed in Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106). Real browser refresh/session restoration remains pending. |
-| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**     | Production and full dependency audits passed in Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence. |
-| CORE final completion audit                                | **COMPLETED WITH BROWSER-COVERAGE RESIDUALS** | The expanded navigation scenario passed without teardown-exception suppression in run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006); browser back/forward and representative responsive widths pass, while real browser refresh/session restoration remains pending. |
-| Production deployment validation                           | **IMPLEMENTED — VALIDATION PENDING**         | Frontend/backend/database deployment remains provider-specific; broader release validation remains.                                                                                                                                |
+| Area                                                       | Status                                        | Notes                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PostgreSQL/Drizzle database layer                          | **IMPLEMENTED — VALIDATION PENDING**          | Current schema, repositories, migrations, connection and RLS infrastructure exist.                                                                                                                                                                                                                                             |
+| Migration system                                           | **IMPLEMENTED**                               | Migration runner and migration set exist.                                                                                                                                                                                                                                                                                      |
+| Tenant RLS integration tests                               | **COMPLETED**                                 | Current integration coverage proves tested transaction-local tenant isolation behavior.                                                                                                                                                                                                                                        |
+| Backend unit/integration CI                                | **COMPLETED**                                 | The consolidated Backend CI uses isolated PostgreSQL 18 jobs for integration and Browser E2E. Run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106) passed quality/typecheck/unit/build/Docker, production and full dependency audits, PostgreSQL integration (31 files/45 tests), and Browser E2E. |
+| Flutter unit/widget tests                                  | **COMPLETED**                                 | Flutter format, analyzer, and test steps passed in Frontend CI run [46467712088](https://github.com/Sachin-Salgar/ERP/actions/runs/46467712088). Browser navigation and responsive validation are tracked separately.                                                                                                          |
+| Flutter frontend→backend E2E                               | **PARTIAL**                                   | Admin/limited-user E2E, the authenticated navigation matrix, and HR payroll, business, leave, recruitment, and employee-lifecycle Browser E2E tests passed in Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106). Real browser refresh/session restoration remains pending.           |
+| Security audit against authoritative security architecture | **COMPLETED WITH DEPLOYMENT-ONLY ITEMS**      | Production and full dependency audits passed in Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106). Production key rotation, provider TLS, backup recovery, and operational monitoring remain deployment evidence.                                                                    |
+| CORE final completion audit                                | **COMPLETED WITH BROWSER-COVERAGE RESIDUALS** | The expanded navigation scenario passed without teardown-exception suppression in run [46562727006](https://github.com/Sachin-Salgar/ERP/actions/runs/46562727006); browser back/forward and representative responsive widths pass, while real browser refresh/session restoration remains pending.                            |
+| Production deployment validation                           | **IMPLEMENTED — VALIDATION PENDING**          | Frontend/backend/database deployment remains provider-specific; broader release validation remains.                                                                                                                                                                                                                            |
 
 ## 7. Business modules — implementation queue
 
 Project Management is explicitly removed/deferred and is not an implementation target.
 
-| Sequence | Module             | Status                                                                                                                                                                                                                |
-| -------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1        | Core Enterprise    | **COMPLETED WITH KNOWN VALIDATION RESIDUAL — READY FOR SALES**                                                                                                                                                        |
-| 2        | Sales              | **PARTIAL — QUOTATION, ORDER, DELIVERY, INVOICE, RETURN, CREDIT NOTE, PRICING, AND DISCOUNT BOUNDED FOUNDATIONS IMPLEMENTED** — [Sales specification package](../08-business-modules/03-sales-module-architecture.md) |
-| 3        | Procurement        | **COMPLETE** — bounded Purchase v1 backend/frontend slice and dedicated API, RLS, transaction, Inventory, idempotency, concurrency, authorization, Flutter, and repository validation are complete; configurable Requisition/Purchase Order approvals now use the canonical Workflow/BPM engine and legacy direct approve/reject endpoints are removed.   |
-| 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                |
-| 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.** |
-| 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                              |
+| Sequence | Module             | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1        | Core Enterprise    | **COMPLETED WITH KNOWN VALIDATION RESIDUAL — READY FOR SALES**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 2        | Sales              | **PARTIAL — QUOTATION, ORDER, DELIVERY, INVOICE, RETURN, CREDIT NOTE, PRICING, AND DISCOUNT BOUNDED FOUNDATIONS IMPLEMENTED** — [Sales specification package](../08-business-modules/03-sales-module-architecture.md)                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 3        | Procurement        | **COMPLETE** — bounded Purchase v1 backend/frontend slice and dedicated API, RLS, transaction, Inventory, idempotency, concurrency, authorization, Flutter, and repository validation are complete; configurable Requisition/Purchase Order approvals now use the canonical Workflow/BPM engine and legacy direct approve/reject endpoints are removed.                                                                                                                                                                                                                                                                                      |
+| 4        | Inventory          | **PARTIAL — ITEM MASTER, WAREHOUSE, STOCK, RESERVATION, FULFILLMENT, AND RETURN MOVEMENT FOUNDATION IMPLEMENTED; ADVANCED OPERATIONS REMAIN DEFERRED**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 5        | Manufacturing      | **IMPLEMENTED — Functional Specification v1.4 FEAT-009 through FEAT-011 and FEAT-001 through FEAT-008 execution foundation implemented; Work Order Scheduling uses the domain service without a configurable Workflow/BPM gate because ADR-0043 does not authorize a Manufacturing profile; advanced OEE/analytics, HR, maintenance planning, and broader optimization remain outside this slice.**                                                                                                                                                                                                                                          |
+| 6        | Finance            | **PARTIAL — bounded posting foundation implemented; broader accounting remains pending**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 7        | Human Resources    | **PARTIAL — bounded PostgreSQL Browser E2E including HR payroll, business, leave, recruitment, and employee-lifecycle flows passed Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106); PostgreSQL integration passed 31 files/45 tests.** Employee/attendance, leave, recruitment/onboarding, lifecycle, payroll calculation/review, interview scheduling/evaluation, candidate screening, and test-data isolation are verified in bounded scope. ESS authorization, approval-required recruitment, HR-PAY-01, statutory breadth, HR/Workflow consistency, and Finance payroll posting remain open. |
-| 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                              |
-| 9        | Quality Management | **PENDING**                                                                                                                                                                                                           |
-| 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                           |
-| 11       | BI & Analytics     | **PENDING**                                                                                                                                                                                                           |
-| 12       | Workflow / BPM     | **IMPLEMENTED — canonical tenant-scoped configurable approval engine foundation (definitions, versioning, role-based sequential approval tasks, approve/reject/return, segregation-of-duties guard, audit hook, and business-operation callback) added; additional module handlers and richer conditional routing remain to be integrated where applicable.**                                                                                                                                                                                                           |
+| 8        | CRM                | **PARTIAL** — Customer foundation and HTTP API are implemented; Customer-owned contacts now require names and enforce tenant-wide email uniqueness. Leads, opportunities, activities, and broader CRM capabilities remain pending.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 9        | Quality Management | **PENDING**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 10       | Asset Maintenance  | **PENDING**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 11       | BI & Analytics     | **PENDING**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 12       | Workflow / BPM     | **IMPLEMENTED — canonical tenant-scoped configurable approval engine foundation (definitions, versioning, role-based sequential approval tasks, approve/reject/return, segregation-of-duties guard, audit hook, and business-operation callback) added; additional module handlers and richer conditional routing remain to be integrated where applicable.**                                                                                                                                                                                                                                                                                |
 
 Business modules must not open until the Core Enterprise gate is completed unless an approved architectural decision changes the sequence. Manufacturing implementation is being delivered from the Functional Specification v1.4 in dependency order; current status is not treated as complete until repository and CI evidence exists.
 
@@ -1323,7 +1419,6 @@ The Core Enterprise frontend has the planned persistent shell and Router 2.0 imp
 
 The original Functional Specification v1.4 implementation report listed FEAT-009 Machine / Asset Master, FEAT-010 Machine Process Capability Matrix, FEAT-011 Product Process Details / Routing, FEAT-001 Work Order / Scheduling, FEAT-002 Task Sheet / Route Card, FEAT-003 Material Requisition / Issue, FEAT-004 Machine & Tooling Readiness Gate, FEAT-005 Production Output Punching, FEAT-006 Quality Output Punching, FEAT-007 Material Return Note, and FEAT-008 Rework / Rejection Variance Cost. Its statement that CI and integration validation were deferred is historical, not current: the integration suite contains `tests/integration/manufacturing-functional-spec.test.ts`, and Backend CI run [46470028738](https://github.com/Sachin-Salgar/ERP/actions/runs/46470028738) passed on commit `22a2a90e5645b93395ca96dd6888520d73cc514e`. That test covers a bounded capability-to-quality execution path; it does not by itself verify every listed feature or establish production deployment evidence.
 
-
 ## Frontend Functional UI Reconciliation — 2026-09-20
 
 - **Scope:** reconciled the branch's newly implemented Functional Specification v1.4 backend additions against the Flutter UI, following `.ai/authority.md`, `.ai/workflows/feature-development.md`, and `.ai/workflows/canonical-workflow-bpm.md`.
@@ -1332,7 +1427,6 @@ The original Functional Specification v1.4 implementation report listed FEAT-009
 - **Validation:** GitHub Frontend CI and PostgreSQL Integration CI were triggered for commit `b40ff11be1aff70247464fef1c2260860c2f75d9`; both were running at reconciliation time. No pass is claimed until the runs complete.
 - **Historical gap note:** the canonical Workflow/BPM UI was present for inbox/definition creation/publishing/decisions, while the backend ADR-0043 foundation remained intentionally bounded. The audit-query filtering/pagination gap recorded at that time was later closed; advanced BPM capabilities remain out of scope unless supported by approved architecture.
 - **Historical immediate next step:** reconcile backend routes against Flutter surfaces and prioritize the audit-query UI. This next step was superseded by the continued reconciliation recorded below; do not treat it as current work.
-
 
 ## Frontend Functional UI Reconciliation — 2026-09-20 (continued)
 
@@ -1343,7 +1437,6 @@ The original Functional Specification v1.4 implementation report listed FEAT-009
 - Commit: `ab561046e6291219b10e3847861b8b7180d11d21`.
 - CI status at reconciliation: AI Workflow Validation passed; Backend CI, PostgreSQL Integration CI, and Frontend CI were still running. No green claim is made until those runs complete.
 - The Security Administration UI includes Audit Query filters for actor, action, resource type/ID, and correlation ID, plus ordering and page-size controls; the bounded API supports tenant-scoped filters and pagination. The earlier September audit-query gap is therefore historical, not pending work.
-
 
 ## Development deployment direction — 2026-11-30
 
@@ -1363,7 +1456,6 @@ assumed by this repository.
 Database provisioning remains an explicit developer operation using
 `npm run db:provision`; it is not coupled to normal backend startup.
 Production hosting and operations remain a future decision.
-
 
 ## PostgreSQL Integration Remediation — 2026-11-30
 
@@ -1398,7 +1490,6 @@ Production hosting and operations remain a future decision.
   security audit still failed. It was subsequently remediated and verified as
   recorded in the current repository-audit verification above.
 
-
 ## Main-branch audit remediation — 2026-12-01
 
 The independent audit of `main` is being remediated in draft PR
@@ -1406,6 +1497,7 @@ The independent audit of `main` is being remediated in draft PR
 on `fix/main-audit-remediation` and have not been merged.
 
 Implemented in the PR:
+
 - Workflow submissions fail closed for unsupported document types even when
   no active policy exists or approval is disabled.
 - Workflow decision callbacks receive the document version captured at
@@ -1428,6 +1520,7 @@ Implemented in the PR:
   been reconciled.
 
 Validation and remaining governance:
+
 - Backend CI, Frontend CI, and AI Workflow Validation are running on PR #61;
   no pass is claimed until the latest PR head has completed all required jobs.
 - The Vercel status check is independently rate-limited by the account's daily
@@ -1440,7 +1533,6 @@ Validation and remaining governance:
   require an approval count that a single-maintainer repository cannot satisfy.
 - Live Vercel environment configuration, remote backend reachability, and
   production operational health remain outside repository CI evidence.
-
 
 ## PostgreSQL 18 provisioning and integration-safety remediation
 
@@ -1541,7 +1633,7 @@ or reprioritize the current HR `IMMEDIATE NEXT STEP` above.
 
 - Destructive integration cleanup now validates the explicit integration target
   before connecting, then queries `SELECT system_identifier FROM
-  pg_control_system()` on the same administrative connection used for cleanup.
+pg_control_system()` on the same administrative connection used for cleanup.
   Cleanup aborts when connection or identity verification fails.
 - Teardown paths clean only resources recorded as successfully created by their
   test. Protected development/integration databases and shared roles are
@@ -1558,4 +1650,3 @@ or reprioritize the current HR `IMMEDIATE NEXT STEP` above.
   verification, generated configuration-reference check, and `git diff --check`
   passed. The repository-wide formatting check still reports existing
   formatting issues. The HR `IMMEDIATE NEXT STEP` remains unchanged.
-

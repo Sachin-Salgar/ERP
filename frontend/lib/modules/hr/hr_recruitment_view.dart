@@ -113,7 +113,11 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
             required: true,
           ),
           HrFieldSpec(key: 'title', label: 'Title', required: true),
-          HrFieldSpec(key: 'requisition_id', label: 'Approved Requisition ID'),
+          HrFieldSpec(
+            key: 'requisition_id',
+            label: 'Requisition ID',
+            required: true,
+          ),
           HrFieldSpec(
             key: 'vacancies',
             label: 'Vacancies',
@@ -123,6 +127,34 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
           ),
           HrFieldSpec(key: 'open_date', label: 'Open Date (YYYY-MM-DD)'),
           HrFieldSpec(key: 'close_date', label: 'Close Date (YYYY-MM-DD)'),
+          HrFieldSpec(
+            key: 'application_starts_at',
+            label: 'Application starts at (ISO 8601 with offset)',
+            hint: '2026-08-01T09:00:00+05:30',
+          ),
+          HrFieldSpec(
+            key: 'application_closes_at',
+            label: 'Application closes at (ISO 8601 with offset)',
+            hint: '2026-09-01T17:00:00+05:30',
+          ),
+          HrFieldSpec(
+            key: 'is_published',
+            label: 'Published',
+            booleanField: true,
+            initialValue: 'false',
+          ),
+          HrFieldSpec(
+            key: 'is_active',
+            label: 'Active',
+            booleanField: true,
+            initialValue: 'false',
+          ),
+          HrFieldSpec(
+            key: 'accepting_applications',
+            label: 'Accepting applications',
+            booleanField: true,
+            initialValue: 'false',
+          ),
         ],
       );
       if (values == null) return;
@@ -130,6 +162,12 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
         () => widget.service.create('jobOpenings', {
           ...values,
           'vacancies': int.parse(values['vacancies']!),
+          for (final field in const [
+            'is_published',
+            'is_active',
+            'accepting_applications',
+          ])
+            field: values[field] == 'true',
         }),
         'Job opening created',
       );
@@ -171,8 +209,8 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
             required: true,
           ),
           HrFieldSpec(
-            key: 'requisition_id',
-            label: 'Approved Requisition ID',
+            key: 'job_opening_id',
+            label: 'Eligible job opening ID',
             required: true,
           ),
         ],
@@ -346,6 +384,69 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
     );
   }
 
+  Future<void> _editOpeningAvailability(
+    String openingId,
+    Map<String, dynamic> row,
+  ) async {
+    final values = await showHrFormDialog(
+      context,
+      title: 'Update Job Opening Availability',
+      fields: [
+        HrFieldSpec(
+          key: 'is_published',
+          label: 'Published',
+          booleanField: true,
+          initialValue: row['is_published'] == true ? 'true' : 'false',
+        ),
+        HrFieldSpec(
+          key: 'is_active',
+          label: 'Active',
+          booleanField: true,
+          initialValue: row['is_active'] == true ? 'true' : 'false',
+        ),
+        HrFieldSpec(
+          key: 'accepting_applications',
+          label: 'Accepting applications',
+          booleanField: true,
+          initialValue: row['accepting_applications'] == true
+              ? 'true'
+              : 'false',
+        ),
+        HrFieldSpec(
+          key: 'application_starts_at',
+          label: 'Application starts at (ISO 8601 with offset)',
+          hint: 'Leave blank for no start boundary.',
+          initialValue: row['application_starts_at']?.toString(),
+        ),
+        HrFieldSpec(
+          key: 'application_closes_at',
+          label: 'Application closes at (ISO 8601 with offset)',
+          hint: 'Leave blank for no close boundary.',
+          initialValue: row['application_closes_at']?.toString(),
+        ),
+      ],
+    );
+    if (values == null) return;
+    await _run(
+      () => widget.service.updateRecord('jobOpenings', openingId, {
+        ...values,
+        'application_starts_at': (values['application_starts_at'] ?? '').isEmpty
+            ? null
+            : values['application_starts_at'],
+        'application_closes_at': (values['application_closes_at'] ?? '').isEmpty
+            ? null
+            : values['application_closes_at'],
+        for (final field in const [
+          'is_published',
+          'is_active',
+          'accepting_applications',
+        ])
+          field: values[field] == 'true',
+      }),
+      'Job opening availability updated',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = widget.service.data[_section] ?? const [];
@@ -416,6 +517,63 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
                     () => widget.service.submit('requisitions', id),
                     'Requisition submitted for approval',
                   ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_section == 'jobOpenings') {
+      return Card(
+        child: ListTile(
+          title: Text('${row['opening_code'] ?? ''} — ${row['title'] ?? ''}'),
+          subtitle: Text(
+            'Requisition: ${row['requisition_id'] ?? '-'} • Published: ${row['is_published'] == true ? 'Yes' : 'No'} • Active: ${row['is_active'] == true ? 'Yes' : 'No'} • Accepting: ${row['accepting_applications'] == true ? 'Yes' : 'No'} • Starts: ${row['application_starts_at_local'] ?? 'No start boundary'} • Closes (exclusive): ${row['application_closes_at_local'] ?? 'No close boundary'} ${row['organization_timezone'] ?? ''}',
+          ),
+          trailing: Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              HrStatusBadge(status: status),
+              if (const {'DRAFT', 'CORRECTION'}.contains(status) &&
+                  widget.auth.hasPermission('hr.job_opening.update'))
+                IconButton(
+                  tooltip: 'Submit job opening for approval',
+                  icon: const Icon(Icons.approval),
+                  onPressed: () => _run(
+                    () => widget.service.submit('jobOpenings', id),
+                    'Job opening submitted for approval',
+                  ),
+                ),
+              if (widget.auth.hasPermission('hr.job_opening.update'))
+                IconButton(
+                  tooltip: 'Update application availability',
+                  icon: const Icon(Icons.settings),
+                  onPressed: () => _editOpeningAvailability(id, row),
+                ),
+              if (status == 'APPROVED' &&
+                  widget.auth.hasPermission('hr.job_opening.update'))
+                TextButton(
+                  onPressed: () => _run(
+                    () => widget.service.updateRecord('jobOpenings', id, {
+                      'status': 'CLOSED',
+                      'accepting_applications': false,
+                    }),
+                    'Job opening closed',
+                  ),
+                  child: const Text('Close'),
+                ),
+              if (const {'CLOSED', 'SUSPENDED'}.contains(status) &&
+                  widget.auth.hasPermission('hr.job_opening.update'))
+                TextButton(
+                  onPressed: () => _run(
+                    () => widget.service.updateRecord('jobOpenings', id, {
+                      'status': 'DRAFT',
+                    }),
+                    'Job opening reopened for approval',
+                  ),
+                  child: const Text('Reopen'),
                 ),
             ],
           ),

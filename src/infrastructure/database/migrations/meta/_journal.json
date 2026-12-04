@@ -274,6 +274,27 @@
       "when": 1796180000006,
       "tag": "0038_hr_payslip_correction_app_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0039_hr_compliance_expiry_occurrences",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796400000001,
+      "tag": "0040_hr_case_access_control",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796400000002,
+      "tag": "0041_hr_job_opening_application_eligibility",
+      "breakpoints": true
     }
   ]
 }

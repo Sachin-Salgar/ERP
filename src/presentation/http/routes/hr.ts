@@ -130,6 +130,97 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
     ),
   }));
 
+  fastify.get('/hr/cases/:caseType/:id/assignments', { preHandler: [requireAuth] }, async (request) => ({
+    success: true,
+    items: await fastify.hrService.listHrCaseAssignments(
+      context(request),
+      requestParam(request.params, 'caseType') ?? '',
+      requestParam(request.params, 'id') ?? '',
+    ),
+  }));
+
+  fastify.post('/hr/cases/:caseType/:id/assignments', { preHandler: [requireAuth] }, async (request) => {
+    const body = request.body as {
+      userId?: unknown;
+      participantRole?: unknown;
+      reason?: unknown;
+      expiresAt?: unknown;
+    };
+    if (
+      typeof body?.userId !== 'string' ||
+      typeof body.participantRole !== 'string' ||
+      typeof body.reason !== 'string' ||
+      (body.expiresAt !== undefined && body.expiresAt !== null && typeof body.expiresAt !== 'string')
+    ) {
+      throw new ValidationError('Participant, role, reason and optional expiry are required.');
+    }
+    return {
+      success: true,
+      assignment: await fastify.hrService.assignHrCaseParticipant(
+        context(request),
+        requestParam(request.params, 'caseType') ?? '',
+        requestParam(request.params, 'id') ?? '',
+        {
+          userId: body.userId,
+          participantRole: body.participantRole,
+          reason: body.reason,
+          expiresAt: body.expiresAt,
+        },
+      ),
+    };
+  });
+
+  fastify.patch('/hr/cases/:caseType/:id/assignments/:assignmentId', { preHandler: [requireAuth] }, async (request) => {
+    const body = request.body as {
+      userId?: unknown;
+      participantRole?: unknown;
+      reason?: unknown;
+      expiresAt?: unknown;
+    };
+    if (
+      typeof body?.userId !== 'string' ||
+      typeof body.participantRole !== 'string' ||
+      typeof body.reason !== 'string' ||
+      (body.expiresAt !== undefined && body.expiresAt !== null && typeof body.expiresAt !== 'string')
+    ) {
+      throw new ValidationError('Participant, role, reason and optional expiry are required.');
+    }
+    return {
+      success: true,
+      assignment: await fastify.hrService.assignHrCaseParticipant(
+        context(request),
+        requestParam(request.params, 'caseType') ?? '',
+        requestParam(request.params, 'id') ?? '',
+        {
+          userId: body.userId,
+          participantRole: body.participantRole,
+          reason: body.reason,
+          expiresAt: body.expiresAt,
+          replaceAssignmentId: requestParam(request.params, 'assignmentId') ?? '',
+        },
+      ),
+    };
+  });
+
+  fastify.post(
+    '/hr/cases/:caseType/:id/assignments/:assignmentId/revoke',
+    { preHandler: [requireAuth] },
+    async (request) => {
+      const body = request.body as { reason?: unknown };
+      if (typeof body?.reason !== 'string') throw new ValidationError('A revocation reason is required.');
+      return {
+        success: true,
+        result: await fastify.hrService.revokeHrCaseParticipant(
+          context(request),
+          requestParam(request.params, 'caseType') ?? '',
+          requestParam(request.params, 'id') ?? '',
+          requestParam(request.params, 'assignmentId') ?? '',
+          body.reason,
+        ),
+      };
+    },
+  );
+
   fastify.post(
     '/hr/employees/:id/grant-access',
     {

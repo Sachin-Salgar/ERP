@@ -290,8 +290,14 @@ describe('integration PostgreSQL target validation', () => {
       role: 'erp_app',
       ...cluster,
     };
+    const migrationConnection = {
+      database: 'newerp_test',
+      role: 'erp',
+      ...cluster,
+    };
 
     expect(() => assertIntegrationRoleInfo(target, 'erp_app', cluster, appConnection)).not.toThrow();
+    expect(() => assertIntegrationRoleInfo(target, 'erp', cluster, migrationConnection)).not.toThrow();
     expect(() =>
       assertIntegrationRoleInfo(target, 'erp_app', cluster, { ...appConnection, serverAddress: '172.20.0.3' }),
     ).toThrow('verified integration PostgreSQL cluster');

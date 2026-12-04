@@ -531,6 +531,7 @@ export async function createApplication(
   for (const documentType of [
     'HR_LEAVE_REQUEST',
     'HR_RECRUITMENT_REQUISITION',
+    'HR_JOB_OPENING',
     'HR_PAYROLL_RUN',
     'HR_ATTENDANCE_CORRECTION',
     'HR_EMPLOYEE_REQUEST',

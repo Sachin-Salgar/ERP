@@ -195,6 +195,21 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Grants erp_app only the correction table SELECT, required INSERT columns, and release-state UPDATE columns. Tenant RLS and append-only triggers remain enforced; recovery is forward-only or restore from backup."
+    },
+    "0039_hr_compliance_expiry_occurrences": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped expiry-occurrence source identity and a partial unique index to prevent duplicate compliance tasks. Existing tasks remain intact; a changed expiry date creates a distinct occurrence. Recovery is forward-only or restore from backup."
+    },
+    "0040_hr_case_access_control": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-isolated case-participant assignments with non-destructive revocation, conflict/role constraints, and dedicated case authorization permissions. Existing case records are not auto-assigned; access remains fail-closed until explicit assignments and role grants are established."
+    },
+    "0041_hr_job_opening_application_eligibility": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped application-to-opening integrity, safely backfills only unambiguous historical relationships, and enforces opening eligibility at insertion. Ambiguous historic applications remain unchanged with a null opening link for reconciliation; recovery is forward-only or restore from backup."
     }
   }
 }

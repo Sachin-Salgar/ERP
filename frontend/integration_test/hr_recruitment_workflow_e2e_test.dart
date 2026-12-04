@@ -22,6 +22,7 @@ const _adminPassword = 'Password123!';
 final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 final _requisitionNo = 'HR-E2E-RECRUITMENT-REQ-$_runSuffix';
 final _draftRequisitionNo = 'HR-E2E-RECRUITMENT-DRAFT-$_runSuffix';
+final _draftOpeningCode = 'HR-E2E-RECRUITMENT-DRAFT-OPENING-$_runSuffix';
 final _openingCode = 'HR-E2E-RECRUITMENT-OPENING-$_runSuffix';
 final _candidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-$_runSuffix';
 final _unrelatedCandidateNo = 'HR-E2E-RECRUITMENT-CANDIDATE-OTHER-$_runSuffix';
@@ -64,35 +65,38 @@ Future<void> _selectTestContext() async {
     body: {'branchId': _branchId, 'financialYearId': _financialYearId},
   );
   expect(context.statusCode, equals(200), reason: context.body);
-  final session = (jsonDecode(context.body) as Map<String, dynamic>)['session']
-      as Map<String, dynamic>;
+  final session =
+      (jsonDecode(context.body) as Map<String, dynamic>)['session']
+          as Map<String, dynamic>;
   expect(session['branchId'], equals(_branchId));
   expect(session['financialYearId'], equals(_financialYearId));
 }
 
 Future<void> _configureNoApprovalWorkflow() async {
   final api = GetIt.instance<ApiClient>();
-  final created = await api.post(
-    '/api/v1/workflow/definitions',
-    body: {
-      'documentType': 'HR_RECRUITMENT_REQUISITION',
-      'name': 'E2E explicit no-approval policy $_runSuffix',
-      'approvalRequired': false,
-      'allowCorrection': false,
-      'allowDelegation': false,
-      'levels': [],
-    },
-  );
-  expect(created.statusCode, equals(201), reason: created.body);
-  final body = jsonDecode(created.body) as Map<String, dynamic>;
-  final versionId =
-      (body['workflow'] as Map<String, dynamic>)['versionId'] as String;
-
-  for (final action in ['validate', 'activate']) {
-    final response = await api.post(
-      '/api/v1/workflow/definitions/$versionId/$action',
+  for (final documentType in ['HR_RECRUITMENT_REQUISITION', 'HR_JOB_OPENING']) {
+    final created = await api.post(
+      '/api/v1/workflow/definitions',
+      body: {
+        'documentType': documentType,
+        'name': 'E2E explicit no-approval $documentType $_runSuffix',
+        'approvalRequired': false,
+        'allowCorrection': false,
+        'allowDelegation': false,
+        'levels': [],
+      },
     );
-    expect(response.statusCode, equals(200), reason: response.body);
+    expect(created.statusCode, equals(201), reason: created.body);
+    final body = jsonDecode(created.body) as Map<String, dynamic>;
+    final versionId =
+        (body['workflow'] as Map<String, dynamic>)['versionId'] as String;
+
+    for (final action in ['validate', 'activate']) {
+      final response = await api.post(
+        '/api/v1/workflow/definitions/$versionId/$action',
+      );
+      expect(response.statusCode, equals(200), reason: response.body);
+    }
   }
 }
 
@@ -228,7 +232,7 @@ void main() {
         of: find.byType(AlertDialog),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(fields.at(0), _openingCode);
+      await tester.enterText(fields.at(0), _draftOpeningCode);
       await tester.enterText(fields.at(1), 'Recruitment acceptance role');
       await tester.enterText(fields.at(2), draftRequisitionId);
       await tester.enterText(fields.at(3), '1');
@@ -238,16 +242,25 @@ void main() {
           matching: find.text('Save'),
         ),
       );
+      await _waitFor(tester, find.text('Job opening created'));
+      final draftOpening = hrService.data['jobOpenings']!.singleWhere(
+        (row) => row['opening_code'] == _draftOpeningCode,
+      );
+      final draftOpeningId = draftOpening['id'].toString();
+      final draftOpeningCard = _cardContaining(
+        find.textContaining(_draftOpeningCode),
+      );
+      await tester.tap(
+        find.descendant(
+          of: draftOpeningCard,
+          matching: find.byTooltip('Submit job opening for approval'),
+        ),
+      );
       await _waitFor(
         tester,
-        find.text('Job openings require an APPROVED recruitment requisition.'),
-      );
-      await hrService.load('jobOpenings');
-      expect(
-        hrService.data['jobOpenings']!.where(
-          (row) => row['opening_code'] == _openingCode,
+        find.text(
+          'The recruitment requisition must be approved before opening approval.',
         ),
-        isEmpty,
       );
 
       await tester.tap(find.text('New Record'));
@@ -260,6 +273,14 @@ void main() {
       await tester.enterText(fields.at(1), 'Recruitment acceptance role');
       await tester.enterText(fields.at(2), requisitionId);
       await tester.enterText(fields.at(3), '1');
+      for (var index = 0; index < 3; index++) {
+        await tester.tap(
+          find.byType(DropdownButtonFormField<String>).at(index),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Yes').last);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -269,9 +290,24 @@ void main() {
       await _waitFor(tester, find.text('Job opening created'));
       await _waitFor(tester, find.textContaining(_openingCode));
       final opening = hrService.data['jobOpenings']!.singleWhere(
-        (row) => row['opening_code'] == _openingCode,
+        (row) => row['requisition_id'] == requisitionId,
       );
       expect(opening['requisition_id'], equals(requisitionId));
+      final openingId = opening['id'].toString();
+      final openingCard = _cardContaining(
+        find.textContaining(opening['opening_code'].toString()),
+      );
+      await tester.tap(
+        find.descendant(
+          of: openingCard,
+          matching: find.byTooltip('Submit job opening for approval'),
+        ),
+      );
+      await _waitFor(tester, find.text('Job opening submitted for approval'));
+      await _waitFor(
+        tester,
+        find.descendant(of: openingCard, matching: find.text('APPROVED')),
+      );
 
       await _switchSection(tester, 'Candidates');
       await tester.tap(find.text('New Record'));
@@ -325,7 +361,7 @@ void main() {
         matching: find.byType(TextFormField),
       );
       await tester.enterText(fields.at(0), candidateId);
-      await tester.enterText(fields.at(1), draftRequisitionId);
+      await tester.enterText(fields.at(1), draftOpeningId);
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -335,7 +371,7 @@ void main() {
       await _waitFor(
         tester,
         find.text(
-          'Applications can only be submitted against an APPROVED requisition.',
+          'Applications require an approved job opening and requisition.',
         ),
       );
       await hrService.load('applications');
@@ -355,7 +391,7 @@ void main() {
         matching: find.byType(TextFormField),
       );
       await tester.enterText(fields.at(0), candidateId);
-      await tester.enterText(fields.at(1), requisitionId);
+      await tester.enterText(fields.at(1), openingId);
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -379,7 +415,7 @@ void main() {
         matching: find.byType(TextFormField),
       );
       await tester.enterText(fields.at(0), candidateId);
-      await tester.enterText(fields.at(1), requisitionId);
+      await tester.enterText(fields.at(1), openingId);
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -517,14 +553,14 @@ void main() {
         of: find.byType(AlertDialog),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(fields.at(0), 'not-a-number');
+      await tester.enterText(fields.at(0), 'NaN');
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
           matching: find.text('Save'),
         ),
       );
-      await _waitFor(tester, find.text('Score must be a finite number.'));
+      await _waitFor(tester, find.text('Score must be a valid number.'));
       await hrService.load('interviewEvaluations');
       expect(
         hrService.data['interviewEvaluations']!.where(
@@ -671,9 +707,7 @@ void main() {
       );
       await hrService.load('employees');
       expect(
-        hrService.employees
-            .where((row) => row['id'] == employeeId)
-            .length,
+        hrService.employees.where((row) => row['id'] == employeeId).length,
         1,
       );
       await hrService.load('onboarding', employeeId: employeeId);

@@ -33,7 +33,7 @@ export class IdentityProvisioningService {
     return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
       const employee = (
         await client.query(
-          `SELECT id, employee_no, first_name, last_name, work_email, email, user_id, identity_id, employment_status
+          `SELECT id, employee_no, first_name, last_name, work_email, user_id, identity_id, employment_status
              FROM hr_employees WHERE tenant_id=$1 AND id=$2 AND is_deleted=false FOR UPDATE`,
           [tenantId, employeeId],
         )
@@ -51,7 +51,7 @@ export class IdentityProvisioningService {
       )
         .trim()
         .toLowerCase();
-      const email = (input.email ?? employee.work_email ?? employee.email ?? '').trim().toLowerCase();
+      const email = (input.email ?? employee.work_email ?? '').trim().toLowerCase();
       if (!username || !email) throw new ValidationError('A username and email are required for ERP access.');
       const duplicate = await client.query(
         `SELECT 1 FROM users WHERE tenant_id=$1 AND (lower(username)=lower($2) OR lower(email)=lower($3)) AND is_deleted=false LIMIT 1`,
@@ -124,12 +124,12 @@ export class IdentityProvisioningService {
     return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
       const row = (
         await client.query(
-          `SELECT e.id employee_id,e.user_id,e.identity_id,u.username,u.email,u.status,i.status identity_status,tm.id membership_id
+          `SELECT e.id employee_id,e.user_id,e.identity_id,e.employment_status,u.username,u.email,
+                  u.status user_status,tm.id membership_id,tm.status membership_status
            FROM hr_employees e
            LEFT JOIN users u ON u.id=e.user_id AND u.tenant_id=e.tenant_id
-           LEFT JOIN identities i ON i.id=e.identity_id
            LEFT JOIN tenant_memberships tm ON tm.identity_id=e.identity_id AND tm.tenant_id=e.tenant_id
-           WHERE e.tenant_id=$1 AND e.id=$2 AND e.is_deleted=false FOR UPDATE`,
+           WHERE e.tenant_id=$1 AND e.id=$2 AND e.is_deleted=false FOR UPDATE OF e`,
           [tenantId, employeeId],
         )
       ).rows[0];
@@ -137,15 +137,28 @@ export class IdentityProvisioningService {
         throw new ValidationError('Employee has no ERP access mapping.');
 
       const active = action === 'RESTORE';
+      if (active && ['EXITED', 'TERMINATED', 'RESIGNED'].includes(String(row.employment_status))) {
+        throw new ValidationError('Cannot restore ERP access for an exited employee.');
+      }
       if (action === 'REVOKE' || action === 'SUSPEND') {
+        if (row.user_status !== 'active' || row.membership_status !== 'active') {
+          throw new ValidationError('Only active tenant ERP access can be suspended or revoked.');
+        }
+        const userStatus = 'inactive';
+        const membershipStatus = action === 'SUSPEND' ? 'suspended' : 'revoked';
         await client.query(
-          `UPDATE users SET status='inactive',updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND id=$2`,
-          [tenantId, row.user_id],
+          `UPDATE users SET status=$3,updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND id=$2`,
+          [tenantId, row.user_id, userStatus],
         );
-        await client.query(`UPDATE identities SET status='disabled',updated_at=NOW() WHERE id=$1`, [row.identity_id]);
         await client.query(
-          `UPDATE tenant_memberships SET status='revoked',revoked_at=NOW(),updated_at=NOW() WHERE id=$1 AND tenant_id=$2`,
-          [row.membership_id, tenantId],
+          `UPDATE tenant_memberships
+              SET status=$3,
+                  suspended_at=CASE WHEN $3='suspended'::public.membership_status_enum THEN NOW() ELSE NULL END,
+                  revoked_at=CASE WHEN $3='revoked'::public.membership_status_enum THEN NOW() ELSE NULL END,
+                  security_version=security_version+1,
+                  updated_at=NOW()
+            WHERE id=$1 AND tenant_id=$2`,
+          [row.membership_id, tenantId, membershipStatus],
         );
         await client.query(`UPDATE auth_login_identifiers SET is_active=false WHERE tenant_id=$1 AND user_id=$2`, [
           tenantId,
@@ -156,13 +169,41 @@ export class IdentityProvisioningService {
           [tenantId, row.user_id, `employee_access_${action.toLowerCase()}`],
         );
       } else if (active) {
+        const previousAction = (
+          await client.query(
+            `SELECT h.action,
+                    h.changed_at=u.updated_at AS user_state_unchanged,
+                    h.changed_at=tm.updated_at AS membership_state_unchanged
+               FROM hr_access_history h
+               JOIN users u ON u.id=h.user_id AND u.tenant_id=h.tenant_id
+               JOIN tenant_memberships tm ON tm.id=$3 AND tm.tenant_id=h.tenant_id
+              WHERE h.tenant_id=$1 AND h.employee_id=$2 AND h.user_id=$4
+              ORDER BY h.changed_at DESC,h.id DESC
+              LIMIT 1`,
+            [tenantId, employeeId, row.membership_id, row.user_id],
+          )
+        ).rows[0];
+        const expectedStatus = 'inactive';
+        const expectedMembershipStatus = previousAction?.action === 'SUSPEND' ? 'suspended' : 'revoked';
+        if (
+          !['SUSPEND', 'REVOKE'].includes(String(previousAction?.action)) ||
+          !previousAction.user_state_unchanged ||
+          !previousAction.membership_state_unchanged ||
+          row.user_status !== expectedStatus ||
+          row.membership_status !== expectedMembershipStatus
+        ) {
+          throw new ValidationError('ERP access can only be restored from an unchanged HR suspension or revocation.');
+        }
         await client.query(
           `UPDATE users SET status='active',updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND id=$2`,
           [tenantId, row.user_id],
         );
-        await client.query(`UPDATE identities SET status='active',updated_at=NOW() WHERE id=$1`, [row.identity_id]);
         await client.query(
-          `UPDATE tenant_memberships SET status='active',revoked_at=NULL,suspended_at=NULL,activated_at=COALESCE(activated_at,NOW()),updated_at=NOW() WHERE id=$1 AND tenant_id=$2`,
+          `UPDATE tenant_memberships
+              SET status='active',revoked_at=NULL,suspended_at=NULL,
+                  activated_at=COALESCE(activated_at,NOW()),
+                  security_version=security_version+1,updated_at=NOW()
+            WHERE id=$1 AND tenant_id=$2`,
           [row.membership_id, tenantId],
         );
         await client.query(`UPDATE auth_login_identifiers SET is_active=true WHERE tenant_id=$1 AND user_id=$2`, [
@@ -181,7 +222,7 @@ export class IdentityProvisioningService {
         membershipId: row.membership_id,
         username: row.username,
         email: row.email,
-        status: active ? 'active' : 'inactive',
+        status: active ? 'active' : action === 'SUSPEND' ? 'suspended' : 'inactive',
       };
     });
   }

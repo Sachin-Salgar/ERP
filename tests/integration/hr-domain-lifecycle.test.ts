@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { v7 as uuidV7 } from 'uuid';
 import {
   closeFixture,
   enableTenantModulesForFixture,
@@ -6,6 +7,7 @@ import {
   headers,
   login,
   seed,
+  suffix,
 } from './authorization-proof-fixtures.js';
 import { HR_PERMISSION_INVENTORY } from '../../src/application/services/hr-service.js';
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
@@ -46,6 +48,29 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
 
     const dept = await hrService.create(ctx, 'departments', { code: 'ENG', name: 'Engineering' });
     const dept2 = await hrService.create(ctx, 'departments', { code: 'OPS', name: 'Operations' });
+    const childDepartment = await hrService.create(ctx, 'departments', {
+      code: `SUB-${suffix}`.slice(0, 50),
+      name: 'Sub-department',
+      parent_id: dept2.id,
+      branch_id: tenant.branchId,
+    });
+    await expect(hrService.update(ctx, 'departments', dept2.id, { parent_id: childDepartment.id })).rejects.toThrow(
+      'create a cycle',
+    );
+    const managerPosition = await hrService.create(ctx, 'positions', {
+      code: `POS-MGR-${suffix}`.slice(0, 50),
+      title: 'Manager',
+      department_id: dept.id,
+    });
+    const reportPosition = await hrService.create(ctx, 'positions', {
+      code: `POS-REP-${suffix}`.slice(0, 50),
+      title: 'Reports to Manager',
+      department_id: dept.id,
+      reports_to_position_id: managerPosition.id,
+    });
+    await expect(
+      hrService.update(ctx, 'positions', managerPosition.id, { reports_to_position_id: reportPosition.id }),
+    ).rejects.toThrow('create a cycle');
 
     // Employee lifecycle: probation -> active -> transfer -> exit -> rejoin
     const emp = await hrService.create(ctx, 'employees', {
@@ -58,6 +83,180 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       department_id: dept.id,
       branch_id: tenant.branchId,
     });
+
+    const caseOfficerEmployee = await hrService.create(ctx, 'employees', {
+      employee_no: `EMP-CASE-${suffix}`.slice(0, 50),
+      first_name: 'Case',
+      last_name: 'Officer',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      department_id: dept.id,
+      branch_id: tenant.branchId,
+    });
+    await hrService.update(ctx, 'employees', emp.id, { manager_employee_id: caseOfficerEmployee.id });
+    await expect(
+      hrService.update(ctx, 'employees', caseOfficerEmployee.id, { manager_employee_id: emp.id }),
+    ).rejects.toThrow('create a cycle');
+    await hrService.update(ctx, 'employees', emp.id, { manager_employee_id: null });
+
+    const caseOfficer = await value.app.identityProvisioningService.provisionEmployeeAccess(
+      tenant.tenantId,
+      caseOfficerEmployee.id,
+      tenant.userId,
+      {
+        username: `case-officer-${suffix}`.slice(0, 50),
+        email: `case-officer-${suffix}@example.com`,
+        defaultBranchId: tenant.branchId,
+      },
+    );
+    await value.adminPool.query(
+      `INSERT INTO public.user_permissions (tenant_id,user_id,permission_id)
+       SELECT $1,$2,id FROM public.permissions WHERE permission_key='hr.case.officer'
+       ON CONFLICT DO NOTHING`,
+      [tenant.tenantId, caseOfficer.userId],
+    );
+
+    const grievance = await hrService.create(ctx, 'grievances', {
+      employee_id: emp.id,
+      grievance_no: `GRV-${suffix}`,
+      subject: 'Confidential case access audit',
+    });
+    await expect(hrService.get(ctx, 'grievances', grievance.id)).rejects.toThrow('HR case not found');
+    const caseSummary = await hrService.list(ctx, 'grievances');
+    expect(caseSummary.items).toContainEqual(expect.objectContaining({ id: grievance.id, status: 'OPEN' }));
+    expect(caseSummary.items[0]).not.toHaveProperty('subject');
+    await expect(hrService.remove(ctx, 'grievances', grievance.id)).rejects.toThrow('HR cases cannot be deleted');
+    const caseAssignment = await hrService.assignHrCaseParticipant(ctx, 'grievances', grievance.id, {
+      userId: caseOfficer.userId,
+      participantRole: 'CASE_OFFICER',
+      reason: 'Assigned case officer',
+    });
+    expect(caseAssignment.participant_role).toBe('CASE_OFFICER');
+    const caseOfficerContext = { ...ctx, userId: caseOfficer.userId };
+    await expect(hrService.get(caseOfficerContext, 'grievances', grievance.id)).resolves.toMatchObject({
+      id: grievance.id,
+      subject: 'Confidential case access audit',
+    });
+    const conflictAssignment = await hrService.assignHrCaseParticipant(ctx, 'grievances', grievance.id, {
+      userId: caseOfficer.userId,
+      participantRole: 'CONFLICTED',
+      reason: 'Conflict-of-interest review',
+    });
+    await expect(hrService.get(caseOfficerContext, 'grievances', grievance.id)).rejects.toThrow('HR case not found');
+    await hrService.revokeHrCaseParticipant(
+      ctx,
+      'grievances',
+      grievance.id,
+      conflictAssignment.id,
+      'Conflict cleared by HR Case Manager',
+    );
+    await expect(hrService.get(caseOfficerContext, 'grievances', grievance.id)).resolves.toMatchObject({
+      id: grievance.id,
+    });
+    await expect(
+      hrService.assignHrCaseParticipant(ctx, 'grievances', grievance.id, {
+        userId: tenant.userId,
+        participantRole: 'CASE_MANAGER',
+        reason: 'Forbidden self-assignment',
+      }),
+    ).rejects.toThrow('cannot assign a case role to themselves');
+    const grievanceAudit = await value.adminPool.query<{ action: string }>(
+      `SELECT action FROM public.audit_events
+        WHERE tenant_id=$1 AND resource_type='hr_grievance' AND resource_id=$2
+        ORDER BY action`,
+      [tenant.tenantId, grievance.id],
+    );
+    expect(grievanceAudit.rows.map((row) => row.action)).toEqual(
+      expect.arrayContaining([
+        'hr.grievance.created',
+        'hr.grievance.detail.read',
+        'hr.case.assignment.created',
+        'hr.case.assignment.revoked',
+      ]),
+    );
+
+    const employeeAccess = await value.app.identityProvisioningService.provisionEmployeeAccess(
+      tenant.tenantId,
+      emp.id,
+      tenant.userId,
+      {
+        username: `employee-${suffix}`.slice(0, 50),
+        email: `employee-${suffix}@example.com`,
+        defaultBranchId: tenant.branchId,
+      },
+    );
+    await expect(hrService.get({ ...ctx, userId: employeeAccess.userId }, 'grievances', grievance.id)).rejects.toThrow(
+      'HR case not found',
+    );
+    const siblingUserIdentity = (
+      await value.adminPool.query<{ identity_id: string }>(
+        'SELECT identity_id FROM public.users WHERE tenant_id=$1 AND id=$2',
+        [value.tenantA.tenantId, value.tenantA.userId],
+      )
+    ).rows[0].identity_id;
+    await value.adminPool.query('UPDATE public.users SET identity_id=$1 WHERE tenant_id=$2 AND id=$3', [
+      employeeAccess.identityId,
+      value.tenantA.tenantId,
+      value.tenantA.userId,
+    ]);
+    await value.adminPool.query(
+      'UPDATE public.auth_login_identifiers SET identity_id=$1 WHERE tenant_id=$2 AND user_id=$3',
+      [employeeAccess.identityId, value.tenantA.tenantId, value.tenantA.userId],
+    );
+    await value.adminPool.query(
+      `UPDATE public.tenant_memberships
+          SET identity_id=$1,security_version=security_version+1,updated_at=NOW()
+        WHERE tenant_id=$2 AND identity_id=$3`,
+      [employeeAccess.identityId, value.tenantA.tenantId, siblingUserIdentity],
+    );
+    const identityRepository = new PostgresPlatformRepository(value.pool);
+    const resolvedTenantIds = async () =>
+      (await identityRepository.resolveUsableLoginContexts(employeeAccess.identityId)).contexts
+        .filter((context) => context.contextType === 'tenant')
+        .map((context) => context.tenantId)
+        .sort();
+    expect(await resolvedTenantIds()).toEqual([tenant.tenantId, value.tenantA.tenantId].sort());
+
+    await value.app.identityProvisioningService.changeEmployeeAccess(
+      tenant.tenantId,
+      emp.id,
+      tenant.userId,
+      'REVOKE',
+      'Context-specific access regression',
+    );
+    expect(await resolvedTenantIds()).toEqual([value.tenantA.tenantId]);
+    await value.app.identityProvisioningService.changeEmployeeAccess(
+      tenant.tenantId,
+      emp.id,
+      tenant.userId,
+      'RESTORE',
+      'Context-specific access regression',
+    );
+    expect(await resolvedTenantIds()).toEqual([tenant.tenantId, value.tenantA.tenantId].sort());
+
+    await value.app.identityProvisioningService.changeEmployeeAccess(
+      tenant.tenantId,
+      emp.id,
+      tenant.userId,
+      'SUSPEND',
+      'Context-specific access regression',
+    );
+    expect(await resolvedTenantIds()).toEqual([value.tenantA.tenantId]);
+    await value.app.identityProvisioningService.changeEmployeeAccess(
+      tenant.tenantId,
+      emp.id,
+      tenant.userId,
+      'RESTORE',
+      'Context-specific access regression',
+    );
+    expect(await resolvedTenantIds()).toEqual([tenant.tenantId, value.tenantA.tenantId].sort());
+
+    await hrService.updateAccess(ctx, emp.id, 'SUSPEND', 'Context-specific access regression');
+    expect(await resolvedTenantIds()).toEqual([value.tenantA.tenantId]);
+    await hrService.updateAccess(ctx, emp.id, 'RESTORE', 'Context-specific access regression');
+    expect(await resolvedTenantIds()).toEqual([tenant.tenantId, value.tenantA.tenantId].sort());
+
     const confirmed = await hrService.transitionEmployeeStatus(
       ctx,
       emp.id,
@@ -66,6 +265,15 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       'Probation complete',
     );
     expect(confirmed.employment_status).toBe('ACTIVE');
+
+    await expect(
+      hrService.transferEmployee(ctx, emp.id, {
+        departmentId: dept2.id,
+        effectiveDate: '2099-01-01',
+        reason: 'Future transfer must not apply early',
+      }),
+    ).rejects.toThrow('before their effective date');
+    expect((await hrService.get(ctx, 'employees', emp.id)).department_id).toBe(dept.id);
 
     const transferred = await hrService.transferEmployee(ctx, emp.id, {
       departmentId: dept2.id,
@@ -76,8 +284,12 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
 
     const exited = await hrService.employeeExit(ctx, emp.id, '2026-06-01', 'Resigned', 'RESIGNATION');
     expect(exited.employment_status).toBe('RESIGNED');
+    expect(await resolvedTenantIds()).toEqual([value.tenantA.tenantId]);
     await expect(hrService.punch(ctx, emp.id, 'IN', '2026-06-02T09:00:00Z')).rejects.toThrow('active or probation');
 
+    await expect(hrService.rejoinEmployee(ctx, emp.id, '2026-06-01', 'Invalid rehire date')).rejects.toThrow(
+      'after the previous exit date',
+    );
     const rejoined = await hrService.rejoinEmployee(ctx, emp.id, '2026-07-01', 'Rehired');
     expect(rejoined.employment_status).toBe('ACTIVE');
     expect(rejoined.exit_date).toBeNull();
@@ -140,10 +352,16 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       'not encashable',
     );
 
-    // Recruitment rules: requisition must be APPROVED before application, vacancy limit enforced
+    // Applications must reference an eligible, workflow-approved job opening.
     const draftReq = await hrService.create(ctx, 'requisitions', {
       requisition_no: 'REQ-DOM-1',
       title: 'QA Engineer',
+      vacancies: 1,
+    });
+    const opening = await hrService.create(ctx, 'jobOpenings', {
+      opening_code: 'OPEN-DOM-1',
+      title: 'QA Engineer',
+      requisition_id: draftReq.id,
       vacancies: 1,
     });
     const cand = await hrService.create(ctx, 'candidates', {
@@ -154,9 +372,9 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     await expect(
       hrService.create(ctx, 'applications', {
         candidate_id: cand.id,
-        requisition_id: draftReq.id,
+        job_opening_id: opening.id,
       }),
-    ).rejects.toThrow('APPROVED requisition');
+    ).rejects.toThrow('approved job opening');
 
     const recruitmentWorkflow = value.app.workflowService;
     const financialYearId = (
@@ -198,10 +416,69 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     expect(requisitionSubmission.json().workflow.result.status).toBe('APPROVED');
     expect((await hrService.get(ctx, 'requisitions', draftReq.id)).status).toBe('APPROVED');
 
+    const openingDefinition = await recruitmentWorkflow.createDefinition(workflowContext, {
+      documentType: 'HR_JOB_OPENING',
+      name: 'Explicit no-approval job opening policy',
+      approvalRequired: false,
+      allowCorrection: false,
+      allowDelegation: false,
+      levels: [],
+    });
+    await recruitmentWorkflow.validateDefinition(workflowContext, openingDefinition.versionId);
+    await recruitmentWorkflow.activateDefinition(workflowContext, openingDefinition.versionId);
+    await hrService.submitForApproval(ctx, 'jobOpenings', opening.id, 1);
+    await expect(
+      hrService.create(ctx, 'applications', {
+        candidate_id: cand.id,
+        job_opening_id: opening.id,
+      }),
+    ).rejects.toThrow('published, active, and accepting applications');
+    await hrService.update(ctx, 'jobOpenings', opening.id, {
+      is_published: true,
+      is_active: true,
+      accepting_applications: true,
+      application_starts_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      application_closes_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    });
+    await expect(
+      hrService.create(ctx, 'applications', {
+        candidate_id: cand.id,
+        job_opening_id: opening.id,
+      }),
+    ).rejects.toThrow('outside its application window');
+    await hrService.update(ctx, 'jobOpenings', opening.id, {
+      application_starts_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+      application_closes_at: new Date(Date.now() - 1000).toISOString(),
+    });
+    await expect(
+      hrService.create(ctx, 'applications', {
+        candidate_id: cand.id,
+        job_opening_id: opening.id,
+      }),
+    ).rejects.toThrow('outside its application window');
+    await hrService.update(ctx, 'jobOpenings', opening.id, {
+      application_closes_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+    const openingList = await hrService.list(ctx, 'jobOpenings');
+    const displayOpening = openingList.items.find((row) => row.id === opening.id);
+    expect(displayOpening?.organization_timezone).toBeTruthy();
+    expect(displayOpening?.application_starts_at_local).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    expect(displayOpening?.application_closes_at_local).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    await expect(hrService.update(ctx, 'jobOpenings', opening.id, { status: 'APPROVED' })).rejects.toThrow(
+      'System-managed HR fields',
+    );
+
     const app = await hrService.create(ctx, 'applications', {
       candidate_id: cand.id,
+      job_opening_id: opening.id,
+    });
+    expect(app).toMatchObject({
+      job_opening_id: opening.id,
       requisition_id: draftReq.id,
     });
+    await expect(hrService.update(ctx, 'applications', app.id, { job_opening_id: uuidV7() })).rejects.toThrow(
+      'System-managed HR fields',
+    );
     const offer = await hrService.create(ctx, 'jobOffers', {
       application_id: app.id,
       offer_no: 'OFF-1',
@@ -209,6 +486,17 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       joining_date: '2026-09-01',
       salary: 70000,
     });
+    await hrService.update(ctx, 'jobOpenings', opening.id, {
+      status: 'CLOSED',
+      accepting_applications: false,
+    });
+    expect((await hrService.get(ctx, 'applications', app.id)).status).toBe('APPLIED');
+    await expect(
+      hrService.create(ctx, 'applications', {
+        candidate_id: cand.id,
+        job_opening_id: opening.id,
+      }),
+    ).rejects.toThrow('approved job opening and requisition');
     await hrService.acceptOffer(ctx, offer.id);
     const onboarded = await hrService.onboardingFromOffer(ctx, offer.id);
     expect(onboarded.employee.branch_id).toBe(tenant.branchId);
@@ -231,6 +519,12 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       effective_from: '2026-01-01',
       gross_monthly: 50000,
     });
+    await hrService.create(ctx, 'employeeSalary', {
+      employee_id: caseOfficerEmployee.id,
+      salary_structure_id: structure.id,
+      effective_from: '2026-01-01',
+      gross_monthly: 50000,
+    });
     const loan = await hrService.create(ctx, 'payrollLoans', {
       employee_id: emp.id,
       loan_type: 'ADVANCE',
@@ -247,14 +541,57 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       period_end: '2026-09-30',
     });
     const run = await hrService.create(ctx, 'payrollRuns', { payroll_period_id: period.id });
-    await hrService.calculatePayroll(ctx, run.id);
-    await hrService.validatePayroll(ctx, run.id);
-    await hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_RUN', run.id, 'APPROVED');
-    const closedRun = await hrService.closePayroll(ctx, run.id);
-    expect(closedRun.status).toBe('CLOSED');
+    await expect(hrService.update(ctx, 'payrollRuns', run.id, { validation_status: 'PASSED' })).rejects.toThrow(
+      'System-managed HR fields cannot be changed through generic update',
+    );
+    await expect(hrService.calculatePayroll(ctx, run.id)).rejects.toThrow('versioned attendance/proration policy');
+    await expect(hrService.submitForApproval(ctx, 'payrollRuns', run.id)).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    await expect(hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_RUN', run.id, 'APPROVED')).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    const payrollValidation = await hrService.validatePayroll(ctx, run.id);
+    expect(payrollValidation.status).toBe('FAILED');
+    expect(payrollValidation.issues).toContainEqual(
+      expect.arrayContaining(['ERROR', 'ATTENDANCE_POLICY_NOT_CONFIGURED', expect.any(String)]),
+    );
+    await value.adminPool.query("UPDATE public.hr_payroll_runs SET status='CALCULATED' WHERE tenant_id=$1 AND id=$2", [
+      tenant.tenantId,
+      run.id,
+    ]);
+    await expect(hrService.calculateStatutory(ctx, run.id)).rejects.toThrow('versioned attendance/proration policy');
+    const policyIssueCount = await value.adminPool.query<{ count: number }>(
+      `SELECT count(*)::int AS count
+         FROM public.hr_payroll_validation_results
+        WHERE tenant_id=$1 AND payroll_run_id=$2 AND code='ATTENDANCE_POLICY_NOT_CONFIGURED' AND resolved=false`,
+      [tenant.tenantId, run.id],
+    );
+    expect(policyIssueCount.rows[0].count).toBe(1);
+    const policyAuditCount = await value.adminPool.query<{ count: number }>(
+      `SELECT count(*)::int AS count
+         FROM public.audit_events
+        WHERE tenant_id=$1 AND resource_type='hr_payroll_run' AND resource_id=$2
+          AND action='hr.payroll.attendance_policy_missing' AND outcome='failure'`,
+      [tenant.tenantId, run.id],
+    );
+    expect(policyAuditCount.rows[0].count).toBeGreaterThanOrEqual(2);
+    await expect(hrService.postPayrollToFinance(ctx, run.id)).rejects.toThrow('CLOSED');
+    await expect(hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_RUN', run.id, 'APPROVED')).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    await value.adminPool.query("UPDATE public.hr_payroll_runs SET status='APPROVED' WHERE tenant_id=$1 AND id=$2", [
+      tenant.tenantId,
+      run.id,
+    ]);
+    await expect(hrService.closePayroll(ctx, run.id)).rejects.toThrow('versioned attendance/proration policy');
+    await value.adminPool.query("UPDATE public.hr_payroll_runs SET status='DRAFT' WHERE tenant_id=$1 AND id=$2", [
+      tenant.tenantId,
+      run.id,
+    ]);
 
     const updatedLoan = await hrService.get(ctx, 'payrollLoans', loan.id);
-    expect(Number(updatedLoan.outstanding)).toBe(2000);
+    expect(Number(updatedLoan.outstanding)).toBe(3000);
 
     // HTTP route check for employee status endpoint
     const statusRes = await value.app.inject({
@@ -289,13 +626,15 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       headers: headers(token, tenant.tenantId),
     });
     expect(blockedCalculation.statusCode).toBe(400);
-    expect(blockedCalculation.json().error.message).toContain('EMP-DOM-NOSAL');
-    expect(blockedCalculation.json().error.message).toContain('covering the entire payroll period');
+    expect(blockedCalculation.json().error.message).toContain('versioned attendance/proration policy');
 
     const salaryValidation = await hrService.validatePayroll(ctx, validationRun.id);
     expect(salaryValidation.status).toBe('FAILED');
     expect(salaryValidation.issues).toContainEqual(
       expect.arrayContaining(['ERROR', 'SALARY_ASSIGNMENT_INVALID', expect.stringContaining('EMP-DOM-NOSAL')]),
+    );
+    expect(salaryValidation.issues).toContainEqual(
+      expect.arrayContaining(['ERROR', 'ATTENDANCE_POLICY_NOT_CONFIGURED', expect.any(String)]),
     );
 
     await hrService.create(ctx, 'employeeSalary', {
@@ -305,7 +644,7 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       gross_monthly: 25000,
     });
     await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow(
-      'covering the entire payroll period',
+      'versioned attendance/proration policy',
     );
 
     await hrService.create(ctx, 'employeeSalary', {
@@ -315,7 +654,9 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       effective_to: '2026-10-20',
       gross_monthly: 24000,
     });
-    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow('exactly one salary assignment');
+    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
 
     const payrollState = await value.adminPool.query<{ status: string; payslips: number }>(
       `SELECT r.status,
@@ -338,15 +679,19 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       effective_from: '2026-10-01',
       gross_monthly: 25000,
     });
-    await hrService.calculatePayroll(ctx, validationRun.id);
+    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
     await value.adminPool.query(
       `UPDATE public.hr_employee_salary
           SET effective_to='2026-10-15'
         WHERE tenant_id=$1 AND employee_id=$2`,
       [tenant.tenantId, employeeWithoutSalary.id],
     );
-    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow(
-      'covering the entire payroll period',
+    const staleSalaryValidation = await hrService.validatePayroll(ctx, validationRun.id);
+    expect(staleSalaryValidation.status).toBe('FAILED');
+    expect(staleSalaryValidation.issues).toContainEqual(
+      expect.arrayContaining(['ERROR', 'SALARY_ASSIGNMENT_INVALID', expect.stringContaining('EMP-DOM-NOSAL')]),
     );
     const recalculationState = await value.adminPool.query<{
       status: string;
@@ -360,31 +705,157 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
         WHERE r.id=$1 AND r.tenant_id=$2`,
       [validationRun.id, tenant.tenantId],
     );
-    expect(recalculationState.rows[0]).toEqual({
-      status: 'CALCULATED',
-      payslips: 2,
-    });
+    expect(recalculationState.rows[0]).toEqual({ status: 'DRAFT', payslips: 0 });
     await value.adminPool.query(
       `UPDATE public.hr_employee_salary
           SET effective_to=NULL
         WHERE tenant_id=$1 AND employee_id=$2`,
       [tenant.tenantId, employeeWithoutSalary.id],
     );
-    await hrService.calculatePayroll(ctx, validationRun.id);
-    await hrService.validatePayroll(ctx, validationRun.id);
-    await hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_RUN', validationRun.id, 'APPROVED');
+    await expect(hrService.calculatePayroll(ctx, validationRun.id)).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    const missingPolicyValidation = await hrService.validatePayroll(ctx, validationRun.id);
+    expect(missingPolicyValidation.status).toBe('FAILED');
+    expect(missingPolicyValidation.issues).toContainEqual(
+      expect.arrayContaining(['ERROR', 'ATTENDANCE_POLICY_NOT_CONFIGURED', expect.any(String)]),
+    );
     await value.adminPool.query(
       `UPDATE public.hr_employee_salary
           SET effective_to='2026-10-15'
         WHERE tenant_id=$1 AND employee_id=$2`,
       [tenant.tenantId, employeeWithoutSalary.id],
     );
-    await expect(hrService.closePayroll(ctx, validationRun.id)).rejects.toThrow('Payroll closing blocked');
+    await expect(hrService.submitForApproval(ctx, 'payrollRuns', validationRun.id)).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    await expect(hrService.applyWorkflowDecision(ctx, 'HR_PAYROLL_RUN', validationRun.id, 'APPROVED')).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    await value.adminPool.query("UPDATE public.hr_payroll_runs SET status='APPROVED' WHERE tenant_id=$1 AND id=$2", [
+      tenant.tenantId,
+      validationRun.id,
+    ]);
+    await expect(hrService.closePayroll(ctx, validationRun.id)).rejects.toThrow(
+      'versioned attendance/proration policy',
+    );
+    await value.adminPool.query("UPDATE public.hr_payroll_runs SET status='DRAFT' WHERE tenant_id=$1 AND id=$2", [
+      tenant.tenantId,
+      validationRun.id,
+    ]);
 
     const unclosedRun = await value.adminPool.query<{ status: string }>(
       'SELECT status FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2',
       [validationRun.id, tenant.tenantId],
     );
-    expect(unclosedRun.rows[0].status).toBe('APPROVED');
+    expect(unclosedRun.rows[0].status).toBe('DRAFT');
+
+    const expiryDates = (
+      await value.adminPool.query<{ first: string; changed: string }>(
+        `SELECT (CURRENT_DATE + 7)::text AS first, (CURRENT_DATE + 14)::text AS changed`,
+      )
+    ).rows[0];
+    const document = await hrService.create(ctx, 'employeeDocuments', {
+      employee_id: emp.id,
+      document_type: 'IDENTITY',
+      document_reference: `HR-DOM-${suffix}`,
+      expiry_date: expiryDates.first,
+    });
+    const trainingProgram = await hrService.create(ctx, 'trainingPrograms', {
+      code: `TRN-${suffix}`.slice(0, 50),
+      name: 'Compliance expiry regression',
+    });
+    const trainingBatch = await hrService.create(ctx, 'trainingBatches', {
+      program_id: trainingProgram.id,
+      batch_code: `BATCH-${suffix}`.slice(0, 50),
+    });
+    const enrollment = await hrService.create(ctx, 'trainingEnrollments', {
+      batch_id: trainingBatch.id,
+      employee_id: emp.id,
+    });
+    const certificate = await hrService.create(ctx, 'trainingCertificates', {
+      enrollment_id: enrollment.id,
+      certificate_no: `CERT-${suffix}`.slice(0, 80),
+      expires_on: expiryDates.first,
+    });
+    await Promise.all([hrService.complianceSweep(ctx, 30), hrService.complianceSweep(ctx, 30)]);
+
+    const firstOccurrence = await value.adminPool.query<{
+      id: string;
+      expiry_date: string;
+      status: string;
+    }>(
+      `SELECT id,expiry_date::text,status
+         FROM public.hr_compliance_tasks
+        WHERE tenant_id=$1 AND task_type='DOCUMENT_EXPIRY'
+          AND source_type='EMPLOYEE_DOCUMENT' AND source_id=$2`,
+      [tenant.tenantId, document.id],
+    );
+    expect(firstOccurrence.rows).toHaveLength(1);
+    const firstCertificateOccurrence = await value.adminPool.query<{ id: string }>(
+      `SELECT id
+         FROM public.hr_compliance_tasks
+        WHERE tenant_id=$1 AND task_type='TRAINING_EXPIRY'
+          AND source_type='TRAINING_CERTIFICATE' AND source_id=$2`,
+      [tenant.tenantId, certificate.id],
+    );
+    expect(firstCertificateOccurrence.rows).toHaveLength(1);
+    await value.adminPool.query(
+      `UPDATE public.hr_compliance_tasks
+          SET status='COMPLETED',completed_at=NOW()
+        WHERE id=$1 AND tenant_id=$2`,
+      [firstOccurrence.rows[0].id, tenant.tenantId],
+    );
+    await value.adminPool.query(
+      `UPDATE public.hr_compliance_tasks
+          SET status='COMPLETED',completed_at=NOW()
+        WHERE id=$1 AND tenant_id=$2`,
+      [firstCertificateOccurrence.rows[0].id, tenant.tenantId],
+    );
+    await hrService.complianceSweep(ctx, 30);
+    const completedOccurrences = await value.adminPool.query<{ status: string }>(
+      `SELECT status FROM public.hr_compliance_tasks
+        WHERE tenant_id=$1 AND id=ANY($2::uuid[])`,
+      [tenant.tenantId, [firstOccurrence.rows[0].id, firstCertificateOccurrence.rows[0].id]],
+    );
+    expect(completedOccurrences.rows).toEqual([{ status: 'COMPLETED' }, { status: 'COMPLETED' }]);
+
+    await hrService.update(ctx, 'employeeDocuments', document.id, {
+      expiry_date: expiryDates.changed,
+    });
+    await hrService.update(ctx, 'trainingCertificates', certificate.id, {
+      expires_on: expiryDates.changed,
+    });
+    await hrService.complianceSweep(ctx, 30);
+    const occurrences = await value.adminPool.query<{
+      expiry_date: string;
+      status: string;
+    }>(
+      `SELECT expiry_date::text,status
+         FROM public.hr_compliance_tasks
+        WHERE tenant_id=$1 AND task_type='DOCUMENT_EXPIRY'
+          AND source_type='EMPLOYEE_DOCUMENT' AND source_id=$2
+        ORDER BY expiry_date`,
+      [tenant.tenantId, document.id],
+    );
+    expect(occurrences.rows).toEqual([
+      { expiry_date: expiryDates.first, status: 'COMPLETED' },
+      { expiry_date: expiryDates.changed, status: 'OPEN' },
+    ]);
+    const certificateOccurrences = await value.adminPool.query<{
+      expiry_date: string;
+      status: string;
+    }>(
+      `SELECT expiry_date::text,status
+         FROM public.hr_compliance_tasks
+        WHERE tenant_id=$1 AND task_type='TRAINING_EXPIRY'
+          AND source_type='TRAINING_CERTIFICATE' AND source_id=$2
+        ORDER BY expiry_date`,
+      [tenant.tenantId, certificate.id],
+    );
+    expect(certificateOccurrences.rows).toEqual([
+      { expiry_date: expiryDates.first, status: 'COMPLETED' },
+      { expiry_date: expiryDates.changed, status: 'OPEN' },
+    ]);
   });
 });

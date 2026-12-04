@@ -24,6 +24,21 @@ import {
   validateHrUpdatePayload,
   type EmploymentStatus,
 } from './hr-validation.js';
+import {
+  hrCaseAssignmentRoles,
+  hrCaseEditableFields,
+  hrCaseListProjection,
+  hrCaseReadProjection,
+  HR_CASE_PERMISSION_KEYS,
+  HR_CASE_ROLES,
+  HR_CASE_TYPE_CODES,
+  hrCaseRoleAllowedForKind,
+  hrCaseRolePermissionKey,
+  isHrCaseKind,
+  type HrCaseKind,
+  type HrCaseParticipantRole,
+  type HrCasePermissionSet,
+} from './hr-case-access.js';
 
 export interface HrContext {
   tenantId: string;
@@ -119,6 +134,11 @@ export const HR_PERMISSION_INVENTORY = [
   'hr.payroll_statutory_declaration',
   'hr.payroll_settlement',
   'hr.finance_posting',
+  'hr.case.manage',
+  'hr.case.officer',
+  'hr.case.investigator',
+  'hr.case.approver',
+  'hr.case.legal_reviewer',
   'hr.payroll.calculate',
   'hr.payroll.approve',
   'hr.payroll.close',
@@ -146,6 +166,18 @@ export const HR_PERMISSION_INVENTORY = [
 const DIRECT_BRANCH_SCOPES = new Set<HrResourceScope>(['branch_strict', 'branch_nullable', 'requisition_branch']);
 const INITIAL_PAYSLIP_DOCUMENT_VERSION = 1;
 const HR_PAYSLIP_RELEASE_WORKFLOW = 'HR_PAYSLIP_RELEASE';
+const PAYROLL_ATTENDANCE_POLICY_REQUIRED =
+  'Payroll calculation blocked: an approved, tenant-scoped, versioned attendance/proration policy is not available as explicit payroll input.';
+const HR_CASE_RESOURCE_KINDS = new Set(['grievances', 'investigations', 'warnings', 'disciplinaryActions']);
+const HR_CASE_CONTROLLED_FIELDS = new Set([
+  'employee_id',
+  'investigator_id',
+  'status',
+  'resolved_at',
+  'closed_on',
+  'resolution',
+  'outcome',
+]);
 const PAYSLIP_CORRECTION_FIELDS = new Set([
   'employeeDisplayName',
   'employeeCode',
@@ -171,6 +203,7 @@ const PAYSLIP_FINANCIAL_FIELDS = new Set([
 const WORKFLOW_TYPE: Record<string, string> = {
   leaveRequests: 'HR_LEAVE_REQUEST',
   requisitions: 'HR_RECRUITMENT_REQUISITION',
+  jobOpenings: 'HR_JOB_OPENING',
   payrollRuns: 'HR_PAYROLL_RUN',
   attendanceCorrections: 'HR_ATTENDANCE_CORRECTION',
   attendanceRegularizations: 'HR_ATTENDANCE_CORRECTION',
@@ -256,6 +289,14 @@ const SYSTEM_MANAGED_HR_FIELDS = new Set([
   'voided_at',
   'prepared_by',
   'finalized_by',
+  'reversed_by',
+  'reversed_at',
+  'employee_count',
+  'gross_total',
+  'deduction_total',
+  'net_total',
+  'calculated_at',
+  'validation_status',
 ]);
 
 const EMPLOYEE_PERSONAL_FIELDS = [
@@ -302,12 +343,23 @@ function genericHrFields(
   const keys = Object.keys(input);
   const invalidNames = keys.filter((k) => !/^[a-z_][a-z0-9_]*$/.test(k));
   if (invalidNames.length) throw new ValidationError('Invalid HR field name.');
-  const protectedFields = keys.filter(
-    (k) =>
-      (SYSTEM_MANAGED_HR_FIELDS.has(k) &&
-        !(operation === 'create' && k === 'branch_id' && DIRECT_BRANCH_SCOPES.has(scope))) ||
-      (Boolean(WORKFLOW_TYPE[kind]) && k === 'status'),
-  );
+  const protectedFields = keys.filter((k) => {
+    const systemManaged =
+      SYSTEM_MANAGED_HR_FIELDS.has(k) &&
+      !(operation === 'create' && k === 'branch_id' && DIRECT_BRANCH_SCOPES.has(scope));
+    const workflowManaged =
+      Boolean(WORKFLOW_TYPE[kind]) &&
+      k === 'status' &&
+      !(
+        kind === 'jobOpenings' &&
+        operation === 'update' &&
+        ['CLOSED', 'SUSPENDED', 'FILLED', 'CANCELLED', 'DRAFT'].includes(String(input.status))
+      );
+    const applicationManaged =
+      kind === 'applications' &&
+      ((operation === 'create' && k === 'requisition_id') || (operation === 'update' && k === 'job_opening_id'));
+    return systemManaged || workflowManaged || applicationManaged;
+  });
   if (protectedFields.length) {
     throw new ValidationError(
       `System-managed HR fields cannot be changed through generic ${operation}: ${protectedFields.join(', ')}`,
@@ -407,6 +459,97 @@ export class HrService {
     return this.authPermission(c, `hr.${r}.${a}`, requireBranch);
   }
 
+  private async hrCasePermissions(c: HrContext, requireBranch = true): Promise<HrCasePermissionSet> {
+    if (!isUuid(c.tenantId) || !isUuid(c.userId)) {
+      throw new ValidationError('Valid tenant and user context is required.');
+    }
+    if (requireBranch && (!c.branchId || !isUuid(c.branchId))) {
+      throw new ForbiddenError('Branch context is required for this HR case operation.');
+    }
+    if (c.branchId && !(await this.authorization.hasBranchAccess(c.tenantId, c.userId, c.branchId))) {
+      throw new ForbiddenError('User is not authorized for this branch.');
+    }
+    if (!(await this.modules.isModuleEnabled(c.tenantId, 'hr'))) {
+      throw new ForbiddenError('HR module is not enabled.');
+    }
+    const [manager, officer, investigator, approver, legalReviewer] = await Promise.all([
+      this.authorization.hasPermission(c.tenantId, c.userId, HR_CASE_PERMISSION_KEYS.manager),
+      this.authorization.hasPermission(c.tenantId, c.userId, HR_CASE_PERMISSION_KEYS.officer),
+      this.authorization.hasPermission(c.tenantId, c.userId, HR_CASE_PERMISSION_KEYS.investigator),
+      this.authorization.hasPermission(c.tenantId, c.userId, HR_CASE_PERMISSION_KEYS.approver),
+      this.authorization.hasPermission(c.tenantId, c.userId, HR_CASE_PERMISSION_KEYS.legalReviewer),
+    ]);
+    return { manager, officer, investigator, approver, legalReviewer };
+  }
+
+  private async hrCaseAssignmentRole(
+    c: HrContext,
+    kind: HrCaseKind,
+    id: string,
+    employeeId: unknown,
+    operation: 'read' | 'update',
+  ): Promise<HrCaseParticipantRole | null> {
+    const permissions = await this.hrCasePermissions(c);
+    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      return this.hrCaseAssignmentRoleWithClient(client, c, kind, id, employeeId, operation, permissions);
+    });
+  }
+
+  private async hrCaseAssignmentRoleWithClient(
+    client: PoolClient,
+    c: HrContext,
+    kind: HrCaseKind,
+    id: string,
+    employeeId: unknown,
+    operation: 'read' | 'update',
+    permissions: HrCasePermissionSet,
+  ): Promise<HrCaseParticipantRole | null> {
+    const roles = hrCaseAssignmentRoles(kind, permissions, operation);
+    if (!roles.length || typeof employeeId !== 'string') return null;
+    const result = await client.query<{ participant_role: HrCaseParticipantRole }>(
+      `SELECT a.participant_role
+         FROM public.hr_case_assignments a
+        WHERE a.tenant_id=$1
+          AND a.case_type=$2
+          AND a.case_id=$3
+          AND a.user_id=$4
+          AND a.participant_role=ANY($5::text[])
+          AND a.revoked_at IS NULL
+          AND (a.expires_at IS NULL OR a.expires_at>NOW())
+          AND NOT EXISTS (
+            SELECT 1 FROM public.hr_case_assignments conflict
+             WHERE conflict.tenant_id=a.tenant_id
+               AND conflict.case_type=a.case_type
+               AND conflict.case_id=a.case_id
+               AND conflict.user_id=a.user_id
+               AND conflict.participant_role='CONFLICTED'
+               AND conflict.revoked_at IS NULL
+               AND (conflict.expires_at IS NULL OR conflict.expires_at>NOW())
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM public.hr_employees subject
+             WHERE subject.tenant_id=a.tenant_id
+               AND subject.id=$6
+               AND subject.user_id=a.user_id
+          )
+        ORDER BY CASE a.participant_role
+                   WHEN 'CASE_MANAGER' THEN 1
+                   WHEN 'CASE_OFFICER' THEN 2
+                   WHEN 'INVESTIGATOR' THEN 3
+                   WHEN 'APPROVER' THEN 4
+                   WHEN 'LEGAL_REVIEWER' THEN 5
+                   ELSE 6
+                 END
+        LIMIT 1`,
+      [c.tenantId, HR_CASE_TYPE_CODES[kind], id, c.userId, roles, employeeId],
+    );
+    return result.rows[0]?.participant_role ?? null;
+  }
+  private caseRowProjection(row: Record<string, unknown>, columns: readonly string[]): Record<string, unknown> {
+    if (columns.includes('*')) return row;
+    return Object.fromEntries(columns.filter((column) => column in row).map((column) => [column, row[column]]));
+  }
+
   private async employeeFieldAccess(c: HrContext, prefix = 'hr.employee') {
     const [personal, bank, government] = await Promise.all([
       this.authorization.hasPermission(c.tenantId, c.userId, `${prefix}.personal.read`),
@@ -459,12 +602,13 @@ export class HrService {
     action: string,
     resourceId: string | null,
     fieldCategories: string,
+    resourceType = 'hr_employee',
   ): Promise<void> {
     await this.audit.record({
       tenantId: c.tenantId,
       actorUserId: c.userId,
       action,
-      resourceType: 'hr_employee',
+      resourceType,
       resourceId,
       outcome: 'success',
       metadata: { fieldCategories },
@@ -523,7 +667,17 @@ export class HrService {
     filters?: { employeeId?: string; payrollRunId?: string },
   ) {
     const meta = this.meta(kind);
-    await this.auth(c, meta.resource, 'read', requiresBranchContext(meta.scope));
+    const caseKind = isHrCaseKind(kind) ? kind : null;
+    const casePermissions = caseKind ? await this.hrCasePermissions(c, true) : undefined;
+    if (caseKind) {
+      if (!casePermissions) throw new ForbiddenError('HR case permission denied.');
+      const assignmentRoles = hrCaseAssignmentRoles(caseKind, casePermissions, 'list');
+      if (!casePermissions.manager && !assignmentRoles.length) {
+        throw new ForbiddenError('HR case permission denied.');
+      }
+    } else {
+      await this.auth(c, meta.resource, 'read', requiresBranchContext(meta.scope));
+    }
     if (page < 1 || pageSize < 1 || pageSize > 100) throw new ValidationError('Invalid pagination.');
     if (filters?.employeeId && !isUuid(filters.employeeId)) {
       throw new ValidationError('Invalid employeeId filter.');
@@ -539,6 +693,45 @@ export class HrService {
         params.push(c.branchId);
         const predicate = buildHrScopePredicate(meta.scope, `$${params.length}`);
         if (predicate) where += ` AND ${predicate}`;
+      }
+      if (caseKind && casePermissions) {
+        const managerIndex = params.length + 1;
+        const typeIndex = params.length + 2;
+        const userIndex = params.length + 3;
+        const rolesIndex = params.length + 4;
+        params.push(
+          casePermissions.manager,
+          HR_CASE_TYPE_CODES[caseKind],
+          c.userId,
+          hrCaseAssignmentRoles(caseKind, casePermissions, 'list'),
+        );
+        where += ` AND t.employee_id IS NOT NULL
+                   AND ($${managerIndex}::boolean OR EXISTS (
+                     SELECT 1 FROM public.hr_case_assignments a
+                      WHERE a.tenant_id=t.tenant_id
+                        AND a.case_type=$${typeIndex}
+                        AND a.case_id=t.id
+                        AND a.user_id=$${userIndex}
+                        AND a.participant_role=ANY($${rolesIndex}::text[])
+                        AND a.revoked_at IS NULL
+                        AND (a.expires_at IS NULL OR a.expires_at>NOW())
+                   ))
+                   AND NOT EXISTS (
+                     SELECT 1 FROM public.hr_case_assignments conflict
+                      WHERE conflict.tenant_id=t.tenant_id
+                        AND conflict.case_type=$${typeIndex}
+                        AND conflict.case_id=t.id
+                        AND conflict.user_id=$${userIndex}
+                        AND conflict.participant_role='CONFLICTED'
+                        AND conflict.revoked_at IS NULL
+                        AND (conflict.expires_at IS NULL OR conflict.expires_at>NOW())
+                   )
+                   AND NOT EXISTS (
+                     SELECT 1 FROM public.hr_employees subject
+                      WHERE subject.tenant_id=t.tenant_id
+                        AND subject.id=t.employee_id
+                        AND subject.user_id=$${userIndex}
+                   )`;
       }
       if (filters?.employeeId) {
         if (kind === 'employees') {
@@ -562,13 +755,20 @@ export class HrService {
         params.push(filters.payrollRunId);
         where += ` AND t.payroll_run_id = $${params.length}`;
       }
-      if (search && meta.searchColumns.length > 0) {
+      const searchColumns = caseKind
+        ? caseKind === 'grievances'
+          ? ['t.grievance_no', 't.status']
+          : caseKind === 'investigations'
+            ? ['t.case_no', 't.status']
+            : ['t.status']
+        : meta.searchColumns;
+      if (search && searchColumns.length > 0) {
         params.push(`%${search.trim()}%`);
         const searchIndex = params.length;
         const expr =
-          meta.searchColumns.length === 1
-            ? `COALESCE(${meta.searchColumns[0]}::text, '')`
-            : `COALESCE(${meta.searchColumns.join(', ')}, '')`;
+          searchColumns.length === 1
+            ? `COALESCE(${searchColumns[0]}::text, '')`
+            : `COALESCE(${searchColumns.join(', ')}, '')`;
         where += ` AND ${expr} ILIKE $${searchIndex}`;
       }
       if (meta.softDelete) where += ' AND COALESCE(t.is_deleted, false) = false';
@@ -578,12 +778,38 @@ export class HrService {
       const limitIndex = params.length + 1;
       const offsetIndex = params.length + 2;
       params.push(pageSize, (page - 1) * pageSize);
-      const sql = `SELECT t.* FROM public.${meta.table} t WHERE ${where} ORDER BY t.id DESC LIMIT $${limitIndex}::int OFFSET $${offsetIndex}::int`;
+      const openingDisplay =
+        kind === 'jobOpenings'
+          ? `,tenant.timezone AS organization_timezone,
+             to_char(
+               COALESCE(t.application_starts_at, CASE WHEN t.open_date IS NOT NULL
+                 THEN t.open_date::timestamp AT TIME ZONE tenant.timezone END)
+                 AT TIME ZONE tenant.timezone,
+               'YYYY-MM-DD HH24:MI:SS'
+             ) AS application_starts_at_local,
+             to_char(
+               COALESCE(t.application_closes_at, CASE WHEN t.close_date IS NOT NULL
+                 THEN (t.close_date + 1)::timestamp AT TIME ZONE tenant.timezone END)
+                 AT TIME ZONE tenant.timezone,
+               'YYYY-MM-DD HH24:MI:SS'
+             ) AS application_closes_at_local`
+          : '';
+      const openingJoin = kind === 'jobOpenings' ? ' JOIN public.tenants tenant ON tenant.id=t.tenant_id' : '';
+      const sql = `SELECT t.*${openingDisplay} FROM public.${meta.table} t${openingJoin} WHERE ${where} ORDER BY t.id DESC LIMIT $${limitIndex}::int OFFSET $${offsetIndex}::int`;
       const rows = (await client.query(sql, params)).rows;
       return { items: rows, total: Number(count) };
     });
     if (kind === 'payslips') {
       await this.auditSensitiveRead(c, 'hr.payslip.list.read', null, 'payslip');
+    }
+    if (HR_CASE_RESOURCE_KINDS.has(kind)) {
+      await this.auditSensitiveRead(c, `hr.${meta.resource}.list.read`, null, 'case', `hr_${meta.resource}`);
+    }
+    if (caseKind) {
+      return {
+        ...result,
+        items: result.items.map((row) => this.caseRowProjection(row, hrCaseListProjection(caseKind))),
+      };
     }
     if (kind !== 'employees' || !employeeAccess) return result;
     await this.auditSensitiveRead(
@@ -627,10 +853,24 @@ export class HrService {
   async get(c: HrContext, kind: string, id: string) {
     const meta = this.meta(kind);
     if (!isUuid(id)) throw new ValidationError('Invalid HR id.');
-    await this.auth(c, meta.resource, 'read', requiresBranchContext(meta.scope));
+    const caseKind = isHrCaseKind(kind) ? kind : null;
+    if (caseKind) {
+      await this.hrCasePermissions(c, true);
+    } else {
+      await this.auth(c, meta.resource, 'read', requiresBranchContext(meta.scope));
+    }
     const row = await this.loadRecord(c, kind, id);
+    if (caseKind) {
+      const role = await this.hrCaseAssignmentRole(c, caseKind, id, row.employee_id, 'read');
+      if (!role || typeof row.employee_id !== 'string') throw new NotFoundError('HR case not found.');
+      await this.auditSensitiveRead(c, `hr.${meta.resource}.detail.read`, id, 'case', `hr_${meta.resource}`);
+      return this.caseRowProjection(row, hrCaseReadProjection(caseKind, role));
+    }
     if (kind === 'payslips') {
       await this.auditSensitiveRead(c, 'hr.payslip.detail.read', id, 'payslip');
+    }
+    if (HR_CASE_RESOURCE_KINDS.has(kind)) {
+      await this.auditSensitiveRead(c, `hr.${meta.resource}.detail.read`, id, 'case', `hr_${meta.resource}`);
     }
     if (kind !== 'employees') return row;
     const access = await this.employeeFieldAccess(c);
@@ -647,12 +887,25 @@ export class HrService {
 
   async create(c: HrContext, kind: string, input: Record<string, unknown>): Promise<HrRecord> {
     const meta = this.meta(kind);
-    await this.auth(c, meta.resource, 'create', requiresBranchContext(meta.scope));
+    const caseKind = isHrCaseKind(kind) ? kind : null;
+    if (caseKind) {
+      const permissions = await this.hrCasePermissions(c, true);
+      if (!permissions.manager) throw new ForbiddenError('HR Case Manager permission is required.');
+      if (typeof input.employee_id !== 'string' || !isUuid(input.employee_id)) {
+        throw new ValidationError('A branch-scoped employee relationship is required for HR cases.');
+      }
+      if (Object.keys(input).some((field) => field !== 'employee_id' && HR_CASE_CONTROLLED_FIELDS.has(field))) {
+        throw new ValidationError('Case lifecycle and assignment fields require controlled case operations.');
+      }
+    } else {
+      await this.auth(c, meta.resource, 'create', requiresBranchContext(meta.scope));
+    }
     if (kind === 'payslips') {
       throw new ValidationError('Payslips must be generated through payroll calculation.');
     }
     if (meta.readOnlyGeneric) {
-      throw new ValidationError('This HR resource is append-only and cannot be created directly.');
+      const description = kind === 'accessHistory' || kind === 'leaveTransactions' ? 'append-only' : 'read-only';
+      throw new ValidationError(`This HR resource is ${description} and cannot be created directly.`);
     }
     const createInput: Record<string, unknown> = { ...input };
     if (DIRECT_BRANCH_SCOPES.has(meta.scope)) {
@@ -697,9 +950,43 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (kind === 'jobOpenings') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.job_opening.created',
+              resourceType: 'hr_job_opening',
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
+        if (HR_CASE_RESOURCE_KINDS.has(kind)) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: `hr.${meta.resource}.created`,
+              resourceType: `hr_${meta.resource}`,
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         return record;
       });
-    const record = kind === 'employees' ? await this.tx.runInTransaction(createRecord) : await createRecord();
+    const record =
+      kind === 'employees' || kind === 'jobOpenings' || HR_CASE_RESOURCE_KINDS.has(kind)
+        ? await this.tx.runInTransaction(createRecord)
+        : await createRecord();
+    if (caseKind) {
+      return this.toHrRecord(this.caseRowProjection(record, hrCaseListProjection(caseKind)));
+    }
     return kind === 'employees'
       ? this.filterEmployeeRecord(record, await this.employeeFieldAccess(c))
       : this.toHrRecord(record);
@@ -742,6 +1029,9 @@ export class HrService {
     }
 
     if (kind === 'applications') {
+      if (!isUuid(input.job_opening_id)) {
+        throw new ValidationError('A specific job opening is required for an application.');
+      }
       const candidateRow = (
         await client.query('SELECT id FROM public.hr_candidates WHERE id=$1 AND tenant_id=$2', [
           input.candidate_id,
@@ -751,21 +1041,63 @@ export class HrService {
       if (!candidateRow) {
         throw new ValidationError('Candidate does not exist in the current tenant.');
       }
-      const reqRow = (
-        await client.query('SELECT status FROM public.hr_recruitment_requisitions WHERE id=$1 AND tenant_id=$2', [
-          input.requisition_id,
-          c.tenantId,
-        ])
+      const opening = (
+        await client.query<{
+          status: string;
+          is_published: boolean;
+          is_active: boolean;
+          accepting_applications: boolean;
+          requisition_status: string;
+          start_eligible: boolean;
+          close_eligible: boolean;
+          requisition_id: string;
+        }>(
+          `SELECT jo.status,jo.is_published,jo.is_active,jo.accepting_applications,
+                  requisition.status AS requisition_status,jo.requisition_id,
+                  (bounds.start_at IS NULL OR bounds.start_at <= bounds.checked_at) AS start_eligible,
+                  (bounds.close_at IS NULL OR bounds.close_at > bounds.checked_at) AS close_eligible
+             FROM public.hr_job_openings jo
+             JOIN public.hr_recruitment_requisitions requisition
+               ON requisition.id=jo.requisition_id AND requisition.tenant_id=jo.tenant_id
+             JOIN public.tenants tenant ON tenant.id=jo.tenant_id
+             CROSS JOIN LATERAL (
+               SELECT clock_timestamp() AS checked_at,
+                      COALESCE(
+                        jo.application_starts_at,
+                        CASE WHEN jo.open_date IS NOT NULL
+                          THEN jo.open_date::timestamp AT TIME ZONE tenant.timezone
+                        END
+                      ) AS start_at,
+                      COALESCE(
+                        jo.application_closes_at,
+                        CASE WHEN jo.close_date IS NOT NULL
+                          THEN (jo.close_date + 1)::timestamp AT TIME ZONE tenant.timezone
+                        END
+                      ) AS close_at
+             ) bounds
+            WHERE jo.id=$1 AND jo.tenant_id=$2
+            FOR UPDATE OF jo,requisition`,
+          [input.job_opening_id, c.tenantId],
+        )
       ).rows[0];
-      if (!reqRow || reqRow.status !== 'APPROVED') {
-        throw new ValidationError('Applications can only be submitted against an APPROVED requisition.');
+      if (!opening) {
+        throw new ValidationError('The job opening does not exist in the current tenant.');
+      }
+      if (opening.status !== 'APPROVED' || opening.requisition_status !== 'APPROVED') {
+        throw new ValidationError('Applications require an approved job opening and requisition.');
+      }
+      if (!opening.is_published || !opening.is_active || !opening.accepting_applications) {
+        throw new ValidationError('The job opening must be published, active, and accepting applications.');
+      }
+      if (!opening.start_eligible || !opening.close_eligible) {
+        throw new ValidationError('The job opening is outside its application window.');
       }
       const dup = await client.query(
         `SELECT id FROM public.hr_applications
           WHERE tenant_id=$1 AND candidate_id=$2 AND requisition_id=$3
             AND status NOT IN ('REJECTED','WITHDRAWN')
           LIMIT 1`,
-        [c.tenantId, input.candidate_id, input.requisition_id],
+        [c.tenantId, input.candidate_id, opening.requisition_id],
       );
       if (dup.rowCount) {
         throw new ValidationError('Candidate already has an active application for this requisition.');
@@ -773,15 +1105,18 @@ export class HrService {
       return;
     }
 
-    if (kind === 'jobOpenings' && input.requisition_id) {
+    if (kind === 'jobOpenings') {
+      if (!isUuid(input.requisition_id)) {
+        throw new ValidationError('A job opening requires a recruitment requisition.');
+      }
       const reqRow = (
-        await client.query('SELECT status FROM public.hr_recruitment_requisitions WHERE id=$1 AND tenant_id=$2', [
+        await client.query('SELECT id FROM public.hr_recruitment_requisitions WHERE id=$1 AND tenant_id=$2', [
           input.requisition_id,
           c.tenantId,
         ])
       ).rows[0];
-      if (!reqRow || reqRow.status !== 'APPROVED') {
-        throw new ValidationError('Job openings require an APPROVED recruitment requisition.');
+      if (!reqRow) {
+        throw new ValidationError('The job opening requisition does not exist in the current tenant.');
       }
       return;
     }
@@ -854,12 +1189,25 @@ export class HrService {
 
   async update(c: HrContext, kind: string, id: string, input: Record<string, unknown>): Promise<HrRecord> {
     const meta = this.meta(kind);
-    await this.auth(c, meta.resource, 'update', requiresBranchContext(meta.scope));
+    const caseKind = isHrCaseKind(kind) ? kind : null;
+    const casePermissions = caseKind ? await this.hrCasePermissions(c, true) : undefined;
+    if (caseKind) {
+      if (!casePermissions) throw new ForbiddenError('HR case permission denied.');
+      if (!hrCaseAssignmentRoles(caseKind, casePermissions, 'update').length) {
+        throw new ForbiddenError('An assigned HR case role is required to update this case.');
+      }
+      if (Object.keys(input).some((field) => HR_CASE_CONTROLLED_FIELDS.has(field))) {
+        throw new ValidationError('Case lifecycle and assignment fields require controlled case operations.');
+      }
+    } else {
+      await this.auth(c, meta.resource, 'update', requiresBranchContext(meta.scope));
+    }
     if (kind === 'payslips') {
       throw new ValidationError('Payslips require a controlled release or correction operation.');
     }
     if (meta.readOnlyGeneric) {
-      throw new ValidationError('This HR resource is append-only and cannot be updated.');
+      const description = kind === 'accessHistory' || kind === 'leaveTransactions' ? 'append-only' : 'read-only';
+      throw new ValidationError(`This HR resource is ${description} and cannot be updated.`);
     }
     if (!isUuid(id)) throw new ValidationError('Invalid HR id.');
     const fields = genericHrFields(kind, input, 'update', meta.scope);
@@ -876,7 +1224,7 @@ export class HrService {
     if (meta.softDelete) where += ' AND COALESCE(t.is_deleted, false) = false';
     const updateRecord = async () =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-        await validateHrParentReferences(client, c.tenantId, c.branchId, meta, input);
+        await validateHrParentReferences(client, c.tenantId, c.branchId, meta, input, id);
         const selectParams: unknown[] = [id, c.tenantId];
         let selectWhere = 't.id = $1 AND t.tenant_id = $2';
         if (requiresBranchContext(meta.scope)) {
@@ -889,6 +1237,38 @@ export class HrService {
           await client.query(`SELECT t.* FROM public.${meta.table} t WHERE ${selectWhere} FOR UPDATE`, selectParams)
         ).rows[0];
         if (!existing) throw new NotFoundError('HR record not found.');
+        if (caseKind && casePermissions) {
+          const role = await this.hrCaseAssignmentRoleWithClient(
+            client,
+            c,
+            caseKind,
+            id,
+            existing.employee_id,
+            'update',
+            casePermissions,
+          );
+          if (!role) throw new NotFoundError('HR case not found.');
+          const allowedFields = new Set(hrCaseEditableFields(caseKind, role));
+          if (fields.some((field) => !allowedFields.has(field))) {
+            throw new ForbiddenError('The assigned HR case role cannot update one or more requested fields.');
+          }
+        }
+        if (
+          kind === 'jobOpenings' &&
+          input.requisition_id !== undefined &&
+          String(input.requisition_id) !== String(existing.requisition_id)
+        ) {
+          if (existing.status !== 'DRAFT') {
+            throw new ValidationError('Only a draft job opening can change its requisition.');
+          }
+          const applications = await client.query(
+            'SELECT 1 FROM public.hr_applications WHERE tenant_id=$1 AND job_opening_id=$2 LIMIT 1',
+            [c.tenantId, id],
+          );
+          if (applications.rowCount) {
+            throw new ValidationError('A job opening with applications cannot change its requisition.');
+          }
+        }
         validateHrUpdatePayload(kind, existing, input, id);
         const q = await client.query(
           `UPDATE public.${meta.table} t SET ${sets}${meta.updatedAt ? ',updated_at=NOW()' : ''} WHERE ${where} RETURNING t.*`,
@@ -909,19 +1289,380 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (kind === 'jobOpenings') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.job_opening.updated',
+              resourceType: 'hr_job_opening',
+              resourceId: id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
+        if (HR_CASE_RESOURCE_KINDS.has(kind)) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: `hr.${meta.resource}.updated`,
+              resourceType: `hr_${meta.resource}`,
+              resourceId: id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         return q.rows[0];
       });
-    const record = kind === 'employees' ? await this.tx.runInTransaction(updateRecord) : await updateRecord();
+    const record =
+      kind === 'employees' || kind === 'jobOpenings' || HR_CASE_RESOURCE_KINDS.has(kind)
+        ? await this.tx.runInTransaction(updateRecord)
+        : await updateRecord();
     return kind === 'employees'
       ? this.filterEmployeeRecord(record, await this.employeeFieldAccess(c))
       : this.toHrRecord(record);
   }
 
+  private async lockedCase(
+    client: PoolClient,
+    c: HrContext,
+    kind: HrCaseKind,
+    id: string,
+  ): Promise<{ id: string; employee_id: string | null }> {
+    const meta = this.meta(kind);
+    const params: unknown[] = [id, c.tenantId, c.branchId];
+    let where = 't.id=$1 AND t.tenant_id=$2';
+    const scope = buildHrScopePredicate(meta.scope, '$3');
+    if (scope) where += ` AND ${scope}`;
+    if (kind === 'investigations') where += ' AND t.employee_id IS NOT NULL';
+    const row = (
+      await client.query<{ id: string; employee_id: string | null }>(
+        `SELECT t.id,t.employee_id FROM public.${meta.table} t WHERE ${where} FOR UPDATE`,
+        params,
+      )
+    ).rows[0];
+    if (!row) throw new NotFoundError('HR case not found.');
+    return row;
+  }
+
+  private async assertHrCaseManagerNotConflicted(
+    client: PoolClient,
+    c: HrContext,
+    kind: HrCaseKind,
+    caseId: string,
+    employeeId: string | null,
+  ): Promise<void> {
+    const result = await client.query<{ denied: boolean }>(
+      `SELECT
+         EXISTS (
+           SELECT 1 FROM public.hr_case_assignments
+            WHERE tenant_id=$1 AND case_type=$2 AND case_id=$3 AND user_id=$4
+              AND participant_role='CONFLICTED' AND revoked_at IS NULL
+              AND (expires_at IS NULL OR expires_at>NOW())
+         )
+         OR EXISTS (
+           SELECT 1 FROM public.hr_employees
+            WHERE tenant_id=$1 AND id=$5 AND user_id=$4
+         ) AS denied`,
+      [c.tenantId, HR_CASE_TYPE_CODES[kind], caseId, c.userId, employeeId],
+    );
+    if (result.rows[0]?.denied) {
+      throw new ForbiddenError('Conflicted or subject users cannot manage this HR case.');
+    }
+  }
+
+  private async validateHrCaseAssignmentTarget(
+    client: PoolClient,
+    c: HrContext,
+    kind: HrCaseKind,
+    caseId: string,
+    caseEmployeeId: string | null,
+    userId: string,
+    role: HrCaseParticipantRole,
+  ): Promise<string | null> {
+    if (userId === c.userId) throw new ForbiddenError('Users cannot assign a case role to themselves.');
+    if (!hrCaseRoleAllowedForKind(kind, role)) {
+      throw new ValidationError('The selected case role is not valid for this case type.');
+    }
+    const rolePermission = hrCaseRolePermissionKey(role);
+    if (rolePermission && !(await this.authorization.hasPermission(c.tenantId, userId, rolePermission))) {
+      throw new ValidationError('The assigned user does not have the required HR case role permission.');
+    }
+    const target = (
+      await client.query<{
+        user_status: string;
+        membership_status: string;
+        employee_id: string | null;
+        employee_status: string | null;
+      }>(
+        `SELECT u.status AS user_status,tm.status AS membership_status,
+                e.id AS employee_id,e.employment_status AS employee_status
+           FROM public.users u
+           JOIN public.tenant_memberships tm ON tm.tenant_id=u.tenant_id AND tm.identity_id=u.identity_id
+           LEFT JOIN public.hr_employees e ON e.tenant_id=u.tenant_id AND e.user_id=u.id AND e.is_deleted=false
+          WHERE u.tenant_id=$1 AND u.id=$2 AND u.is_deleted=false
+          ORDER BY e.id
+          LIMIT 1`,
+        [c.tenantId, userId],
+      )
+    ).rows[0];
+    if (!target || target.user_status !== 'active' || target.membership_status !== 'active') {
+      throw new ValidationError('Case participants must have active tenant ERP access.');
+    }
+    const staffRole = ['CASE_MANAGER', 'CASE_OFFICER', 'INVESTIGATOR', 'APPROVER'].includes(role);
+    if (staffRole && !target.employee_id) {
+      throw new ValidationError('This case role requires an active HR employee profile.');
+    }
+    if (staffRole && !['ACTIVE', 'PROBATION'].includes(String(target.employee_status))) {
+      throw new ValidationError('Exited or inactive employees cannot be assigned to an HR case.');
+    }
+    if (c.branchId) {
+      const branchAccess = await this.authorization.hasBranchAccess(c.tenantId, userId, c.branchId);
+      if (!branchAccess) throw new ValidationError('The assigned user is not authorized for this case branch.');
+    }
+    if (rolePermission && target.employee_id === caseEmployeeId) {
+      throw new ValidationError('A case subject cannot be assigned an authorized case role.');
+    }
+    if (role !== 'CONFLICTED') {
+      const conflict = await client.query(
+        `SELECT id FROM public.hr_case_assignments
+          WHERE tenant_id=$1 AND case_type=$2 AND case_id=$3 AND user_id=$4
+            AND participant_role='CONFLICTED' AND revoked_at IS NULL
+            AND (expires_at IS NULL OR expires_at>NOW())
+          LIMIT 1`,
+        [c.tenantId, HR_CASE_TYPE_CODES[kind], caseId, userId],
+      );
+      if (conflict.rowCount) throw new ValidationError('A conflicted person cannot receive case access.');
+    }
+    return target.employee_id;
+  }
+
+  async listHrCaseAssignments(c: HrContext, kind: string, caseId: string) {
+    if (!isHrCaseKind(kind)) throw new ValidationError('Invalid HR case type.');
+    if (!isUuid(caseId)) throw new ValidationError('Invalid HR case id.');
+    const permissions = await this.hrCasePermissions(c, true);
+    if (!permissions.manager) throw new ForbiddenError('HR Case Manager permission is required.');
+    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const caseRecord = await this.lockedCase(client, c, kind, caseId);
+      await this.assertHrCaseManagerNotConflicted(client, c, kind, caseId, caseRecord.employee_id);
+      const result = await client.query(
+        `SELECT id,user_id,employee_id,participant_role,reason,assigned_by,assigned_at,expires_at,revoked_by,revoked_at
+           FROM public.hr_case_assignments
+          WHERE tenant_id=$1 AND case_type=$2 AND case_id=$3
+          ORDER BY assigned_at,id`,
+        [c.tenantId, HR_CASE_TYPE_CODES[kind], caseId],
+      );
+      await this.audit.record({
+        tenantId: c.tenantId,
+        actorUserId: c.userId,
+        action: 'hr.case.assignment.list.read',
+        resourceType: `hr_${HR_CASE_TYPE_CODES[kind].toLowerCase()}`,
+        resourceId: caseId,
+        outcome: 'success',
+        metadata: { assignmentCount: result.rowCount },
+      });
+      return result.rows;
+    });
+  }
+
+  async assignHrCaseParticipant(
+    c: HrContext,
+    kind: string,
+    caseId: string,
+    input: {
+      userId: string;
+      participantRole: string;
+      reason: string;
+      expiresAt?: string | null;
+      replaceAssignmentId?: string;
+    },
+  ) {
+    if (!isHrCaseKind(kind)) throw new ValidationError('Invalid HR case type.');
+    if (!isUuid(caseId) || !isUuid(input.userId)) throw new ValidationError('Invalid HR case or participant id.');
+    if (!(HR_CASE_ROLES as readonly string[]).includes(input.participantRole)) {
+      throw new ValidationError('Invalid HR case participant role.');
+    }
+    const participantRole = input.participantRole as HrCaseParticipantRole;
+    const reason = assertNonEmptyText(input.reason, 'Assignment reason');
+    if (reason.length > 500) throw new ValidationError('Assignment reason must not exceed 500 characters.');
+    if (input.replaceAssignmentId !== undefined && !isUuid(input.replaceAssignmentId)) {
+      throw new ValidationError('Invalid assignment id.');
+    }
+    const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+    if (input.expiresAt && (!expiresAt || Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date())) {
+      throw new ValidationError('Assignment expiry must be a future timestamp.');
+    }
+    const permissions = await this.hrCasePermissions(c, true);
+    if (!permissions.manager) throw new ForbiddenError('HR Case Manager permission is required.');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const caseRecord = await this.lockedCase(client, c, kind, caseId);
+        await this.assertHrCaseManagerNotConflicted(client, c, kind, caseId, caseRecord.employee_id);
+        const employeeId = await this.validateHrCaseAssignmentTarget(
+          client,
+          c,
+          kind,
+          caseId,
+          caseRecord.employee_id,
+          input.userId,
+          participantRole,
+        );
+        let replaced: { id: string; user_id: string; participant_role: HrCaseParticipantRole } | undefined;
+        if (input.replaceAssignmentId) {
+          replaced = (
+            await client.query(
+              `SELECT id,user_id,participant_role
+                 FROM public.hr_case_assignments
+                WHERE id=$1 AND tenant_id=$2 AND case_type=$3 AND case_id=$4 AND revoked_at IS NULL
+                FOR UPDATE`,
+              [input.replaceAssignmentId, c.tenantId, HR_CASE_TYPE_CODES[kind], caseId],
+            )
+          ).rows[0];
+          if (!replaced) throw new NotFoundError('Active HR case assignment not found.');
+          if (replaced.participant_role !== participantRole) {
+            throw new ValidationError('A reassignment must preserve the participant role.');
+          }
+          if (replaced.user_id === input.userId) {
+            throw new ValidationError('Reassignment must select a different participant.');
+          }
+          await client.query(
+            `UPDATE public.hr_case_assignments
+                SET revoked_by=$1,revoked_at=NOW()
+              WHERE id=$2 AND tenant_id=$3 AND revoked_at IS NULL`,
+            [c.userId, replaced.id, c.tenantId],
+          );
+        }
+        const expiredAssignments = await client.query<{ id: string; user_id: string }>(
+          `UPDATE public.hr_case_assignments
+              SET revoked_by=$1,revoked_at=NOW()
+            WHERE tenant_id=$2 AND case_type=$3 AND case_id=$4 AND user_id=$5
+              AND participant_role=$6 AND revoked_at IS NULL AND expires_at<=NOW()
+          RETURNING id,user_id`,
+          [c.userId, c.tenantId, HR_CASE_TYPE_CODES[kind], caseId, input.userId, participantRole],
+        );
+        for (const expired of expiredAssignments.rows) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.case.assignment.expired',
+              resourceType: `hr_${HR_CASE_TYPE_CODES[kind].toLowerCase()}`,
+              resourceId: caseId,
+              outcome: 'success',
+              metadata: { assignmentId: expired.id, userId: expired.user_id, participantRole },
+            },
+            { requireTransaction: true },
+          );
+        }
+        const assignment = (
+          await client.query(
+            `INSERT INTO public.hr_case_assignments
+               (id,tenant_id,case_type,case_id,user_id,employee_id,participant_role,reason,assigned_by,expires_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+             RETURNING id,user_id,employee_id,participant_role,assigned_at,expires_at`,
+            [
+              uuidV7(),
+              c.tenantId,
+              HR_CASE_TYPE_CODES[kind],
+              caseId,
+              input.userId,
+              employeeId,
+              participantRole,
+              reason,
+              c.userId,
+              expiresAt,
+            ],
+          )
+        ).rows[0];
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: replaced ? 'hr.case.assignment.reassigned' : 'hr.case.assignment.created',
+            resourceType: `hr_${HR_CASE_TYPE_CODES[kind].toLowerCase()}`,
+            resourceId: caseId,
+            outcome: 'success',
+            metadata: {
+              assignmentId: assignment.id,
+              participantRole,
+              previousUserId: replaced?.user_id ?? null,
+              userId: input.userId,
+              reason,
+            },
+          },
+          { requireTransaction: true },
+        );
+        return assignment;
+      }),
+    );
+  }
+
+  async revokeHrCaseParticipant(c: HrContext, kind: string, caseId: string, assignmentId: string, reason: string) {
+    if (!isHrCaseKind(kind)) throw new ValidationError('Invalid HR case type.');
+    if (!isUuid(caseId) || !isUuid(assignmentId)) throw new ValidationError('Invalid HR case or assignment id.');
+    const normalizedReason = assertNonEmptyText(reason, 'Revocation reason');
+    if (normalizedReason.length > 500) throw new ValidationError('Revocation reason must not exceed 500 characters.');
+    const permissions = await this.hrCasePermissions(c, true);
+    if (!permissions.manager) throw new ForbiddenError('HR Case Manager permission is required.');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const caseRecord = await this.lockedCase(client, c, kind, caseId);
+        await this.assertHrCaseManagerNotConflicted(client, c, kind, caseId, caseRecord.employee_id);
+        const assignment = (
+          await client.query(
+            `SELECT id,user_id,participant_role
+               FROM public.hr_case_assignments
+              WHERE id=$1 AND tenant_id=$2 AND case_type=$3 AND case_id=$4 AND revoked_at IS NULL
+              FOR UPDATE`,
+            [assignmentId, c.tenantId, HR_CASE_TYPE_CODES[kind], caseId],
+          )
+        ).rows[0];
+        if (!assignment) throw new NotFoundError('Active HR case assignment not found.');
+        await client.query(
+          `UPDATE public.hr_case_assignments
+              SET revoked_by=$1,revoked_at=NOW()
+            WHERE id=$2 AND tenant_id=$3 AND revoked_at IS NULL`,
+          [c.userId, assignmentId, c.tenantId],
+        );
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.case.assignment.revoked',
+            resourceType: `hr_${HR_CASE_TYPE_CODES[kind].toLowerCase()}`,
+            resourceId: caseId,
+            outcome: 'success',
+            metadata: {
+              assignmentId,
+              userId: assignment.user_id,
+              participantRole: assignment.participant_role,
+              reason: normalizedReason,
+            },
+          },
+          { requireTransaction: true },
+        );
+        return { assignmentId, revoked: true };
+      }),
+    );
+  }
+
   async remove(c: HrContext, kind: string, id: string) {
     const meta = this.meta(kind);
+    if (isHrCaseKind(kind)) {
+      throw new ValidationError('HR cases cannot be deleted; use the approved case lifecycle.');
+    }
     await this.auth(c, meta.resource, 'delete', requiresBranchContext(meta.scope));
     if (kind === 'payslips') {
       throw new ValidationError('Payslips cannot be deleted; use the explicit withdrawal operation.');
+    }
+    if (meta.readOnlyGeneric) {
+      const description = kind === 'accessHistory' || kind === 'leaveTransactions' ? 'append-only' : 'read-only';
+      throw new ValidationError(`This HR resource is ${description} and cannot be deleted.`);
     }
     if (!isUuid(id)) throw new ValidationError('Invalid HR id.');
     if (!meta.supportsDelete) {
@@ -1040,6 +1781,21 @@ export class HrService {
     if (!workflow) throw new ValidationError('Workflow service is not configured.');
     if (!c.branchId) throw new ValidationError('Branch context is required for HR workflow submission.');
     if (!isUuid(id)) throw new ValidationError('Invalid HR id.');
+    if (kind === 'payrollRuns') {
+      await this.tx.runInTransaction(async () =>
+        withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+          const run = (
+            await client.query('SELECT id FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [
+              id,
+              c.tenantId,
+            ])
+          ).rows[0];
+          if (!run) throw new NotFoundError('Payroll run not found.');
+          await this.recordMissingPayrollAttendancePolicy(client, c, id);
+        }),
+      );
+      throw new ValidationError(PAYROLL_ATTENDANCE_POLICY_REQUIRED);
+    }
     return this.tx.runInTransaction(async () => {
       const record = await this.loadRecord(c, kind, id);
       if (ownEmployeeOnly) {
@@ -1056,8 +1812,34 @@ export class HrService {
       ) {
         throw new ValidationError('Payroll run must be calculated before submitting for approval.');
       }
-      if (kind === 'payrollRuns' && record.validation_status === 'FAILED') {
-        throw new ValidationError('Payroll run failed validation and cannot be submitted for approval.');
+      if (kind === 'payrollRuns' && record.validation_status !== 'PASSED') {
+        throw new ValidationError('Payroll run must pass validation before submitting for approval.');
+      }
+      if (kind === 'jobOpenings') {
+        if (['CLOSED', 'SUSPENDED', 'FILLED', 'CANCELLED'].includes(String(record.status))) {
+          throw new ValidationError('Closed, suspended, filled, or cancelled job openings cannot be submitted.');
+        }
+        const opening = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+          const result = await client.query(
+            `SELECT rq.status AS requisition_status
+               FROM public.hr_job_openings jo
+               JOIN public.hr_recruitment_requisitions rq
+                 ON rq.id=jo.requisition_id AND rq.tenant_id=jo.tenant_id
+              WHERE jo.id=$1 AND jo.tenant_id=$2
+                AND (rq.branch_id=$3 OR (rq.branch_id IS NULL AND (rq.department_id IS NULL OR EXISTS (
+                  SELECT 1 FROM public.hr_departments d
+                   WHERE d.id=rq.department_id AND d.tenant_id=rq.tenant_id
+                     AND (d.branch_id IS NULL OR d.branch_id=$3)
+                ))))
+              FOR UPDATE OF jo,rq`,
+            [id, c.tenantId, c.branchId],
+          );
+          return result.rows[0];
+        });
+        if (!opening) throw new NotFoundError('Job opening not found in current branch.');
+        if (opening.requisition_status !== 'APPROVED') {
+          throw new ValidationError('The recruitment requisition must be approved before opening approval.');
+        }
       }
       const instances = await workflow.listInstances(c as any, workflowType, id);
       const activeInstance = instances.find(
@@ -1093,7 +1875,7 @@ export class HrService {
         id,
         expectedVersion,
         operationKey,
-        kind === 'requisitions' ? { requireActiveDefinition: true } : undefined,
+        kind === 'requisitions' || kind === 'jobOpenings' ? { requireActiveDefinition: true } : undefined,
       );
       if (result.status !== 'APPROVED') {
         await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
@@ -1179,6 +1961,7 @@ export class HrService {
     const mapping: Record<string, string> = {
       HR_LEAVE_REQUEST: 'leaveRequests',
       HR_RECRUITMENT_REQUISITION: 'requisitions',
+      HR_JOB_OPENING: 'jobOpenings',
       HR_PAYROLL_RUN: 'payrollRuns',
       HR_ATTENDANCE_CORRECTION: 'attendanceCorrections',
       HR_EMPLOYEE_REQUEST: 'employeeRequests',
@@ -1188,6 +1971,27 @@ export class HrService {
     const kind = mapping[documentType];
     if (!kind) throw new ValidationError('Unsupported HR workflow document.');
     const table = HR_RESOURCE_REGISTRY[kind].table;
+    if (documentType === 'HR_PAYROLL_RUN' && finalStatus === 'APPROVED') {
+      const current = await this.tx.runInTransaction(async () =>
+        withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+          const run = (
+            await client.query('SELECT * FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [
+              documentId,
+              c.tenantId,
+            ])
+          ).rows[0];
+          if (!run) throw new NotFoundError('HR workflow record not found.');
+          if (run.status === 'APPROVED') return run;
+          if (['APPROVED', 'REJECTED'].includes(run.status)) {
+            throw new ValidationError('HR record already has a different final workflow decision.');
+          }
+          await this.recordMissingPayrollAttendancePolicy(client, c, documentId);
+          return null;
+        }),
+      );
+      if (current) return current;
+      throw new ValidationError(PAYROLL_ATTENDANCE_POLICY_REQUIRED);
+    }
 
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const locked =
@@ -1205,16 +2009,38 @@ export class HrService {
                   FOR UPDATE OF rq`,
                 [documentId, c.tenantId, c.branchId],
               )
-            : await client.query(
-                `SELECT t.* FROM public.${table} t
+            : documentType === 'HR_JOB_OPENING'
+              ? await client.query(
+                  `SELECT jo.*,rq.status AS requisition_status
+                     FROM public.hr_job_openings jo
+                     JOIN public.hr_recruitment_requisitions rq
+                       ON rq.id=jo.requisition_id AND rq.tenant_id=jo.tenant_id
+                     LEFT JOIN public.hr_departments d ON d.id=rq.department_id AND d.tenant_id=rq.tenant_id
+                    WHERE jo.id=$1 AND jo.tenant_id=$2
+                      AND (rq.branch_id=$3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id=$3)))
+                    FOR UPDATE OF jo,rq`,
+                  [documentId, c.tenantId, c.branchId],
+                )
+              : await client.query(
+                  `SELECT t.* FROM public.${table} t
                    JOIN public.hr_employees e ON e.id = t.employee_id AND e.tenant_id = t.tenant_id
                   WHERE t.id = $1 AND t.tenant_id = $2 AND e.branch_id = $3
                   FOR UPDATE OF t, e`,
-                [documentId, c.tenantId, c.branchId],
-              );
+                  [documentId, c.tenantId, c.branchId],
+                );
 
       const current = locked.rows[0];
       if (!current) throw new NotFoundError('HR workflow record not found.');
+      if (documentType === 'HR_PAYROLL_RUN' && finalStatus === 'APPROVED' && current.validation_status !== 'PASSED') {
+        throw new ValidationError('Payroll run must pass validation before approval.');
+      }
+      if (
+        documentType === 'HR_JOB_OPENING' &&
+        finalStatus === 'APPROVED' &&
+        current.requisition_status !== 'APPROVED'
+      ) {
+        throw new ValidationError('The recruitment requisition must be approved before opening approval.');
+      }
       if (current.status === finalStatus) return current;
       if (['APPROVED', 'REJECTED'].includes(current.status)) {
         throw new ValidationError('HR record already has a different final workflow decision.');
@@ -1345,99 +2171,58 @@ export class HrService {
     });
   }
 
+  private async recordMissingPayrollAttendancePolicy(client: PoolClient, c: HrContext, runId: string) {
+    await client.query(
+      `INSERT INTO public.hr_payroll_validation_results(id,tenant_id,payroll_run_id,severity,code,message)
+       SELECT $1,$2,$3,'ERROR','ATTENDANCE_POLICY_NOT_CONFIGURED',$4
+        WHERE NOT EXISTS (
+          SELECT 1 FROM public.hr_payroll_validation_results
+           WHERE tenant_id=$2 AND payroll_run_id=$3
+             AND code='ATTENDANCE_POLICY_NOT_CONFIGURED' AND resolved=false
+        )`,
+      [uuidV7(), c.tenantId, runId, PAYROLL_ATTENDANCE_POLICY_REQUIRED],
+    );
+    await client.query('UPDATE public.hr_payroll_runs SET validation_status=$1 WHERE id=$2 AND tenant_id=$3', [
+      'FAILED',
+      runId,
+      c.tenantId,
+    ]);
+    await this.audit.record(
+      {
+        tenantId: c.tenantId,
+        actorUserId: c.userId,
+        action: 'hr.payroll.attendance_policy_missing',
+        resourceType: 'hr_payroll_run',
+        resourceId: runId,
+        outcome: 'failure',
+        metadata: { reasonCode: 'ATTENDANCE_POLICY_NOT_CONFIGURED' },
+      },
+      { requireTransaction: true },
+    );
+  }
+
   async calculatePayroll(c: HrContext, runId: string) {
     await this.auth(c, 'payroll', 'calculate');
     if (!isUuid(runId)) throw new ValidationError('Invalid payroll run id.');
-    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const run = (
-        await client.query(
-          'SELECT r.*,p.period_start,p.period_end,p.status AS period_status FROM public.hr_payroll_runs r JOIN public.hr_payroll_periods p ON p.id=r.payroll_period_id WHERE r.id=$1 AND r.tenant_id=$2 FOR UPDATE',
-          [runId, c.tenantId],
-        )
-      ).rows[0];
-      if (!run) throw new NotFoundError('Payroll run not found.');
-      if (run.period_status === 'CLOSED') {
-        throw new ValidationError('Closed payroll period cannot be recalculated.');
-      }
-      if (['SUBMITTED', 'APPROVED', 'CLOSED', 'REVERSED'].includes(run.status)) {
-        throw new ValidationError('Submitted, approved, closed, or reversed payroll cannot be recalculated.');
-      }
-      const emps = await this.payrollEmployeeSalaryAssignments(client, c.tenantId, run.period_start, run.period_end);
-      const invalidSalaryAssignments = this.invalidPayrollSalaryAssignments(emps);
-      if (invalidSalaryAssignments.length > 0) {
-        throw this.payrollSalaryAssignmentError(invalidSalaryAssignments);
-      }
-      await client.query('DELETE FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
-        runId,
-        c.tenantId,
-      ]);
-      let grossTotal = 0;
-      let deductionTotal = 0;
-      const days = (new Date(run.period_end).getTime() - new Date(run.period_start).getTime()) / 86400000 + 1;
-      for (const e of emps) {
-        const attendance = Number(
-          (
-            await client.query(
-              "SELECT COALESCE(SUM(CASE WHEN status='PRESENT' THEN 1 WHEN status='HALF_DAY' THEN 0.5 ELSE 0 END),0) days FROM public.hr_attendance WHERE tenant_id=$1 AND employee_id=$2 AND attendance_date BETWEEN $3 AND $4",
-              [c.tenantId, e.id, run.period_start, run.period_end],
-            )
-          ).rows[0].days,
-        );
-        const payable = attendance > 0 ? Math.min(1, attendance / days) : 1;
-        const adj = (
+    await this.tx.runInTransaction(async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const run = (
           await client.query(
-            "SELECT COALESCE(SUM(CASE WHEN adjustment_type IN ('EARNING','BONUS','INCENTIVE') THEN amount ELSE 0 END),0) earnings, COALESCE(SUM(CASE WHEN adjustment_type NOT IN ('EARNING','BONUS','INCENTIVE') THEN amount ELSE 0 END),0) deductions FROM public.hr_payroll_adjustments WHERE tenant_id=$1 AND employee_id=$2 AND payroll_period_id=$3 AND approved=true",
-            [c.tenantId, e.id, run.payroll_period_id],
+            'SELECT r.*,p.period_start,p.period_end,p.status AS period_status FROM public.hr_payroll_runs r JOIN public.hr_payroll_periods p ON p.id=r.payroll_period_id WHERE r.id=$1 AND r.tenant_id=$2 FOR UPDATE',
+            [runId, c.tenantId],
           )
         ).rows[0];
-        const loan = Number(
-          (
-            await client.query(
-              "SELECT COALESCE(SUM(LEAST(installment_amount,outstanding)),0) amount FROM public.hr_payroll_loans WHERE tenant_id=$1 AND employee_id=$2 AND status IN ('ACTIVE','APPROVED') AND outstanding > 0",
-              [c.tenantId, e.id],
-            )
-          ).rows[0].amount,
-        );
-        const reimbursement = Number(
-          (
-            await client.query(
-              "SELECT COALESCE(SUM(amount),0) amount FROM public.hr_payroll_reimbursements WHERE tenant_id=$1 AND employee_id=$2 AND payroll_period_id=$3 AND status='APPROVED'",
-              [c.tenantId, e.id, run.payroll_period_id],
-            )
-          ).rows[0].amount,
-        );
-        const earning = Number(e.gross) * payable + Number(adj.earnings) + reimbursement;
-        const deductions = Number(adj.deductions) + loan;
-        grossTotal += earning;
-        deductionTotal += deductions;
-        await client.query(
-          "INSERT INTO public.hr_payslips(id,tenant_id,payroll_run_id,employee_id,gross,deductions,net,earnings,deduction_details,attendance_snapshot,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'DRAFT')",
-          [
-            uuidV7(),
-            c.tenantId,
-            runId,
-            e.id,
-            earning,
-            deductions,
-            earning - deductions,
-            JSON.stringify({
-              salary: Number(e.gross),
-              adjustments: Number(adj.earnings),
-              reimbursements: reimbursement,
-              componentValues: e.component_values,
-            }),
-            JSON.stringify({ adjustments: Number(adj.deductions), loan }),
-            JSON.stringify({ attendanceDays: attendance, periodDays: days, payableFactor: payable }),
-          ],
-        );
-      }
-      return (
-        await client.query(
-          "UPDATE public.hr_payroll_runs SET employee_count=$2,gross_total=$3,deduction_total=$4,net_total=$3::numeric-$4::numeric,status='CALCULATED',validation_status='NOT_RUN',calculated_at=NOW(),prepared_by=$5 WHERE id=$1 RETURNING *",
-          [runId, emps.length, grossTotal, deductionTotal, c.userId],
-        )
-      ).rows[0];
-    });
+        if (!run) throw new NotFoundError('Payroll run not found.');
+        if (run.period_status === 'CLOSED') {
+          throw new ValidationError('Closed payroll period cannot be recalculated.');
+        }
+        if (['SUBMITTED', 'APPROVED', 'CLOSED', 'REVERSED'].includes(run.status)) {
+          throw new ValidationError('Submitted, approved, closed, or reversed payroll cannot be recalculated.');
+        }
+        await this.recordMissingPayrollAttendancePolicy(client, c, runId);
+      }),
+    );
+    throw new ValidationError(PAYROLL_ATTENDANCE_POLICY_REQUIRED);
   }
 
   async getPayslipReleasePolicy(c: HrContext) {
@@ -2251,65 +3036,21 @@ export class HrService {
   async closePayroll(c: HrContext, runId: string) {
     await this.auth(c, 'payroll', 'close');
     if (!isUuid(runId)) throw new ValidationError('Invalid payroll run id.');
-    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const existingRun = (
-        await client.query(
-          `SELECT r.*,p.period_start,p.period_end
-             FROM public.hr_payroll_runs r
-             JOIN public.hr_payroll_periods p ON p.id=r.payroll_period_id AND p.tenant_id=r.tenant_id
-            WHERE r.id=$1 AND r.tenant_id=$2 FOR UPDATE OF r`,
-          [runId, c.tenantId],
-        )
-      ).rows[0];
-      if (!existingRun || existingRun.status !== 'APPROVED') {
-        throw new ValidationError('Payroll run must be APPROVED before closing.');
-      }
-      const invalidSalaryAssignments = this.invalidPayrollSalaryAssignments(
-        await this.payrollEmployeeSalaryAssignments(
-          client,
-          c.tenantId,
-          existingRun.period_start,
-          existingRun.period_end,
-        ),
-      );
-      if (invalidSalaryAssignments.length > 0) {
-        throw this.payrollSalaryAssignmentError(invalidSalaryAssignments, 'closing');
-      }
-      if (existingRun.validation_status === 'FAILED') {
-        throw new ValidationError('Payroll run failed validation and cannot be closed.');
-      }
-      const q = await client.query(
-        "UPDATE public.hr_payroll_runs SET status='CLOSED',closed_at=NOW(),finalized_by=$3 WHERE id=$1 AND tenant_id=$2 AND status='APPROVED' RETURNING *",
-        [runId, c.tenantId, c.userId],
-      );
-      await client.query(
-        "UPDATE public.hr_payslips SET status='FINALIZED' WHERE payroll_run_id=$1 AND tenant_id=$2 AND status='DRAFT'",
-        [runId, c.tenantId],
-      );
-      const slips = (
-        await client.query('SELECT employee_id FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
-          runId,
-          c.tenantId,
-        ])
-      ).rows;
-      for (const slip of slips) {
-        await client.query(
-          `UPDATE public.hr_payroll_loans
-              SET outstanding = GREATEST(0, outstanding - LEAST(installment_amount, outstanding)),
-                  status = CASE
-                    WHEN GREATEST(0, outstanding - LEAST(installment_amount, outstanding)) = 0 THEN 'CLOSED'
-                    ELSE status
-                  END
-            WHERE tenant_id=$1 AND employee_id=$2 AND status IN ('ACTIVE','APPROVED') AND outstanding > 0`,
-          [c.tenantId, slip.employee_id],
-        );
-      }
-      await client.query(
-        "UPDATE public.hr_payroll_periods SET status='CLOSED',closed_at=NOW() WHERE id=$1 AND tenant_id=$2 AND status <> 'CLOSED'",
-        [existingRun.payroll_period_id, c.tenantId],
-      );
-      return q.rows[0];
-    });
+    await this.tx.runInTransaction(async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const run = (
+          await client.query('SELECT id,status FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [
+            runId,
+            c.tenantId,
+          ])
+        ).rows[0];
+        if (!run || run.status !== 'APPROVED') {
+          throw new ValidationError('Payroll run must be APPROVED before closing.');
+        }
+        await this.recordMissingPayrollAttendancePolicy(client, c, runId);
+      }),
+    );
+    throw new ValidationError(PAYROLL_ATTENDANCE_POLICY_REQUIRED);
   }
 
   async finalizeAttendance(c: HrContext, attendanceId: string) {
@@ -2376,11 +3117,8 @@ export class HrService {
             "UPDATE public.users SET status='inactive',updated_at=NOW(),version=version+1 WHERE tenant_id=$1 AND id=$2",
             [c.tenantId, employee.user_id],
           );
-          await client.query("UPDATE public.identities SET status='disabled',updated_at=NOW() WHERE id=$1", [
-            employee.identity_id,
-          ]);
           await client.query(
-            "UPDATE public.tenant_memberships SET status='revoked',revoked_at=NOW(),updated_at=NOW() WHERE tenant_id=$1 AND identity_id=$2",
+            "UPDATE public.tenant_memberships SET status='revoked',revoked_at=NOW(),security_version=security_version+1,updated_at=NOW() WHERE tenant_id=$1 AND identity_id=$2",
             [c.tenantId, employee.identity_id],
           );
           await client.query(
@@ -2517,6 +3255,9 @@ export class HrService {
     await this.auth(c, 'employee', 'update', true);
     if (!isUuid(employeeId)) throw new ValidationError('Invalid employee id.');
     const effectiveDate = assertIsoDate(input.effectiveDate, 'Transfer effective date');
+    if (effectiveDate > new Date().toISOString().slice(0, 10)) {
+      throw new ValidationError('Future-effective transfers cannot be applied before their effective date.');
+    }
     if (input.branchId && input.branchId !== c.branchId) {
       if (!isUuid(input.branchId)) throw new ValidationError('Invalid target branch id.');
       if (!(await this.authorization.hasBranchAccess(c.tenantId, c.userId, input.branchId))) {
@@ -2544,11 +3285,18 @@ export class HrService {
         if (targetManagerId === employeeId) {
           throw new ValidationError('An employee cannot report to themselves.');
         }
-        await validateHrParentReferences(client, c.tenantId, targetBranchId, HR_RESOURCE_REGISTRY.employees, {
-          department_id: targetDepartmentId,
-          position_id: targetPositionId,
-          manager_employee_id: targetManagerId,
-        });
+        await validateHrParentReferences(
+          client,
+          c.tenantId,
+          targetBranchId,
+          HR_RESOURCE_REGISTRY.employees,
+          {
+            department_id: targetDepartmentId,
+            position_id: targetPositionId,
+            manager_employee_id: targetManagerId,
+          },
+          employeeId,
+        );
         const updated = (
           await client.query(
             `UPDATE public.hr_employees
@@ -2628,6 +3376,17 @@ export class HrService {
         if (!current) throw new NotFoundError('Employee not found.');
         if (!['EXITED', 'RESIGNED', 'TERMINATED'].includes(String(current.employment_status))) {
           throw new ValidationError('Only exited, resigned, or terminated employees can rejoin.');
+        }
+        const previousExit = (
+          await client.query<{ latest_exit_date: string | null }>(
+            `SELECT MAX(exit_date)::text AS latest_exit_date
+               FROM public.hr_exit_records
+              WHERE tenant_id=$1 AND employee_id=$2`,
+            [c.tenantId, employeeId],
+          )
+        ).rows[0]?.latest_exit_date;
+        if (previousExit && normalizedDate <= previousExit) {
+          throw new ValidationError('Rejoining date must be after the previous exit date.');
         }
         const updated = (
           await client.query(
@@ -3213,139 +3972,108 @@ export class HrService {
   async validatePayroll(c: HrContext, runId: string) {
     await this.auth(c, 'payroll', 'calculate');
     if (!isUuid(runId)) throw new ValidationError('Invalid payroll run id.');
-    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const run = (
-        await client.query(
-          `SELECT r.*,p.period_start,p.period_end
+    return this.tx.runInTransaction(async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const run = (
+          await client.query(
+            `SELECT r.*,p.period_start,p.period_end
              FROM public.hr_payroll_runs r
              JOIN public.hr_payroll_periods p ON p.id=r.payroll_period_id AND p.tenant_id=r.tenant_id
             WHERE r.id=$1 AND r.tenant_id=$2`,
-          [runId, c.tenantId],
-        )
-      ).rows[0];
-      if (!run) throw new NotFoundError('Payroll run not found.');
-      const invalidSalaryAssignments = this.invalidPayrollSalaryAssignments(
-        await this.payrollEmployeeSalaryAssignments(client, c.tenantId, run.period_start, run.period_end),
-      );
-      await client.query('DELETE FROM public.hr_payroll_validation_results WHERE payroll_run_id=$1 AND tenant_id=$2', [
-        runId,
-        c.tenantId,
-      ]);
-      const issues: Array<[string, string, string, string | null]> = [];
-      for (const employee of invalidSalaryAssignments) {
-        issues.push([
-          'ERROR',
-          'SALARY_ASSIGNMENT_INVALID',
-          `Exactly one salary assignment must cover the entire payroll period for ${employee.employee_no}.`,
-          employee.id,
-        ]);
-      }
-      if (Number(run.net_total) < 0) {
-        issues.push(['ERROR', 'NEGATIVE_NET', 'Payroll net total cannot be negative', null]);
-      }
-      if (
-        Number(run.employee_count) !==
-        (
-          await client.query(
-            'SELECT count(*)::int n FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2',
             [runId, c.tenantId],
           )
-        ).rows[0].n
-      ) {
-        issues.push(['ERROR', 'EMPLOYEE_COUNT_MISMATCH', 'Payroll employee count does not match payslips', null]);
-      }
-      const dup = (
-        await client.query(
-          'SELECT employee_id,count(*) n FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2 GROUP BY employee_id HAVING count(*)>1',
-          [runId, c.tenantId],
-        )
-      ).rows;
-      for (const d of dup) {
-        issues.push(['ERROR', 'DUPLICATE_PAYSLIP', 'Duplicate payslip for employee', d.employee_id]);
-      }
-      for (const x of issues) {
-        await client.query(
-          'INSERT INTO public.hr_payroll_validation_results(id,tenant_id,payroll_run_id,severity,code,message,employee_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
-          [uuidV7(), c.tenantId, runId, ...x],
+        ).rows[0];
+        if (!run) throw new NotFoundError('Payroll run not found.');
+        const invalidSalaryAssignments = this.invalidPayrollSalaryAssignments(
+          await this.payrollEmployeeSalaryAssignments(client, c.tenantId, run.period_start, run.period_end),
         );
-      }
-      const status = issues.some((x) => x[0] === 'ERROR') ? 'FAILED' : 'PASSED';
-      await client.query('UPDATE public.hr_payroll_runs SET validation_status=$1 WHERE id=$2 AND tenant_id=$3', [
-        status,
-        runId,
-        c.tenantId,
-      ]);
-      return { status, issues };
-    });
+        await client.query(
+          'DELETE FROM public.hr_payroll_validation_results WHERE payroll_run_id=$1 AND tenant_id=$2',
+          [runId, c.tenantId],
+        );
+        const issues: Array<[string, string, string, string | null]> = [
+          ['ERROR', 'ATTENDANCE_POLICY_NOT_CONFIGURED', PAYROLL_ATTENDANCE_POLICY_REQUIRED, null],
+        ];
+        for (const employee of invalidSalaryAssignments) {
+          issues.push([
+            'ERROR',
+            'SALARY_ASSIGNMENT_INVALID',
+            `Exactly one salary assignment must cover the entire payroll period for ${employee.employee_no}.`,
+            employee.id,
+          ]);
+        }
+        if (Number(run.net_total) < 0) {
+          issues.push(['ERROR', 'NEGATIVE_NET', 'Payroll net total cannot be negative', null]);
+        }
+        if (
+          Number(run.employee_count) !==
+          (
+            await client.query(
+              'SELECT count(*)::int n FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2',
+              [runId, c.tenantId],
+            )
+          ).rows[0].n
+        ) {
+          issues.push(['ERROR', 'EMPLOYEE_COUNT_MISMATCH', 'Payroll employee count does not match payslips', null]);
+        }
+        const dup = (
+          await client.query(
+            'SELECT employee_id,count(*) n FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2 GROUP BY employee_id HAVING count(*)>1',
+            [runId, c.tenantId],
+          )
+        ).rows;
+        for (const d of dup) {
+          issues.push(['ERROR', 'DUPLICATE_PAYSLIP', 'Duplicate payslip for employee', d.employee_id]);
+        }
+        for (const x of issues) {
+          await client.query(
+            'INSERT INTO public.hr_payroll_validation_results(id,tenant_id,payroll_run_id,severity,code,message,employee_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+            [uuidV7(), c.tenantId, runId, ...x],
+          );
+        }
+        if (issues.some((issue) => issue[1] === 'ATTENDANCE_POLICY_NOT_CONFIGURED')) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.payroll.attendance_policy_missing',
+              resourceType: 'hr_payroll_run',
+              resourceId: runId,
+              outcome: 'failure',
+              metadata: { reasonCode: 'ATTENDANCE_POLICY_NOT_CONFIGURED', operation: 'validation' },
+            },
+            { requireTransaction: true },
+          );
+        }
+        const status = issues.some((x) => x[0] === 'ERROR') ? 'FAILED' : 'PASSED';
+        await client.query('UPDATE public.hr_payroll_runs SET validation_status=$1 WHERE id=$2 AND tenant_id=$3', [
+          status,
+          runId,
+          c.tenantId,
+        ]);
+        return { status, issues };
+      }),
+    );
   }
 
   async calculateStatutory(c: HrContext, runId: string) {
     await this.auth(c, 'statutory_calculation', 'create');
     if (!isUuid(runId)) throw new ValidationError('Invalid payroll run id.');
-    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const run = (
-        await client.query('SELECT * FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2', [runId, c.tenantId])
-      ).rows[0];
-      if (!run) throw new NotFoundError('Payroll run not found.');
-      if (!['CALCULATED', 'SUBMITTED', 'APPROVED', 'CORRECTION'].includes(String(run.status))) {
-        throw new ValidationError(
-          'Statutory calculation requires a calculated payroll run that is not closed or reversed.',
-        );
-      }
-      await client.query('DELETE FROM public.hr_statutory_calculations WHERE payroll_run_id=$1 AND tenant_id=$2', [
-        runId,
-        c.tenantId,
-      ]);
-      const rules = (
-        await client.query(
-          "SELECT * FROM public.hr_statutory_rules WHERE tenant_id=$1 AND status='ACTIVE' AND effective_from<=CURRENT_DATE AND (effective_to IS NULL OR effective_to>=CURRENT_DATE)",
-          [c.tenantId],
-        )
-      ).rows;
-      const slips = (
-        await client.query('SELECT * FROM public.hr_payslips WHERE payroll_run_id=$1 AND tenant_id=$2', [
-          runId,
-          c.tenantId,
-        ])
-      ).rows;
-      const out = [];
-      for (const s of slips) {
-        for (const r of rules) {
-          const cfg = r.configuration ?? {};
-          const baseKey = String(cfg.base ?? 'gross');
-          const base =
-            baseKey === 'net'
-              ? Number(s.net)
-              : baseKey === 'basic'
-                ? Number((s.earnings ?? {}).basic ?? 0)
-                : Number(s.gross);
-          const cap = cfg.cap == null ? base : Math.min(base, Number(cfg.cap));
-          const employeeRate = Number(cfg.employeeRate ?? 0);
-          const employerRate = Number(cfg.employerRate ?? 0);
-          const employeeAmount = Number(((cap * employeeRate) / 100).toFixed(2));
-          const employerAmount = Number(((cap * employerRate) / 100).toFixed(2));
-          out.push(
-            (
-              await client.query(
-                'INSERT INTO public.hr_statutory_calculations(id,tenant_id,payroll_run_id,employee_id,rule_id,base_amount,employee_amount,employer_amount,calculation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
-                [
-                  uuidV7(),
-                  c.tenantId,
-                  runId,
-                  s.employee_id,
-                  r.id,
-                  cap,
-                  employeeAmount,
-                  employerAmount,
-                  JSON.stringify({ base: baseKey, employeeRate, employerRate, cap }),
-                ],
-              )
-            ).rows[0],
+    await this.tx.runInTransaction(async () =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const run = (
+          await client.query('SELECT * FROM public.hr_payroll_runs WHERE id=$1 AND tenant_id=$2', [runId, c.tenantId])
+        ).rows[0];
+        if (!run) throw new NotFoundError('Payroll run not found.');
+        if (!['CALCULATED', 'SUBMITTED', 'APPROVED', 'CORRECTION'].includes(String(run.status))) {
+          throw new ValidationError(
+            'Statutory calculation requires a calculated payroll run that is not closed or reversed.',
           );
         }
-      }
-      return out;
-    });
+        await this.recordMissingPayrollAttendancePolicy(client, c, runId);
+      }),
+    );
+    throw new ValidationError(PAYROLL_ATTENDANCE_POLICY_REQUIRED);
   }
 
   async reversePayroll(c: HrContext, runId: string, reason: string) {
@@ -3509,21 +4237,95 @@ export class HrService {
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const e = (
         await client.query(
-          'SELECT id,user_id,employment_status FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false FOR UPDATE',
+          `SELECT e.id,e.user_id,e.identity_id,e.employment_status,u.status user_status,
+                  tm.id membership_id,tm.status membership_status
+             FROM public.hr_employees e
+             LEFT JOIN public.users u ON u.id=e.user_id AND u.tenant_id=e.tenant_id
+             LEFT JOIN public.tenant_memberships tm ON tm.identity_id=e.identity_id AND tm.tenant_id=e.tenant_id
+            WHERE e.id=$1 AND e.tenant_id=$2 AND e.branch_id=$3 AND e.is_deleted=false
+            FOR UPDATE OF e`,
           [employeeId, c.tenantId, c.branchId],
         )
       ).rows[0];
       if (!e) throw new NotFoundError('Employee not found.');
-      if (!e.user_id) throw new ValidationError('Employee has no ERP access.');
+      if (!e.user_id || !e.identity_id || !e.membership_id) {
+        throw new ValidationError('Employee has no complete ERP access mapping.');
+      }
       if (action === 'RESTORE' && ['EXITED', 'TERMINATED', 'RESIGNED'].includes(String(e.employment_status))) {
         throw new ValidationError('Cannot restore ERP access for an exited employee.');
       }
-      const status = action === 'SUSPEND' ? 'suspended' : action === 'REVOKE' ? 'inactive' : 'active';
-      await client.query('UPDATE public.users SET status=$1 WHERE id=$2 AND tenant_id=$3', [
-        status,
-        e.user_id,
-        c.tenantId,
-      ]);
+      if (action !== 'RESTORE' && (e.user_status !== 'active' || e.membership_status !== 'active')) {
+        throw new ValidationError('Only active tenant ERP access can be suspended or revoked.');
+      }
+      if (action === 'RESTORE') {
+        const previousAction = (
+          await client.query(
+            `SELECT h.action,
+                    h.changed_at=u.updated_at AS user_state_unchanged,
+                    h.changed_at=tm.updated_at AS membership_state_unchanged
+               FROM public.hr_access_history h
+               JOIN public.users u ON u.id=h.user_id AND u.tenant_id=h.tenant_id
+               JOIN public.tenant_memberships tm ON tm.id=$3 AND tm.tenant_id=h.tenant_id
+              WHERE h.tenant_id=$1 AND h.employee_id=$2 AND h.user_id=$4
+              ORDER BY h.changed_at DESC,h.id DESC
+              LIMIT 1`,
+            [c.tenantId, employeeId, e.membership_id, e.user_id],
+          )
+        ).rows[0];
+        const expectedStatus = 'inactive';
+        const expectedMembershipStatus = previousAction?.action === 'SUSPEND' ? 'suspended' : 'revoked';
+        if (
+          !['SUSPEND', 'REVOKE'].includes(String(previousAction?.action)) ||
+          !previousAction.user_state_unchanged ||
+          !previousAction.membership_state_unchanged ||
+          e.user_status !== expectedStatus ||
+          e.membership_status !== expectedMembershipStatus
+        ) {
+          throw new ValidationError('ERP access can only be restored from an unchanged HR suspension or revocation.');
+        }
+      }
+      const status = action === 'RESTORE' ? 'active' : 'inactive';
+      await client.query(
+        'UPDATE public.users SET status=$1,updated_at=NOW(),version=version+1 WHERE id=$2 AND tenant_id=$3',
+        [status, e.user_id, c.tenantId],
+      );
+      if (action === 'RESTORE') {
+        await client.query(
+          `UPDATE public.tenant_memberships
+              SET status='active',revoked_at=NULL,suspended_at=NULL,
+                  activated_at=COALESCE(activated_at,NOW()),
+                  security_version=security_version+1,updated_at=NOW()
+            WHERE id=$1 AND tenant_id=$2`,
+          [e.membership_id, c.tenantId],
+        );
+        await client.query(
+          'UPDATE public.auth_login_identifiers SET is_active=true WHERE tenant_id=$1 AND user_id=$2',
+          [c.tenantId, e.user_id],
+        );
+      } else {
+        const membershipStatus = action === 'SUSPEND' ? 'suspended' : 'revoked';
+        await client.query(
+          `UPDATE public.tenant_memberships
+              SET status=$1,
+                  suspended_at=CASE WHEN $1='suspended'::public.membership_status_enum THEN NOW() ELSE NULL END,
+                  revoked_at=CASE WHEN $1='revoked'::public.membership_status_enum THEN NOW() ELSE NULL END,
+                  security_version=security_version+1,updated_at=NOW()
+            WHERE id=$2 AND tenant_id=$3`,
+          [membershipStatus, e.membership_id, c.tenantId],
+        );
+        await client.query(
+          'UPDATE public.auth_login_identifiers SET is_active=false WHERE tenant_id=$1 AND user_id=$2',
+          [c.tenantId, e.user_id],
+        );
+        await client.query(
+          `UPDATE public.user_sessions
+              SET is_active=false,revoked_at=COALESCE(revoked_at,NOW()),
+                  logout_at=COALESCE(logout_at,NOW()),termination_reason=$3,
+                  updated_at=NOW(),version=version+1
+            WHERE tenant_id=$1 AND user_id=$2 AND is_active=true`,
+          [c.tenantId, e.user_id, `employee_access_${action.toLowerCase()}`],
+        );
+      }
       await client.query(
         'INSERT INTO public.hr_access_history(id,tenant_id,employee_id,user_id,action,reason,changed_by) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [uuidV7(), c.tenantId, employeeId, e.user_id, action, reason ?? null, c.userId],
@@ -3883,11 +4685,15 @@ export class HrService {
       ).rows;
       for (const d of expiry) {
         await client.query(
-          "INSERT INTO public.hr_compliance_tasks(id,tenant_id,employee_id,task_type,due_date,status,details) VALUES($1,$2,$3,'DOCUMENT_EXPIRY',$4,'OPEN',$5)",
+          `INSERT INTO public.hr_compliance_tasks
+             (id,tenant_id,employee_id,task_type,source_type,source_id,expiry_date,due_date,status,details)
+           VALUES($1,$2,$3,'DOCUMENT_EXPIRY','EMPLOYEE_DOCUMENT',$4,$5,$5,'OPEN',$6)
+           ON CONFLICT DO NOTHING`,
           [
             uuidV7(),
             c.tenantId,
             d.employee_id,
+            d.id,
             d.expiry_date,
             JSON.stringify({ documentId: d.id, documentType: d.document_type }),
           ],
@@ -3906,8 +4712,11 @@ export class HrService {
       ).rows;
       for (const x of cert) {
         await client.query(
-          "INSERT INTO public.hr_compliance_tasks(id,tenant_id,employee_id,task_type,due_date,status,details) VALUES($1,$2,$3,'TRAINING_EXPIRY',$4,'OPEN',$5)",
-          [uuidV7(), c.tenantId, x.employee_id, x.expires_on, JSON.stringify({ certificateId: x.id })],
+          `INSERT INTO public.hr_compliance_tasks
+             (id,tenant_id,employee_id,task_type,source_type,source_id,expiry_date,due_date,status,details)
+           VALUES($1,$2,$3,'TRAINING_EXPIRY','TRAINING_CERTIFICATE',$4,$5,$5,'OPEN',$6)
+           ON CONFLICT DO NOTHING`,
+          [uuidV7(), c.tenantId, x.employee_id, x.id, x.expires_on, JSON.stringify({ certificateId: x.id })],
         );
       }
       return { documents: expiry.length, certificates: cert.length, horizonDays: horizon };

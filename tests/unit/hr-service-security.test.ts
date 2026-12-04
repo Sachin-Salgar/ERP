@@ -145,6 +145,18 @@ describe('HR generic mutation safeguards', () => {
     await expect(
       service.create(branchContext, 'accessHistory', { employee_id: uuidV7(), action: 'GRANT' }),
     ).rejects.toThrow('append-only');
+  });
+
+  it('keeps legalEntities readable but blocks generic HR mutations', async () => {
+    const { service } = createService();
+
+    expect(HR_RESOURCE_REGISTRY.legalEntities.readOnlyGeneric).toBe(true);
+    await expect(service.create(contextNoBranch, 'legalEntities', { code: 'LE-1', name: 'Entity' })).rejects.toThrow(
+      'read-only',
+    );
+    await expect(service.update(contextNoBranch, 'legalEntities', uuidV7(), { name: 'Changed' })).rejects.toThrow(
+      'read-only',
+    );
     await expect(service.update(branchContext, 'accessHistory', uuidV7(), { reason: 'tamper' })).rejects.toThrow(
       'append-only',
     );

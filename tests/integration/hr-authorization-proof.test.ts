@@ -533,23 +533,74 @@ describe('HR Authorization and Branch-Scope Proof', () => {
       'APPROVED',
     );
 
-    // Same-tenant candidate + approved requisition succeeds
+    const openingARes = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/jobOpenings',
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: {
+        opening_code: 'OPEN-A2',
+        title: 'Tenant A Engineer',
+        requisition_id: reqA2Id,
+        vacancies: 1,
+      },
+    });
+    expect(openingARes.statusCode).toBe(200);
+    const openingAId = openingARes.json().record.id as string;
+    await value.app.hrService.applyWorkflowDecision(
+      { tenantId: hrAdminA.tenantId, userId: hrAdminA.userId, branchId: branchA2Id },
+      'HR_JOB_OPENING',
+      openingAId,
+      'APPROVED',
+    );
+    const openingAAvailability = await value.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/hr/jobOpenings/${openingAId}`,
+      headers: headers(tokenA, hrAdminA.tenantId),
+      payload: {
+        is_published: true,
+        is_active: true,
+        accepting_applications: true,
+      },
+    });
+    expect(openingAAvailability.statusCode).toBe(200);
+
+    const openingBRes = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/jobOpenings',
+      headers: headers(tokenB, hrAdminB.tenantId),
+      payload: {
+        opening_code: 'OPEN-B1',
+        title: 'Tenant B Engineer',
+        requisition_id: reqBId,
+        vacancies: 1,
+      },
+    });
+    expect(openingBRes.statusCode).toBe(200);
+    const openingBId = openingBRes.json().record.id as string;
+    await value.app.hrService.applyWorkflowDecision(
+      { tenantId: hrAdminB.tenantId, userId: hrAdminB.userId, branchId: hrAdminB.branchId },
+      'HR_JOB_OPENING',
+      openingBId,
+      'APPROVED',
+    );
+
+    // Same-tenant candidate + approved, available opening succeeds.
     expect(
       (
         await value.app.inject({
           method: 'POST',
           url: '/api/v1/hr/applications',
           headers: headers(tokenA, hrAdminA.tenantId),
-          payload: { candidate_id: candAId, requisition_id: reqA2Id },
+          payload: { candidate_id: candAId, job_opening_id: openingAId },
         })
       ).statusCode,
     ).toBe(200);
 
-    // Cross-tenant candidate, cross-tenant requisition, and nonexistent candidate all fail & persist 0 rows
+    // Cross-tenant candidate/opening and nonexistent candidate all fail & persist 0 rows.
     for (const payload of [
-      { candidate_id: candBId, requisition_id: reqA2Id },
-      { candidate_id: candAId, requisition_id: reqBId },
-      { candidate_id: uuidV7(), requisition_id: reqA2Id },
+      { candidate_id: candBId, job_opening_id: openingAId },
+      { candidate_id: candAId, job_opening_id: openingBId },
+      { candidate_id: uuidV7(), job_opening_id: openingAId },
     ]) {
       expect(
         (
@@ -571,12 +622,12 @@ describe('HR Authorization and Branch-Scope Proof', () => {
       ).rows[0].cnt,
     ).toBe(0);
 
-    // Database composite tenant FK rejects direct SQL cross-tenant reference
+    // The database trigger requires an opening owned by the application tenant.
     await expect(
       value.adminPool.query(
-        `INSERT INTO public.hr_applications (id, tenant_id, candidate_id, requisition_id, status)
-         VALUES ($1, $2, $3, $4, 'APPLIED')`,
-        [uuidV7(), hrAdminA.tenantId, candBId, reqA2Id],
+        `INSERT INTO public.hr_applications (id, tenant_id, candidate_id, requisition_id, job_opening_id, status)
+         VALUES ($1, $2, $3, $4, $5, 'APPLIED')`,
+        [uuidV7(), hrAdminA.tenantId, candBId, reqA2Id, reqA2Id],
       ),
     ).rejects.toMatchObject({ code: '23503' });
 

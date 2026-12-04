@@ -548,11 +548,16 @@ class HrService extends ChangeNotifier {
 
   // Stage E: Payroll
   Future<void> calculatePayroll(String runId) async {
-    final response = await apiClient.post(
-      '/api/v1/hr/payroll-runs/$runId/calculate',
-      body: const {},
-    );
-    _decodeJson(response);
+    try {
+      final response = await apiClient.post(
+        '/api/v1/hr/payroll-runs/$runId/calculate',
+        body: const {},
+      );
+      _decodeJson(response);
+    } catch (error, stackTrace) {
+      await load('payrollRuns');
+      Error.throwWithStackTrace(error, stackTrace);
+    }
     await load('payrollRuns');
   }
 

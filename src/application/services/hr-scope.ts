@@ -18,6 +18,7 @@ export type HrResourceScope =
   | 'requisition_branch'
   | 'org_via_requisition'
   | 'org_via_requisition_nullable'
+  | 'org_via_opening_requisition'
   | 'org_via_application'
   | 'org_via_application_nullable'
   | 'org_via_interview'
@@ -150,11 +151,11 @@ export const HR_RESOURCE_REGISTRY: Record<string, HrResourceMetadata> = {
   applications: {
     table: 'hr_applications',
     resource: 'application',
-    scope: 'org_via_requisition',
+    scope: 'org_via_opening_requisition',
     employeeSpecific: false,
     sensitive: true,
     searchColumns: ['t.status'],
-    parentFk: 'requisition_id',
+    parentFk: 'job_opening_id',
   },
   candidateScreenings: {
     table: 'hr_candidate_screenings',
@@ -346,6 +347,7 @@ export const HR_RESOURCE_REGISTRY: Record<string, HrResourceMetadata> = {
     scope: 'employee',
     employeeSpecific: true,
     sensitive: false,
+    readOnlyGeneric: true,
     searchColumns: [],
     parentFk: 'employee_id',
   },
@@ -355,6 +357,7 @@ export const HR_RESOURCE_REGISTRY: Record<string, HrResourceMetadata> = {
     scope: 'employee',
     employeeSpecific: true,
     sensitive: false,
+    readOnlyGeneric: true,
     searchColumns: ['t.transaction_type'],
     parentFk: 'employee_id',
   },
@@ -676,6 +679,7 @@ export const HR_RESOURCE_REGISTRY: Record<string, HrResourceMetadata> = {
     scope: 'tenant_wide',
     employeeSpecific: false,
     sensitive: false,
+    readOnlyGeneric: true,
     searchColumns: ['t.code', 't.name'],
   },
   businessUnits: {
@@ -894,6 +898,8 @@ export function buildHrScopePredicate(scope: HrResourceScope, branchParam: strin
       return `EXISTS (SELECT 1 FROM public.hr_recruitment_requisitions rq LEFT JOIN public.hr_departments d ON d.id = rq.department_id AND d.tenant_id = rq.tenant_id WHERE rq.id = t.requisition_id AND rq.tenant_id = t.tenant_id AND (rq.branch_id = ${branchParam} OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = ${branchParam}))))`;
     case 'org_via_requisition_nullable':
       return `(t.requisition_id IS NULL OR EXISTS (SELECT 1 FROM public.hr_recruitment_requisitions rq LEFT JOIN public.hr_departments d ON d.id = rq.department_id AND d.tenant_id = rq.tenant_id WHERE rq.id = t.requisition_id AND rq.tenant_id = t.tenant_id AND (rq.branch_id = ${branchParam} OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = ${branchParam})))))`;
+    case 'org_via_opening_requisition':
+      return `EXISTS (SELECT 1 FROM public.hr_recruitment_requisitions rq LEFT JOIN public.hr_departments d ON d.id = rq.department_id AND d.tenant_id = rq.tenant_id LEFT JOIN public.hr_job_openings jo ON jo.id = t.job_opening_id AND jo.tenant_id = t.tenant_id WHERE rq.id = COALESCE(jo.requisition_id, t.requisition_id) AND rq.tenant_id = t.tenant_id AND (rq.branch_id = ${branchParam} OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = ${branchParam}))))`;
     case 'org_via_application':
       return `EXISTS (SELECT 1 FROM public.hr_applications ap JOIN public.hr_recruitment_requisitions rq ON rq.id = ap.requisition_id AND rq.tenant_id = ap.tenant_id LEFT JOIN public.hr_departments d ON d.id = rq.department_id AND d.tenant_id = rq.tenant_id WHERE ap.id = t.application_id AND ap.tenant_id = t.tenant_id AND (rq.branch_id = ${branchParam} OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = ${branchParam}))))`;
     case 'org_via_application_nullable':
@@ -910,12 +916,51 @@ function requireValidUuid(value: unknown, field: string): string {
   return value;
 }
 
+async function assertHrHierarchyEdgeIsAcyclic(
+  client: PoolClient,
+  tenantId: string,
+  recordId: string,
+  parentId: string,
+  table: 'hr_departments' | 'hr_employees' | 'hr_positions',
+  parentColumn: 'manager_employee_id' | 'parent_id' | 'reports_to_position_id',
+): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [tenantId, `hr-hierarchy-${table}`]);
+  const hierarchy = await client.query<{ creates_cycle: boolean }>(
+    `WITH RECURSIVE hierarchy AS (
+       SELECT node.id,
+              node.${parentColumn},
+              ARRAY[node.id]::uuid[] AS visited,
+              node.id = $3::uuid AS creates_cycle
+         FROM public.${table} node
+        WHERE node.id = $1 AND node.tenant_id = $2
+       UNION ALL
+       SELECT parent.id,
+              parent.${parentColumn},
+              hierarchy.visited || parent.id,
+              parent.id = ANY(hierarchy.visited) OR parent.id = $3::uuid
+         FROM hierarchy
+         JOIN public.${table} parent
+           ON parent.id = hierarchy.${parentColumn}
+          AND parent.tenant_id = $2
+        WHERE hierarchy.${parentColumn} IS NOT NULL
+          AND NOT hierarchy.creates_cycle
+     )
+     SELECT COALESCE(bool_or(creates_cycle), false) AS creates_cycle
+       FROM hierarchy`,
+    [parentId, tenantId, recordId],
+  );
+  if (hierarchy.rows[0]?.creates_cycle) {
+    throw new ValidationError('This hierarchy assignment would create a cycle.');
+  }
+}
+
 export async function validateHrParentReferences(
   client: PoolClient,
   tenantId: string,
   branchId: string | null | undefined,
   meta: HrResourceMetadata,
   input: Record<string, unknown>,
+  recordId?: string,
 ): Promise<void> {
   if (input.employee_id !== undefined && input.employee_id !== null) {
     const employeeId = requireValidUuid(input.employee_id, 'employee_id');
@@ -939,6 +984,16 @@ export async function validateHrParentReferences(
     );
     if (!found.rowCount) {
       throw new NotFoundError('Manager employee not found.');
+    }
+    if (recordId) {
+      await assertHrHierarchyEdgeIsAcyclic(
+        client,
+        tenantId,
+        recordId,
+        managerId,
+        'hr_employees',
+        'manager_employee_id',
+      );
     }
   }
 
@@ -1064,6 +1119,24 @@ export async function validateHrParentReferences(
     const found = await client.query(sql, params);
     if (!found.rowCount) {
       throw new NotFoundError('Recruitment requisition not found in current branch.');
+    }
+  }
+
+  if (input.job_opening_id !== undefined && input.job_opening_id !== null) {
+    const openingId = requireValidUuid(input.job_opening_id, 'job_opening_id');
+    const params: unknown[] = [openingId, tenantId];
+    let sql = `SELECT jo.id FROM public.hr_job_openings jo
+      JOIN public.hr_recruitment_requisitions rq ON rq.id = jo.requisition_id AND rq.tenant_id = jo.tenant_id
+      LEFT JOIN public.hr_departments d ON d.id = rq.department_id AND d.tenant_id = rq.tenant_id
+      WHERE jo.id = $1 AND jo.tenant_id = $2`;
+    if (branchId) {
+      params.push(branchId);
+      sql +=
+        ' AND (rq.branch_id = $3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id = $3)))';
+    }
+    const found = await client.query(sql, params);
+    if (!found.rowCount) {
+      throw new NotFoundError('Job opening not found in current branch.');
     }
   }
 
@@ -1197,6 +1270,21 @@ export async function validateHrParentReferences(
     if (!found.rowCount) {
       throw new NotFoundError('Parent department not found in current branch.');
     }
+    if (recordId) {
+      await assertHrHierarchyEdgeIsAcyclic(client, tenantId, recordId, parentId, 'hr_departments', 'parent_id');
+    }
+  }
+
+  if (input.reports_to_position_id !== undefined && input.reports_to_position_id !== null && recordId) {
+    const positionId = requireValidUuid(input.reports_to_position_id, 'reports_to_position_id');
+    await assertHrHierarchyEdgeIsAcyclic(
+      client,
+      tenantId,
+      recordId,
+      positionId,
+      'hr_positions',
+      'reports_to_position_id',
+    );
   }
 
   if (input.batch_id !== undefined && input.batch_id !== null) {

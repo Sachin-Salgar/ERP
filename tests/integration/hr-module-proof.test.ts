@@ -296,11 +296,11 @@ describe('HR module integration proof', () => {
       url: `/api/v1/hr/payroll-runs/${run.json().record.id}/calculate`,
       headers: headersA,
     });
-    expect(calculation.statusCode).toBe(200);
-    expect(calculation.json().payrollRun.status).toBe('CALCULATED');
+    expect(calculation.statusCode).toBe(400);
+    expect(calculation.json().error.message).toContain('versioned attendance/proration policy');
     const payslips = await app.inject({ method: 'GET', url: '/api/v1/hr/payslips', headers: headersA });
     expect(payslips.statusCode).toBe(200);
-    expect(payslips.json().items).toHaveLength(1);
+    expect(payslips.json().items).toHaveLength(0);
 
     const disableA = await app.inject({ method: 'POST', url: '/api/v1/auth/modules/hr/disable', headers: headersA });
     expect(disableA.statusCode).toBe(200);

@@ -292,7 +292,7 @@ export function assertIntegrationClusterInfo(target: IntegrationTarget, info: In
 
 export function assertIntegrationRoleInfo(
   target: IntegrationTarget,
-  expectedRole: 'erp_app' | 'erp_platform_executor',
+  expectedRole: 'erp' | 'erp_app' | 'erp_platform_executor',
   cluster: Pick<IntegrationClusterInfo, 'serverAddress' | 'serverPort'>,
   info: IntegrationRoleInfo,
 ): void {
@@ -358,10 +358,11 @@ export async function connectVerifiedIntegrationAdmin(
 export async function verifyIntegrationRoleConnection(
   target: IntegrationTarget,
   connectionUrl: URL,
-  expectedRole: 'erp_app' | 'erp_platform_executor',
+  expectedRole: 'erp' | 'erp_app' | 'erp_platform_executor',
   cluster: Pick<IntegrationClusterInfo, 'serverAddress' | 'serverPort'>,
 ): Promise<void> {
-  const expectedUrl = expectedRole === 'erp_app' ? target.testUrl : target.platformUrl;
+  const expectedUrl =
+    expectedRole === 'erp' ? target.migrationUrl : expectedRole === 'erp_app' ? target.testUrl : target.platformUrl;
   if (connectionUrl.href !== expectedUrl.href) {
     throw new Error(`${expectedRole} connection URL is not the explicitly configured integration URL.`);
   }

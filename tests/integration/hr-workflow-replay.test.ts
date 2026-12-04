@@ -466,9 +466,12 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
 
     // Unapproved loan/reimbursement must NOT affect payroll yet
     const preRun = await hrService.create(ctx, 'payrollRuns', { payroll_period_id: period.id });
-    const preCalc = await hrService.calculatePayroll(ctx, preRun.id);
-    expect(Number(preCalc.gross_total)).toBe(40000);
-    expect(Number(preCalc.deduction_total)).toBe(0);
+    await expect(hrService.calculatePayroll(ctx, preRun.id)).rejects.toThrow('versioned attendance/proration policy');
+    const policyValidation = await hrService.validatePayroll(ctx, preRun.id);
+    expect(policyValidation.status).toBe('FAILED');
+    expect(policyValidation.issues).toContainEqual(
+      expect.arrayContaining(['ERROR', 'ATTENDANCE_POLICY_NOT_CONFIGURED', expect.any(String)]),
+    );
 
     // Approve both concurrently + replay sequentially
     const [reimb1, reimb2] = await Promise.all([
@@ -491,11 +494,17 @@ describe('HR workflow callback replay and idempotency regression suite', () => {
       'different final workflow decision',
     );
 
-    // Re-calculate payroll: reimbursement (2500) and loan installment (1500) applied once
-    const postCalc = await hrService.calculatePayroll(ctx, preRun.id);
-    expect(Number(postCalc.gross_total)).toBe(42500);
-    expect(Number(postCalc.deduction_total)).toBe(1500);
-    expect(Number(postCalc.net_total)).toBe(41000);
+    await expect(hrService.calculatePayroll(ctx, preRun.id)).rejects.toThrow('versioned attendance/proration policy');
+    const unchangedLoan = await value.adminPool.query<{ outstanding: string }>(
+      'SELECT outstanding FROM public.hr_payroll_loans WHERE tenant_id=$1 AND id=$2',
+      [tenant.tenantId, loan.id],
+    );
+    expect(Number(unchangedLoan.rows[0].outstanding)).toBe(12000);
+    const noPayslips = await value.adminPool.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM public.hr_payslips WHERE tenant_id=$1 AND payroll_run_id=$2',
+      [tenant.tenantId, preRun.id],
+    );
+    expect(noPayslips.rows[0].count).toBe(0);
 
     // Invalid & unauthorized callback checks across the 5 document types
     await expect(hrService.applyWorkflowDecision(ctx, 'HR_UNKNOWN_DOC', uuidV7(), 'APPROVED')).rejects.toThrow(
