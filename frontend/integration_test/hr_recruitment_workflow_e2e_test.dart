@@ -554,15 +554,14 @@ void main() {
         of: find.byType(AlertDialog),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(fields.at(0), 'NaN');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Save'),
-        ),
+      final saveEvaluation = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Save'),
       );
+      await tester.enterText(fields.at(0), 'NaN');
+      await tester.ensureVisible(saveEvaluation);
+      await tester.tap(saveEvaluation);
       await _waitFor(tester, find.text('Score must be a valid number.'));
-      await hrService.load('interviewEvaluations');
       expect(
         hrService.data['interviewEvaluations']!.where(
           (row) => row['interview_id'] == interviewId,
@@ -572,12 +571,8 @@ void main() {
 
       await tester.enterText(fields.at(0), '7.50');
       await tester.enterText(fields.at(2), _evaluationNotes);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Save'),
-        ),
-      );
+      await tester.ensureVisible(saveEvaluation);
+      await tester.tap(saveEvaluation);
       await _waitFor(tester, find.text('Interview evaluation recorded'));
       await hrService.load('interviewEvaluations');
       final evaluation = hrService.data['interviewEvaluations']!.singleWhere(
