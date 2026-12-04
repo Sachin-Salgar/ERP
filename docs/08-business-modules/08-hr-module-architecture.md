@@ -1465,6 +1465,15 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 - **Rules:** no separate HR audit store; avoid unnecessary PII/secrets in logs; retention requires approved policy/legal review.
 - **Acceptance:** sensitive changes/decisions/access are auditable; users cannot alter audit records.
 
+**HR-ADM-03 audit export security — 2026-12-04:** Tenant audit reads
+and exports require separate `security.audit_log.read` /
+`security.audit_log.export` permissions and security-module entitlement.
+Export now applies actor, action, resource type/id, correlation and date
+filters consistently with audit read, is tenant-scoped, and does not expose
+other tenant events. Security-critical audit writes remain in the existing
+transaction/audit framework. Retention, privacy-request and complete
+sensitive-category audit coverage remain outside this bounded slice.
+
 ## 20.17 Cross-module contracts
 
 | Integration            | HR responsibility                                      | System of record / boundary                                             | Rule                                                                    |

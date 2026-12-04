@@ -8,6 +8,7 @@ import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { v7 as uuidV7 } from 'uuid';
 import { createIntegrationApplicationPool, createIntegrationFixturePool } from './database.js';
 import { loadLocalEnvironment } from '../../src/config/environment.js';
+import { SecurityAdministrationService } from '../../src/application/services/security-administration-service.js';
 
 loadLocalEnvironment('integration');
 
@@ -151,5 +152,22 @@ describe('security mutation audit atomicity', () => {
     expect(firstPage.items[0]?.id).not.toBe(secondPage.items[0]?.id);
     expect(allTenantEvents.items.every((item) => item.tenantId === tenantId)).toBe(true);
     expect(otherTenant.items.every((item) => item.tenantId === otherTenantId)).toBe(true);
+
+    const service = new SecurityAdministrationService({} as never, applicationPool, 'app.current_tenant_id');
+    const exported = await service.exportAuditLogs(tenantId, {
+      action: 'audit.query.fixture',
+      limit: 20,
+      order: 'desc',
+    });
+    expect(exported).not.toContain('audit.query.other');
+    expect(exported).toContain('audit.query.fixture');
+
+    await expect(
+      service.exportAuditLogs('00000000-0000-0000-0000-000000000000', {
+        action: 'audit.query.other',
+        limit: 20,
+        order: 'desc',
+      }),
+    ).resolves.toBe('id,actorUserId,action,resourceType,resourceId,outcome,correlationId,createdAt');
   });
 });

@@ -184,8 +184,18 @@ const securityAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
     { preHandler: [requireAuth, requirePermission('security.audit_log.export')] },
     async (request, reply) => {
       if (!request.tenantId) throw new ValidationError('Tenant context is required.');
-      const query = listQuery.parse(request.query);
-      const csv = await request.server.securityAdministrationService.exportAuditLogs(request.tenantId, query.limit);
+      const query = auditQuery.parse(request.query);
+      const csv = await request.server.securityAdministrationService.exportAuditLogs(request.tenantId, {
+        actorUserId: query.actorUserId,
+        action: query.action,
+        resourceType: query.resourceType,
+        resourceId: query.resourceId,
+        from: query.from,
+        to: query.to,
+        correlationId: query.correlationId,
+        limit: query.page_size,
+        order: query.order,
+      });
       reply.type('text/csv; charset=utf-8');
       return csv;
     },

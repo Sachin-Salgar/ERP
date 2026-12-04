@@ -25,6 +25,18 @@ export interface SecurityPolicy {
   lockoutMinutes: number;
 }
 
+export interface AuditExportQuery {
+  actorUserId?: string;
+  action?: string;
+  resourceType?: string;
+  resourceId?: string;
+  from?: Date;
+  to?: Date;
+  correlationId?: string;
+  limit: number;
+  order: 'asc' | 'desc';
+}
+
 export class SecurityAdministrationService {
   constructor(
     private readonly sessions: SessionRepository,
@@ -72,8 +84,58 @@ export class SecurityAdministrationService {
     }));
   }
 
-  async exportAuditLogs(tenantId: string, limit: number): Promise<string> {
-    const logs = await this.listAuditLogs(tenantId, limit, 0);
+  async exportAuditLogs(tenantId: string, query: AuditExportQuery): Promise<string> {
+    if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100) {
+      throw new Error('limit must be between 1 and 100.');
+    }
+    if (query.from && query.to && query.from > query.to) {
+      throw new Error('from must be earlier than or equal to to.');
+    }
+    const conditions = ['tenant_id = $1'];
+    const values: unknown[] = [tenantId];
+    const addFilter = (column: string, value: unknown) => {
+      if (value === undefined) return;
+      values.push(value);
+      conditions.push(`${column} = $${values.length}`);
+    };
+    addFilter('actor_user_id', query.actorUserId);
+    addFilter('action', query.action);
+    addFilter('resource_type', query.resourceType);
+    addFilter('resource_id', query.resourceId);
+    addFilter('correlation_id', query.correlationId);
+    if (query.from) {
+      values.push(query.from);
+      conditions.push(`created_at >= $${values.length}`);
+    }
+    if (query.to) {
+      values.push(query.to);
+      conditions.push(`created_at <= $${values.length}`);
+    }
+    values.push(query.limit);
+    const result = await withTenantContext(this.pool, this.tenantContextKey, tenantId, (client) =>
+      client.query(
+        `SELECT id, tenant_id as "tenantId", actor_user_id as "actorUserId",
+                action, resource_type as "resourceType", resource_id as "resourceId",
+                outcome, correlation_id as "correlationId", metadata, created_at as "createdAt"
+         FROM audit_events
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY created_at ${query.order === 'asc' ? 'ASC' : 'DESC'}
+         LIMIT $${values.length}`,
+        values,
+      ),
+    );
+    const logs = result.rows.map((row) => ({
+      id: row.id,
+      tenantId: row.tenantId,
+      actorUserId: row.actorUserId ?? null,
+      action: row.action,
+      resourceType: row.resourceType,
+      resourceId: row.resourceId ?? null,
+      outcome: row.outcome,
+      correlationId: row.correlationId ?? null,
+      metadata: row.metadata ?? {},
+      createdAt: new Date(row.createdAt),
+    }));
     const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
     return [
       'id,actorUserId,action,resourceType,resourceId,outcome,correlationId,createdAt',

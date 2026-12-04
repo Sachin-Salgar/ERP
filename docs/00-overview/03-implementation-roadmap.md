@@ -1810,3 +1810,8 @@ pg_control_system()` on the same administrative connection used for cleanup.
   `employeeRelations` mutations are generic-read-only and list/detail access
   requires `hr.case.manage` plus branch authorization. Authorized
   `newerp_test` lifecycle verification passed.
+- **HR-ADM-03 bounded audit export — 2026-12-04:** Audit export now applies
+  tenant, actor, action, resource, correlation and date filters, requires
+  the dedicated export permission and was verified by the authorized
+  `newerp_test` audit atomicity/export integration suite. Retention/privacy
+  policy and complete sensitive-category coverage remain incomplete.
