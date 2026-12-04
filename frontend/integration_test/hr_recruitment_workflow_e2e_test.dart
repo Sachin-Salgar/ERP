@@ -570,12 +570,6 @@ void main() {
         isEmpty,
       );
 
-      await tester.tap(evaluateInterview);
-      await _waitFor(tester, find.text('Record Interview Evaluation'));
-      fields = find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextFormField),
-      );
       await tester.enterText(fields.at(0), '7.50');
       await tester.enterText(fields.at(2), _evaluationNotes);
       await tester.tap(
