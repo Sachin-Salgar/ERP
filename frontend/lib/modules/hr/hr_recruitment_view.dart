@@ -30,6 +30,15 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
     {'key': 'interviews', 'label': 'Interviews'},
     {'key': 'jobOffers', 'label': 'Job Offers'},
   ];
+  static const _createPermissions = <String, String>{
+    'requisitions': 'hr.recruitment_requisition.create',
+    'jobOpenings': 'hr.job_opening.create',
+    'candidates': 'hr.candidate.create',
+    'applications': 'hr.application.create',
+    'candidateScreenings': 'hr.candidate_screening.create',
+    'interviews': 'hr.interview.create',
+    'jobOffers': 'hr.job_offer.create',
+  };
 
   @override
   void initState() {
@@ -73,6 +82,7 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
             label: 'Vacancies',
             required: true,
             initialValue: '1',
+            numberKind: HrNumberFieldKind.integer,
           ),
           HrFieldSpec(
             key: 'justification',
@@ -85,7 +95,7 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
       await _run(
         () => widget.service.create('requisitions', {
           ...values,
-          'vacancies': int.tryParse(values['vacancies']!) ?? 1,
+          'vacancies': int.parse(values['vacancies']!),
         }),
         'Requisition created',
       );
@@ -109,6 +119,7 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
             label: 'Vacancies',
             required: true,
             initialValue: '1',
+            numberKind: HrNumberFieldKind.integer,
           ),
           HrFieldSpec(key: 'open_date', label: 'Open Date (YYYY-MM-DD)'),
           HrFieldSpec(key: 'close_date', label: 'Close Date (YYYY-MM-DD)'),
@@ -118,7 +129,7 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
       await _run(
         () => widget.service.create('jobOpenings', {
           ...values,
-          'vacancies': int.tryParse(values['vacancies']!) ?? 1,
+          'vacancies': int.parse(values['vacancies']!),
         }),
         'Job opening created',
       );
@@ -268,7 +279,11 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
             label: 'Joining Date (YYYY-MM-DD)',
             initialValue: today,
           ),
-          const HrFieldSpec(key: 'salary', label: 'Offered Salary'),
+          const HrFieldSpec(
+            key: 'salary',
+            label: 'Offered Salary',
+            numberKind: HrNumberFieldKind.decimal,
+          ),
           const HrFieldSpec(
             key: 'currency',
             label: 'Currency',
@@ -279,7 +294,7 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
       if (values == null) return;
       final payload = <String, dynamic>{...values};
       if (payload['salary'] != null) {
-        payload['salary'] = double.tryParse(payload['salary'].toString()) ?? 0;
+        payload['salary'] = double.parse(payload['salary'].toString());
       }
       await _run(
         () => widget.service.create('jobOffers', payload),
@@ -293,7 +308,12 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
       context,
       title: 'Record Interview Evaluation',
       fields: const [
-        HrFieldSpec(key: 'score', label: 'Score', required: true),
+        HrFieldSpec(
+          key: 'score',
+          label: 'Score',
+          required: true,
+          numberKind: HrNumberFieldKind.decimal,
+        ),
         HrFieldSpec(
           key: 'recommendation',
           label: 'Recommendation (HIRE / STRONG_HIRE / HOLD / NO_HIRE)',
@@ -329,6 +349,7 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
   @override
   Widget build(BuildContext context) {
     final rows = widget.service.data[_section] ?? const [];
+    final createPermission = _createPermissions[_section];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -345,11 +366,13 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
                   widget.service.load(_section);
                 },
               ),
-            FilledButton.icon(
-              onPressed: _createCurrent,
-              icon: const Icon(Icons.add),
-              label: const Text('New Record'),
-            ),
+            if (createPermission != null &&
+                widget.auth.hasPermission(createPermission))
+              FilledButton.icon(
+                onPressed: _createCurrent,
+                icon: const Icon(Icons.add),
+                label: const Text('New Record'),
+              ),
             IconButton(
               onPressed: () => widget.service.load(_section),
               icon: const Icon(Icons.refresh),

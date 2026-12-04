@@ -1731,6 +1731,17 @@ The current overall HR status is **PARTIALLY IMPLEMENTED**. Do not change the ov
 | HR reporting and analytics | PARTIALLY IMPLEMENTED | Bounded workforce summary and report endpoints exist. | Complete report catalog, configurable report permissions, row/field-level sensitive-data controls, export audit and workforce planning acceptance. |
 | HR administration and policy configuration | PARTIALLY IMPLEMENTED | Catalogs, permissions, tenant-scoped records and workflow integration foundations exist. | Complete governed policy administration, effective dating/versioning, validation, permission delegation, change audit and configuration acceptance. |
 
+**Current working-tree frontend validation (local, not CI):** HR numeric form
+fields that previously silently substituted numeric defaults now reject
+malformed integer/decimal input before payload parsing. Previously ungated
+create and workflow-submission actions in attendance, recruitment, payroll and
+talent are gated by their resource permissions. A read-only `/hr/manager`
+screen uses the existing branch-scoped direct-report endpoint and displays work
+fields only. `flutter test test/hr_screen_test.dart` passes 21 widget tests,
+and scoped `flutter analyze` reports no issues. These mocked UI checks do not
+validate database-backed tenant, branch or direct-report isolation; the HR
+domain remains partially implemented.
+
 ### 24.5 Confirmed high-priority gaps and blockers
 
 These findings must be tracked against the corresponding feature IDs in Section 20. Do not close them merely by documenting an intended design.

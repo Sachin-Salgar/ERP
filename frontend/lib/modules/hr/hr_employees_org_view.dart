@@ -131,18 +131,32 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
           key: 'budgeted_headcount',
           label: 'Budgeted Headcount',
           initialValue: '1',
+          numberKind: HrNumberFieldKind.integer,
         ),
       ];
     } else if (_orgResource == 'grades') {
       fields = const [
         HrFieldSpec(key: 'code', label: 'Grade Code', required: true),
         HrFieldSpec(key: 'name', label: 'Grade Name', required: true),
-        HrFieldSpec(key: 'min_salary', label: 'Minimum Salary'),
-        HrFieldSpec(key: 'max_salary', label: 'Maximum Salary'),
+        HrFieldSpec(
+          key: 'min_salary',
+          label: 'Minimum Salary',
+          numberKind: HrNumberFieldKind.decimal,
+        ),
+        HrFieldSpec(
+          key: 'max_salary',
+          label: 'Maximum Salary',
+          numberKind: HrNumberFieldKind.decimal,
+        ),
       ];
     } else if (_orgResource == 'headcountPlans') {
       fields = const [
-        HrFieldSpec(key: 'fiscal_year', label: 'Fiscal Year', required: true),
+        HrFieldSpec(
+          key: 'fiscal_year',
+          label: 'Fiscal Year',
+          required: true,
+          numberKind: HrNumberFieldKind.integer,
+        ),
         HrFieldSpec(key: 'department_id', label: 'Department ID'),
         HrFieldSpec(key: 'position_id', label: 'Position ID'),
         HrFieldSpec(
@@ -150,6 +164,7 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
           label: 'Planned Headcount',
           required: true,
           initialValue: '1',
+          numberKind: HrNumberFieldKind.integer,
         ),
       ];
     } else {
@@ -170,10 +185,18 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
       'budgeted_headcount',
       'min_salary',
       'max_salary',
+      'fiscal_year',
       'planned_headcount',
     ]) {
       if (payload[numKey] != null) {
-        payload[numKey] = num.tryParse(payload[numKey].toString()) ?? 0;
+        payload[numKey] =
+            const {
+              'budgeted_headcount',
+              'fiscal_year',
+              'planned_headcount',
+            }.contains(numKey)
+            ? int.parse(payload[numKey].toString())
+            : double.parse(payload[numKey].toString());
       }
     }
     try {

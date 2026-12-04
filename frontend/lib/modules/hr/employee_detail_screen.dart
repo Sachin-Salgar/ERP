@@ -323,7 +323,11 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
           label: 'Skill Name',
           required: true,
         ),
-        const HrFieldSpec(key: 'proficiency', label: 'Proficiency (0-100)'),
+        const HrFieldSpec(
+          key: 'proficiency',
+          label: 'Proficiency',
+          numberKind: HrNumberFieldKind.decimal,
+        ),
         const HrFieldSpec(
           key: 'certification_reference',
           label: 'Certification Reference',
@@ -337,7 +341,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
         'skill_code': values['skill_code'],
         'skill_name': values['skill_name'],
         if (values['proficiency'] != null)
-          'proficiency': num.tryParse(values['proficiency']!) ?? 0,
+          'proficiency': double.parse(values['proficiency']!),
         if (values['certification_reference'] != null)
           'certification_reference': values['certification_reference'],
       }),

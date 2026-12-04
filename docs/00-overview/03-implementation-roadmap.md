@@ -85,6 +85,10 @@ security findings, including neither CVE-2026-107494 nor CVE-2026-124709.
 The earlier scan-blocked runs are superseded by this verified run. HR and Sales
 remain partial modules.
 
+Testing and database-target procedures are defined in the [Testing and Database
+Safety Standard](../04-backend/24-testing-and-database-safety-standard.md). This
+reference does not change roadmap priorities or validation statuses.
+
 ### Historical validation evidence captured on referenced refs
 
 The entries in this subsection are historical evidence from the explicitly
@@ -364,6 +368,14 @@ publication/revocation lifecycle, and File Storage has no registered HTTP
 upload/download routes or HR access-policy wiring. No ESS document category is
 currently exposed for file view/download; do not infer publication from
 `ACTIVE`, approval, ownership, or a reference string.
+
+The current working tree adds a read-only, permission-gated `/hr/manager`
+direct-report screen using the existing branch-scoped endpoint. Its focused
+Flutter test verifies the endpoint, rendered work fields and permission
+denial; this mocked UI coverage does not verify database-backed
+direct/indirect-report, tenant or branch authorization. The
+`hr-ess-authorization.test.ts` manager-scope assertions have not been run
+against this working-tree revision.
 Cross-branch grants/revocations and tenant-RLS proof passed Backend CI
 [46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)
 on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`, including

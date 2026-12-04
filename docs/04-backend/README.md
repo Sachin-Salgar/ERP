@@ -41,6 +41,7 @@ The backend is currently implemented as a **modular monolith**. Modules are logi
 ### Quality & Performance
 - [19-testing-strategy.md](19-testing-strategy.md) — Unit, integration, and end-to-end testing strategy
 - [20-performance-optimization.md](20-performance-optimization.md) — Performance engineering and load testing
+- [24-testing-and-database-safety-standard.md](24-testing-and-database-safety-standard.md) — Test execution, integration target verification, and destructive cleanup safeguards
 
 ### Module Development
 - [21-module-development-guidelines.md](21-module-development-guidelines.md) — Module structure, boundaries, responsibilities, and development rules

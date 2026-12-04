@@ -13,7 +13,9 @@ import 'package:new_erp_final_frontend/modules/hr/employee_detail_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/employee_self_service_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_payroll_view.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_screen.dart';
+import 'package:new_erp_final_frontend/modules/hr/hr_manager_employees_screen.dart';
 import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
+import 'package:new_erp_final_frontend/modules/hr/hr_widgets.dart';
 import 'package:new_erp_final_frontend/routing/route_config.dart';
 
 class _MemorySecureStorage implements SecureStorageLike {
@@ -84,6 +86,62 @@ Future<void> _registerHr({
 void main() {
   setUp(() => GetIt.instance.reset());
   tearDown(() => GetIt.instance.reset());
+
+  testWidgets('numeric form fields reject invalid values without coercion', (
+    tester,
+  ) async {
+    Map<String, String>? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showHrFormDialog(
+                  context,
+                  title: 'Numeric Entry',
+                  fields: const [
+                    HrFieldSpec(
+                      key: 'amount',
+                      label: 'Amount',
+                      required: true,
+                      numberKind: HrNumberFieldKind.decimal,
+                    ),
+                    HrFieldSpec(
+                      key: 'count',
+                      label: 'Count',
+                      required: true,
+                      numberKind: HrNumberFieldKind.integer,
+                    ),
+                  ],
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'not-a-number');
+    await tester.enterText(fields.at(1), '1.5');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Amount must be a valid number.'), findsOneWidget);
+    expect(find.text('Count must be a whole number.'), findsOneWidget);
+    expect(result, isNull);
+
+    await tester.enterText(fields.at(0), '12.5');
+    await tester.enterText(fields.at(1), '2');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(result, {'amount': '12.5', 'count': '2'});
+  });
 
   testWidgets('renders HR records when the asynchronous load completes', (
     tester,
@@ -456,6 +514,178 @@ void main() {
 
     expect(find.text('Payroll Run payroll-run-1'), findsOneWidget);
     expect(find.text('Submit Approval'), findsNothing);
+    expect(find.text('New Entry'), findsNothing);
+  });
+
+  testWidgets(
+    'hides attendance create and approval actions without permission',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await _registerHr(
+        permissions: const [
+          'hr.attendance.read',
+          'hr.attendance_correction.read',
+        ],
+        client: MockClient((request) async {
+          final items = request.url.path.endsWith('/attendanceCorrections')
+              ? [
+                  {'id': 'correction-1', 'status': 'DRAFT'},
+                ]
+              : <Map<String, dynamic>>[];
+          return http.Response(
+            jsonEncode({'items': items, 'total': items.length}),
+            200,
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: HrScreen(initialSection: HrWorkspaceSection.attendance),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Corrections'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('New Entry'), findsNothing);
+      expect(find.text('Submit for approval'), findsNothing);
+    },
+  );
+
+  testWidgets('hides talent create action without resource permission', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const ['hr.employee.read'],
+      client: MockClient(
+        (_) async => http.Response(jsonEncode({'items': [], 'total': 0}), 200),
+      ),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.talentCompliance),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Entry'), findsNothing);
+  });
+
+  testWidgets('loads scoped direct reports through the manager API', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    http.Request? managerRequest;
+    await _registerHr(
+      permissions: const ['hr.manager_employee.read'],
+      client: MockClient((request) async {
+        managerRequest = request;
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'employee-1',
+                'employee_no': 'EMP-001',
+                'first_name': 'Alice',
+                'last_name': 'Walker',
+                'employment_status': 'ACTIVE',
+                'employment_type': 'PERMANENT',
+                'joining_date': '2026-04-01',
+                'work_email': 'alice@example.com',
+              },
+            ],
+            'total': 1,
+          }),
+          200,
+        );
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(home: HrManagerEmployeesScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(managerRequest?.url.path, '/api/v1/hr/manager/employees');
+    expect(managerRequest?.url.queryParameters['page_size'], '20');
+    expect(find.text('Alice Walker'), findsOneWidget);
+    expect(find.textContaining('EMP-001'), findsOneWidget);
+    expect(find.textContaining('alice@example.com'), findsOneWidget);
+  });
+
+  testWidgets('does not render cached manager records while reloading', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final response = Completer<http.Response>();
+    await _registerHr(
+      permissions: const ['hr.manager_employee.read'],
+      client: MockClient((_) => response.future),
+    );
+    GetIt.instance<HrService>()
+      ..managerEmployees = [
+        {
+          'id': 'previous-employee',
+          'employee_no': 'OLD-001',
+          'first_name': 'Previous',
+          'last_name': 'Tenant',
+          'employment_status': 'ACTIVE',
+        },
+      ]
+      ..managerEmployeeTotal = 1;
+
+    await tester.pumpWidget(
+      const MaterialApp(home: HrManagerEmployeesScreen()),
+    );
+    await tester.pump();
+
+    expect(find.text('Previous Tenant'), findsNothing);
+    expect(find.textContaining('OLD-001'), findsNothing);
+
+    response.complete(
+      http.Response(jsonEncode({'items': [], 'total': 0}), 200),
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('does not request direct reports without manager permission', (
+    tester,
+  ) async {
+    await _registerHr(
+      permissions: const ['ess.profile.read'],
+      client: MockClient((_) async {
+        fail('The manager endpoint must not be called without permission.');
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(home: HrManagerEmployeesScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('You do not have permission to view direct reports.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows payroll salary-assignment validation failures', (
@@ -535,6 +765,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('Submit requisition for approval'), findsNothing);
+    expect(find.text('New Record'), findsNothing);
+  });
+
+  testWidgets('shows recruitment create action with create permission', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      permissions: const [
+        'hr.recruitment_requisition.read',
+        'hr.recruitment_requisition.create',
+      ],
+      client: MockClient(
+        (_) async => http.Response(jsonEncode({'items': [], 'total': 0}), 200),
+      ),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.recruitment),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Record'), findsOneWidget);
   });
 
   testWidgets('shows missing recruitment Workflow configuration errors', (
@@ -788,6 +1047,12 @@ void main() {
       'hr.recruitment_requisition.read',
     );
     expect(AppRoutes.routePermissions['/hr/payroll'], 'hr.payroll_run.read');
+    expect(
+      AppRoutes.routePermissions['/hr/manager'],
+      'hr.manager_employee.read',
+    );
+    expect(AppRoutes.forRoute('/hr/manager').path, '/hr/manager');
+    expect(AppRoutes.canonicalTopLevel('/hr/manager'), '/hr/manager');
     expect(AppRoutes.canonicalTopLevel('/hr/employees/details/emp-1'), '/hr');
   });
 }

@@ -30,6 +30,15 @@ class _HrPayrollViewState extends State<HrPayrollView> {
     {'key': 'salaryStructures', 'label': 'Salary Structures'},
     {'key': 'employeeSalary', 'label': 'Employee Salaries'},
   ];
+  static const _createPermissions = <String, String>{
+    'payrollRuns': 'hr.payroll_run.create',
+    'payrollPeriods': 'hr.payroll_period.create',
+    'payrollLoans': 'hr.payroll_loan.create',
+    'payrollReimbursements': 'hr.payroll_reimbursement.create',
+    'payrollAdjustments': 'hr.payroll_adjustment.create',
+    'salaryStructures': 'hr.salary_structure.create',
+    'employeeSalary': 'hr.employee_salary.create',
+  };
 
   @override
   void initState() {
@@ -145,16 +154,19 @@ class _HrPayrollViewState extends State<HrPayrollView> {
             key: 'principal',
             label: 'Principal',
             required: true,
+            numberKind: HrNumberFieldKind.decimal,
           ),
           const HrFieldSpec(
             key: 'installment_amount',
             label: 'Installment Amount',
             required: true,
+            numberKind: HrNumberFieldKind.decimal,
           ),
           const HrFieldSpec(
             key: 'outstanding',
             label: 'Outstanding',
             required: true,
+            numberKind: HrNumberFieldKind.decimal,
           ),
           HrFieldSpec(
             key: 'start_date',
@@ -168,10 +180,9 @@ class _HrPayrollViewState extends State<HrPayrollView> {
       await _run(
         () => widget.service.create('payrollLoans', {
           ...values,
-          'principal': double.tryParse(values['principal']!) ?? 0,
-          'installment_amount':
-              double.tryParse(values['installment_amount']!) ?? 0,
-          'outstanding': double.tryParse(values['outstanding']!) ?? 0,
+          'principal': double.parse(values['principal']!),
+          'installment_amount': double.parse(values['installment_amount']!),
+          'outstanding': double.parse(values['outstanding']!),
         }),
         'Loan created',
       );
@@ -191,7 +202,12 @@ class _HrPayrollViewState extends State<HrPayrollView> {
             required: true,
             initialValue: 'TRAVEL',
           ),
-          HrFieldSpec(key: 'amount', label: 'Amount', required: true),
+          HrFieldSpec(
+            key: 'amount',
+            label: 'Amount',
+            required: true,
+            numberKind: HrNumberFieldKind.decimal,
+          ),
           HrFieldSpec(
             key: 'description',
             label: 'Description',
@@ -203,7 +219,7 @@ class _HrPayrollViewState extends State<HrPayrollView> {
       await _run(
         () => widget.service.create('payrollReimbursements', {
           ...values,
-          'amount': double.tryParse(values['amount']!) ?? 0,
+          'amount': double.parse(values['amount']!),
         }),
         'Reimbursement created',
       );
@@ -227,7 +243,12 @@ class _HrPayrollViewState extends State<HrPayrollView> {
             required: true,
             initialValue: 'BONUS',
           ),
-          HrFieldSpec(key: 'amount', label: 'Amount', required: true),
+          HrFieldSpec(
+            key: 'amount',
+            label: 'Amount',
+            required: true,
+            numberKind: HrNumberFieldKind.decimal,
+          ),
           HrFieldSpec(key: 'description', label: 'Description'),
         ],
       );
@@ -236,7 +257,7 @@ class _HrPayrollViewState extends State<HrPayrollView> {
         () => widget.service.create('payrollAdjustments', {
           ...values,
           'adjustment_type': values['adjustment_type']!.toUpperCase(),
-          'amount': double.tryParse(values['amount']!) ?? 0,
+          'amount': double.parse(values['amount']!),
         }),
         'Payroll adjustment created',
       );
@@ -293,6 +314,7 @@ class _HrPayrollViewState extends State<HrPayrollView> {
             key: 'gross_monthly',
             label: 'Gross Monthly Salary',
             required: true,
+            numberKind: HrNumberFieldKind.decimal,
           ),
         ],
       );
@@ -300,7 +322,7 @@ class _HrPayrollViewState extends State<HrPayrollView> {
       await _run(
         () => widget.service.create('employeeSalary', {
           ...values,
-          'gross_monthly': double.tryParse(values['gross_monthly']!) ?? 0,
+          'gross_monthly': double.parse(values['gross_monthly']!),
         }),
         'Employee salary assigned',
       );
@@ -724,6 +746,7 @@ class _HrPayrollViewState extends State<HrPayrollView> {
   @override
   Widget build(BuildContext context) {
     final rows = widget.service.data[_section] ?? const [];
+    final createPermission = _createPermissions[_section];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -743,7 +766,8 @@ class _HrPayrollViewState extends State<HrPayrollView> {
                   widget.service.load(_section);
                 },
               ),
-            if (_section != 'payslips')
+            if (createPermission != null &&
+                widget.auth.hasPermission(createPermission))
               FilledButton.icon(
                 onPressed: _createCurrent,
                 icon: const Icon(Icons.add),
@@ -954,7 +978,12 @@ class _HrPayrollViewState extends State<HrPayrollView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               HrStatusBadge(status: status),
-              if (const {'PENDING', 'DRAFT', 'CORRECTION'}.contains(status))
+              if (const {'PENDING', 'DRAFT', 'CORRECTION'}.contains(status) &&
+                  widget.auth.hasPermission(
+                    _section == 'payrollLoans'
+                        ? 'hr.payroll_loan.update'
+                        : 'hr.payroll_reimbursement.update',
+                  ))
                 IconButton(
                   tooltip: 'Submit for approval',
                   icon: const Icon(Icons.approval),

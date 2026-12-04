@@ -32,6 +32,13 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
     {'key': 'grievances', 'label': 'Grievances'},
     {'key': 'reports', 'label': 'Analytics'},
   ];
+  static const _createPermissions = <String, String>{
+    'performanceCycles': 'hr.performance_cycle.create',
+    'performanceGoals': 'hr.performance_goal.create',
+    'trainingPrograms': 'hr.training_program.create',
+    'trainingEnrollments': 'hr.training_enrollment.create',
+    'grievances': 'hr.grievance.create',
+  };
 
   @override
   void initState() {
@@ -105,14 +112,20 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
           HrFieldSpec(key: 'cycle_id', label: 'Cycle ID', required: true),
           HrFieldSpec(key: 'employee_id', label: 'Employee ID', required: true),
           HrFieldSpec(key: 'title', label: 'Goal Title', required: true),
-          HrFieldSpec(key: 'weight', label: 'Weight %', initialValue: '25'),
+          HrFieldSpec(
+            key: 'weight',
+            label: 'Weight %',
+            initialValue: '25',
+            numberKind: HrNumberFieldKind.decimal,
+          ),
         ],
       );
       if (values == null) return;
       await _run(
         () => widget.service.create('performanceGoals', {
           ...values,
-          'weight': double.tryParse(values['weight'] ?? '0') ?? 0,
+          if (values['weight'] != null)
+            'weight': double.parse(values['weight']!),
         }),
         ok: 'Performance goal created',
       );
@@ -127,14 +140,19 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
           HrFieldSpec(key: 'code', label: 'Code', required: true),
           HrFieldSpec(key: 'name', label: 'Program Name', required: true),
           HrFieldSpec(key: 'provider', label: 'Provider'),
-          HrFieldSpec(key: 'duration_hours', label: 'Duration Hours'),
+          HrFieldSpec(
+            key: 'duration_hours',
+            label: 'Duration Hours',
+            numberKind: HrNumberFieldKind.decimal,
+          ),
         ],
       );
       if (values == null) return;
       final payload = <String, dynamic>{...values};
       if (payload['duration_hours'] != null) {
-        payload['duration_hours'] =
-            double.tryParse(payload['duration_hours'].toString()) ?? 0;
+        payload['duration_hours'] = double.parse(
+          payload['duration_hours'].toString(),
+        );
       }
       await _run(
         () => widget.service.create('trainingPrograms', payload),
@@ -185,16 +203,18 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
       title: 'Complete Training Enrollment',
       submitLabel: 'Mark Completed',
       fields: const [
-        HrFieldSpec(key: 'score', label: 'Assessment Score (0-100)'),
+        HrFieldSpec(
+          key: 'score',
+          label: 'Assessment Score',
+          numberKind: HrNumberFieldKind.decimal,
+        ),
       ],
     );
     if (values == null) return;
     await _run(
       () => widget.service.completeTraining(
         enrollmentId,
-        score: values['score'] != null
-            ? double.tryParse(values['score']!)
-            : null,
+        score: values['score'] != null ? double.parse(values['score']!) : null,
       ),
       ok: 'Training enrollment completed',
     );
@@ -203,6 +223,7 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
   @override
   Widget build(BuildContext context) {
     final rows = widget.service.data[_section] ?? const [];
+    final createPermission = _createPermissions[_section];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -234,13 +255,8 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
                 icon: const Icon(Icons.radar),
                 label: const Text('Run 30-Day Expiry Sweep'),
               )
-            else if (const {
-              'performanceCycles',
-              'performanceGoals',
-              'trainingPrograms',
-              'trainingEnrollments',
-              'grievances',
-            }.contains(_section))
+            else if (createPermission != null &&
+                widget.auth.hasPermission(createPermission))
               FilledButton.icon(
                 onPressed: _createCurrent,
                 icon: const Icon(Icons.add),

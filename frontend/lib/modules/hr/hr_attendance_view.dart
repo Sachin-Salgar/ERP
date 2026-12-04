@@ -29,6 +29,12 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
     {'key': 'overtimeRecords', 'label': 'Overtime'},
     {'key': 'shifts', 'label': 'Shifts'},
   ];
+  static const _createPermissions = <String, String>{
+    'attendanceCorrections': 'hr.attendance_correction.create',
+    'attendanceRegularizations': 'hr.attendance_regularization.create',
+    'overtimeRecords': 'hr.overtime_record.create',
+    'shifts': 'hr.shift.create',
+  };
 
   @override
   void initState() {
@@ -202,8 +208,14 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
             key: 'minutes',
             label: 'Overtime Minutes',
             required: true,
+            numberKind: HrNumberFieldKind.integer,
           ),
-          HrFieldSpec(key: 'rate', label: 'Rate per Minute', required: true),
+          HrFieldSpec(
+            key: 'rate',
+            label: 'Rate per Minute',
+            required: true,
+            numberKind: HrNumberFieldKind.decimal,
+          ),
         ],
       );
       if (values == null) return;
@@ -211,8 +223,8 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
         () => widget.service.calculateOvertime(
           employeeId: values['employeeId']!,
           attendanceId: values['attendanceId']!,
-          minutes: int.tryParse(values['minutes']!) ?? 0,
-          rate: double.tryParse(values['rate']!) ?? 0,
+          minutes: int.parse(values['minutes']!),
+          rate: double.parse(values['rate']!),
         ),
         'Overtime recorded',
       );
@@ -242,14 +254,16 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
             key: 'grace_minutes',
             label: 'Grace Minutes',
             initialValue: '15',
+            numberKind: HrNumberFieldKind.integer,
           ),
         ],
       );
       if (values == null) return;
       final payload = <String, dynamic>{...values};
       if (payload['grace_minutes'] != null) {
-        payload['grace_minutes'] =
-            int.tryParse(payload['grace_minutes'].toString()) ?? 0;
+        payload['grace_minutes'] = int.parse(
+          payload['grace_minutes'].toString(),
+        );
       }
       await _run(
         () => widget.service.create('shifts', payload),
@@ -261,6 +275,7 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
   @override
   Widget build(BuildContext context) {
     final rows = widget.service.data[_section] ?? const [];
+    final createPermission = _createPermissions[_section];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -302,12 +317,8 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
                 label: const Text('Finalize Period'),
               ),
             ],
-            if (const {
-              'attendanceCorrections',
-              'attendanceRegularizations',
-              'overtimeRecords',
-              'shifts',
-            }.contains(_section))
+            if (createPermission != null &&
+                widget.auth.hasPermission(createPermission))
               FilledButton.icon(
                 onPressed: _createSectionRecord,
                 icon: const Icon(Icons.add),
@@ -391,7 +402,12 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
               HrStatusBadge(status: status.isEmpty ? 'PENDING' : status),
               if (status != 'APPROVED' &&
                   status != 'REJECTED' &&
-                  status != 'SUBMITTED')
+                  status != 'SUBMITTED' &&
+                  widget.auth.hasPermission(
+                    _section == 'attendanceCorrections'
+                        ? 'hr.attendance_correction.update'
+                        : 'hr.attendance_regularization.update',
+                  ))
                 IconButton(
                   tooltip: 'Submit for approval',
                   icon: const Icon(Icons.approval),

@@ -92,6 +92,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
           label: 'Days',
           required: true,
           initialValue: '1',
+          numberKind: HrNumberFieldKind.decimal,
         ),
         const HrFieldSpec(key: 'reason', label: 'Reason', multiline: true),
       ],
@@ -100,7 +101,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
     await _run(
       () => widget.service.create('leaveRequests', {
         ...values,
-        'days': double.tryParse(values['days']!) ?? 1,
+        'days': double.parse(values['days']!),
       }),
       ok: 'Leave request created',
     );
@@ -124,11 +125,13 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
           label: 'Annual Entitlement Days',
           required: true,
           initialValue: '12',
+          numberKind: HrNumberFieldKind.decimal,
         ),
         HrFieldSpec(
           key: 'carry_forward_limit',
           label: 'Carry-Forward Limit',
           initialValue: '5',
+          numberKind: HrNumberFieldKind.decimal,
         ),
       ],
     );
@@ -136,11 +139,9 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
     await _run(
       () => widget.service.create('leaveTypes', {
         ...values,
-        'annual_entitlement':
-            double.tryParse(values['annual_entitlement']!) ?? 0,
+        'annual_entitlement': double.parse(values['annual_entitlement']!),
         if (values['carry_forward_limit'] != null)
-          'carry_forward_limit':
-              double.tryParse(values['carry_forward_limit']!) ?? 0,
+          'carry_forward_limit': double.parse(values['carry_forward_limit']!),
       }),
       ok: 'Leave type created',
     );
@@ -163,6 +164,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
           label: 'Year',
           required: true,
           initialValue: yearStr,
+          numberKind: HrNumberFieldKind.integer,
         ),
       ],
     );
@@ -170,7 +172,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
     await _run(
       () => widget.service.initializeLeaveBalances(
         values['employeeId']!,
-        int.tryParse(values['year']!) ?? DateTime.now().year,
+        int.parse(values['year']!),
       ),
       ok: 'Leave balances initialized',
     );

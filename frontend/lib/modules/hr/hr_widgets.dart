@@ -126,6 +126,8 @@ class HrEmptyOrErrorState extends StatelessWidget {
   }
 }
 
+enum HrNumberFieldKind { integer, decimal }
+
 class HrFieldSpec {
   final String key;
   final String label;
@@ -133,6 +135,7 @@ class HrFieldSpec {
   final bool multiline;
   final String? initialValue;
   final String? hint;
+  final HrNumberFieldKind? numberKind;
 
   const HrFieldSpec({
     required this.key,
@@ -141,6 +144,7 @@ class HrFieldSpec {
     this.multiline = false,
     this.initialValue,
     this.hint,
+    this.numberKind,
   });
 }
 
@@ -216,11 +220,23 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                         hintText: f.hint,
                         border: const OutlineInputBorder(),
                       ),
-                      validator: f.required
-                          ? (v) => (v == null || v.trim().isEmpty)
-                                ? '${f.label} is required'
-                                : null
-                          : null,
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) {
+                          return f.required ? '${f.label} is required' : null;
+                        }
+                        if (f.numberKind == HrNumberFieldKind.integer &&
+                            int.tryParse(text) == null) {
+                          return '${f.label} must be a whole number.';
+                        }
+                        if (f.numberKind == HrNumberFieldKind.decimal) {
+                          final parsed = double.tryParse(text);
+                          if (parsed == null || !parsed.isFinite) {
+                            return '${f.label} must be a valid number.';
+                          }
+                        }
+                        return null;
+                      },
                     ),
                   ),
               ],

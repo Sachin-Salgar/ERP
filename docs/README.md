@@ -52,6 +52,7 @@ There is intentionally no legacy architecture archive or migration-traceability 
 - [Core Architecture](./02-architecture/README.md)
 - [Database Architecture](./03-database/README.md)
 - [Backend Architecture](./04-backend/README.md)
+- [Testing and Database Safety Standard](./04-backend/24-testing-and-database-safety-standard.md)
 - [Frontend Architecture](./05-frontend/README.md)
 - [Security Architecture](./06-security/README.md)
 - [DevOps & Infrastructure](./07-devops/README.md)

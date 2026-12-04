@@ -18,6 +18,8 @@ class HrService extends ChangeNotifier {
   final Map<String, List<Map<String, dynamic>>> data = {};
   final Map<String, int> totals = {};
   Map<String, dynamic>? essProfile;
+  List<Map<String, dynamic>> managerEmployees = [];
+  int managerEmployeeTotal = 0;
   Map<String, dynamic>? workforceSummary;
   List<Map<String, dynamic>> leaveCalendar = const [];
   List<Map<String, dynamic>> analyticsRows = const [];
@@ -424,6 +426,57 @@ class HrService extends ChangeNotifier {
     try {
       final response = await apiClient.get('/api/v1/ess/me');
       essProfile = _decodeJson(response);
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  void clearManagerEmployees() {
+    managerEmployees = [];
+    managerEmployeeTotal = 0;
+  }
+
+  Future<void> loadManagerEmployees({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+  }) async {
+    clearManagerEmployees();
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final query = Uri(
+        queryParameters: {
+          'page': '$page',
+          'page_size': '$pageSize',
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+        },
+      ).query;
+      final response = await apiClient.get(
+        '/api/v1/hr/manager/employees?$query',
+      );
+      final body = _decodeJson(response);
+      final items = body['items'];
+      final total = body['total'];
+      if (items is! List ||
+          items.any((item) => item is! Map) ||
+          total is! num ||
+          !total.isFinite ||
+          total < 0 ||
+          total != total.toInt()) {
+        throw const FormatException(
+          'The manager employee list response is invalid.',
+        );
+      }
+      managerEmployees = items
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+      managerEmployeeTotal = total.toInt();
     } catch (e) {
       error = e.toString().replaceFirst('Exception: ', '');
     } finally {
