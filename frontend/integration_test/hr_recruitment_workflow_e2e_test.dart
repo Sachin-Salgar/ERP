@@ -569,11 +569,15 @@ void main() {
         isEmpty,
       );
 
+      await tester.ensureVisible(fields.at(0));
+      await tester.tap(fields.at(0));
       await tester.enterText(fields.at(0), '7.50');
       expect(
         tester.widget<TextFormField>(fields.at(0)).controller?.text,
         '7.50',
       );
+      await tester.ensureVisible(fields.at(2));
+      await tester.tap(fields.at(2));
       await tester.enterText(fields.at(2), _evaluationNotes);
       expect(
         tester.widget<TextFormField>(fields.at(2)).controller?.text,

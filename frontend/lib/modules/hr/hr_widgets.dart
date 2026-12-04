@@ -128,6 +128,13 @@ class HrEmptyOrErrorState extends StatelessWidget {
 
 enum HrNumberFieldKind { integer, decimal }
 
+class HrSelectOption {
+  final String value;
+  final String label;
+
+  const HrSelectOption({required this.value, required this.label});
+}
+
 class HrFieldSpec {
   final String key;
   final String label;
@@ -137,6 +144,7 @@ class HrFieldSpec {
   final String? initialValue;
   final String? hint;
   final HrNumberFieldKind? numberKind;
+  final List<HrSelectOption>? options;
 
   const HrFieldSpec({
     required this.key,
@@ -147,6 +155,7 @@ class HrFieldSpec {
     this.initialValue,
     this.hint,
     this.numberKind,
+    this.options,
   });
 }
 
@@ -237,6 +246,35 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                               _controllers[f.key]!.text = value ?? 'false';
                             },
                           )
+                        : f.options != null
+                        ? DropdownButtonFormField<String>(
+                            initialValue: _controllers[f.key]!.text.isEmpty
+                                ? (f.required ? null : '')
+                                : _controllers[f.key]!.text,
+                            decoration: InputDecoration(
+                              labelText: f.required ? '${f.label} *' : f.label,
+                              border: const OutlineInputBorder(),
+                            ),
+                            items: [
+                              if (!f.required)
+                                const DropdownMenuItem(
+                                  value: '',
+                                  child: Text('None'),
+                                ),
+                              for (final option in f.options!)
+                                DropdownMenuItem(
+                                  value: option.value,
+                                  child: Text(option.label),
+                                ),
+                            ],
+                            validator: (value) =>
+                                f.required && (value == null || value.isEmpty)
+                                ? '${f.label} is required'
+                                : null,
+                            onChanged: (value) {
+                              _controllers[f.key]!.text = value ?? '';
+                            },
+                          )
                         : TextFormField(
                             controller: _controllers[f.key],
                             maxLines: f.multiline ? 3 : 1,
@@ -282,7 +320,12 @@ class _HrFormDialogState extends State<_HrFormDialog> {
             final out = <String, String>{};
             for (final entry in _controllers.entries) {
               final val = entry.value.text.trim();
-              if (val.isNotEmpty) out[entry.key] = val;
+              final field = widget.fields.firstWhere(
+                (candidate) => candidate.key == entry.key,
+              );
+              if (val.isNotEmpty || field.options != null) {
+                out[entry.key] = val;
+              }
             }
             Navigator.of(context).pop(out);
           },

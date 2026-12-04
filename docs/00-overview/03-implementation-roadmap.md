@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-04 (HR D-01–D-04 decisions recorded; migrations 0039–0041 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report and rejoin-chronology proofs passed locally; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only)
+**Last reconciled:** 2026-12-04 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -1694,6 +1694,30 @@ pg_control_system()` on the same administrative connection used for cleanup.
 - The recruitment Browser E2E wait fix and employee-lifecycle Browser E2E
   remain unverified on this worktree; interview evaluation remains unverified
   in a browser.
+- Exact-HEAD Backend CI run
+  [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627)
+  passed dependency audits, quality/typecheck/unit/build/container checks and
+  PostgreSQL integration, but recruitment Browser E2E failed when the corrected
+  score field still contained `NaN` instead of `7.50`. Employee-lifecycle E2E
+  was skipped. The worktree now scrolls and focuses the score and notes fields
+  before correction; this E2E change remains unverified pending another CI run.
+- The HR-ORG-01/02 worktree slice now uses parent selectors populated only from
+  resources the authenticated user may read. Focused Flutter screen tests
+  (25), `flutter analyze --no-pub`, and the Flutter Web release build pass.
+  Configurable hierarchy, effective-dated reorganization, vacancy/headcount
+  lifecycle and Browser/CI acceptance remain incomplete.
+- HR-SHF-02 now rejects overlapping effective-dated shift assignments on
+  create/update, with employee-row locking and a concurrent-write regression
+  test. Migration
+  `0042_hr_employee_shift_permissions.sql` adds missing tenant-scoped CRUD
+  permissions without granting them to existing roles. The canonical
+  `hr-domain-lifecycle.test.ts` passed on `newerp_test` after the harness
+  applied migration 0042. Bulk assignment and complete shift-history/
+  acceptance remain incomplete.
+- HR-SHF-02 was advanced ahead of the remaining employee/organization work
+  because it was an independent, explicitly specified data-integrity defect;
+  future-effective transfers still require an operational scheduler contract
+  before any assignment may take effect early.
 - **Immediate next implementation:** complete HR-ORG-04/HR-EMP-06
   future-effective transfer processing without applying changes early, then
   continue the remaining organization and employee-master requirements in

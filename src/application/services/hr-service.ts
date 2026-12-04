@@ -1030,6 +1030,18 @@ export class HrService {
     kind: string,
     input: Record<string, unknown>,
   ): Promise<void> {
+    if (kind === 'employeeShifts') {
+      await this.assertNoOverlappingShiftAssignment(
+        client,
+        c.tenantId,
+        c.branchId,
+        String(input.employee_id),
+        String(input.effective_from),
+        input.effective_to == null ? null : String(input.effective_to),
+      );
+      return;
+    }
+
     if (kind === 'leaveRequests') {
       const emp = (
         await client.query(
@@ -1159,6 +1171,42 @@ export class HrService {
       if (finalized.rowCount) {
         throw new ValidationError('Cannot request correction for finalized attendance.');
       }
+    }
+  }
+
+  private async assertNoOverlappingShiftAssignment(
+    client: PoolClient,
+    tenantId: string,
+    branchId: string | null | undefined,
+    employeeId: string,
+    effectiveFrom: string,
+    effectiveTo: string | null,
+    excludeId?: string,
+  ): Promise<void> {
+    const employee = (
+      await client.query(
+        `SELECT id
+           FROM public.hr_employees
+          WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false
+          FOR UPDATE`,
+        [employeeId, tenantId, branchId],
+      )
+    ).rows[0];
+    if (!employee) throw new NotFoundError('Employee not found in current branch.');
+
+    const overlap = await client.query(
+      `SELECT id
+         FROM public.hr_employee_shifts
+        WHERE tenant_id=$1
+          AND employee_id=$2
+          AND effective_from <= COALESCE($4::date, 'infinity'::date)
+          AND COALESCE(effective_to, 'infinity'::date) >= $3::date
+          AND ($5::uuid IS NULL OR id <> $5::uuid)
+        LIMIT 1`,
+      [tenantId, employeeId, effectiveFrom, effectiveTo, excludeId ?? null],
+    );
+    if (overlap.rowCount) {
+      throw new ValidationError('Employee already has an overlapping shift assignment.');
     }
   }
 
@@ -1300,6 +1348,27 @@ export class HrService {
           }
         }
         validateHrUpdatePayload(kind, existing, input, id);
+        if (kind === 'employeeShifts') {
+          const employeeId = String(input.employee_id ?? existing.employee_id);
+          const effectiveFrom = String(input.effective_from ?? existing.effective_from);
+          const effectiveTo =
+            input.effective_to === undefined
+              ? existing.effective_to == null
+                ? null
+                : String(existing.effective_to)
+              : input.effective_to == null
+                ? null
+                : String(input.effective_to);
+          await this.assertNoOverlappingShiftAssignment(
+            client,
+            c.tenantId,
+            c.branchId,
+            employeeId,
+            effectiveFrom,
+            effectiveTo,
+            id,
+          );
+        }
         const q = await client.query(
           `UPDATE public.${meta.table} t SET ${sets}${meta.updatedAt ? ',updated_at=NOW()' : ''} WHERE ${where} RETURNING t.*`,
           vals,

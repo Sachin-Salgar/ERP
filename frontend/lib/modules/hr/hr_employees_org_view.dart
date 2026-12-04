@@ -139,27 +139,116 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
     }
   }
 
-  List<HrFieldSpec> _organizationFields({Map<String, dynamic>? record}) {
+  Future<Map<String, List<HrSelectOption>>> _loadOrganizationReferenceOptions({
+    Map<String, dynamic>? record,
+  }) async {
+    final references = <String, Map<String, String>>{};
+    void addReference(String field, String resource, String permission) {
+      references[field] = {'resource': resource, 'permission': permission};
+    }
+
+    switch (_orgResource) {
+      case 'positions':
+        addReference('department_id', 'departments', 'hr.department');
+        addReference('reports_to_position_id', 'positions', 'hr.position');
+      case 'departments':
+        addReference('parent_id', 'departments', 'hr.department');
+      case 'divisions':
+        addReference('business_unit_id', 'businessUnits', 'hr.business_unit');
+      case 'sections':
+        addReference('division_id', 'divisions', 'hr.division');
+        addReference('department_id', 'departments', 'hr.department');
+      case 'teams':
+        addReference('section_id', 'sections', 'hr.section');
+        addReference('manager_employee_id', 'employees', 'hr.employee');
+      case 'headcountPlans':
+        addReference('department_id', 'departments', 'hr.department');
+        addReference('position_id', 'positions', 'hr.position');
+    }
+
+    final options = <String, List<HrSelectOption>>{};
+    for (final entry in references.entries) {
+      final resource = entry.value['resource']!;
+      final permission = entry.value['permission']!;
+      if (!widget.auth.hasPermission('$permission.read')) continue;
+
+      await widget.service.loadAllRecords(resource);
+      if (widget.service.error case final error?) {
+        throw StateError(error);
+      }
+
+      final rows = widget.service.data[resource] ?? const [];
+      final resourceOptions = <HrSelectOption>[];
+      for (final row in rows) {
+        final id = row['id']?.toString();
+        if (id == null || id.isEmpty || id == record?['id']?.toString()) {
+          continue;
+        }
+        final code = row['code']?.toString();
+        final name = (row['name'] ?? row['title'])?.toString();
+        final label = [
+          name,
+          if (code != null && code.isNotEmpty) code,
+        ].whereType<String>().where((value) => value.isNotEmpty).join(' — ');
+        resourceOptions.add(
+          HrSelectOption(value: id, label: label.isEmpty ? id : label),
+        );
+      }
+
+      final currentValue = record?[entry.key]?.toString();
+      if (currentValue != null &&
+          currentValue.isNotEmpty &&
+          !resourceOptions.any((option) => option.value == currentValue)) {
+        resourceOptions.add(
+          HrSelectOption(
+            value: currentValue,
+            label: 'Current value ($currentValue)',
+          ),
+        );
+      }
+      options[entry.key] = resourceOptions;
+    }
+    return options;
+  }
+
+  Future<List<HrFieldSpec>> _organizationFields({
+    Map<String, dynamic>? record,
+  }) async {
+    final referenceOptions = await _loadOrganizationReferenceOptions(
+      record: record,
+    );
     HrFieldSpec field(
       String key,
       String label, {
       bool required = false,
       String? defaultValue,
       HrNumberFieldKind? numberKind,
+      List<HrSelectOption>? options,
     }) => HrFieldSpec(
       key: key,
       label: label,
       required: required,
       initialValue: record?[key]?.toString() ?? defaultValue,
       numberKind: numberKind,
+      options: options,
     );
 
     if (_orgResource == 'positions') {
       return [
         field('code', 'Code', required: true),
         field('title', 'Title', required: true),
-        field('department_id', 'Department ID'),
-        field('reports_to_position_id', 'Reports To Position ID'),
+        if (referenceOptions['department_id'] != null)
+          field(
+            'department_id',
+            'Department',
+            options: referenceOptions['department_id'],
+          ),
+        if (referenceOptions['reports_to_position_id'] != null)
+          field(
+            'reports_to_position_id',
+            'Reports To Position',
+            options: referenceOptions['reports_to_position_id'],
+          ),
         field('grade', 'Grade'),
         field(
           'budgeted_headcount',
@@ -173,30 +262,60 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
       return [
         field('code', 'Code', required: true),
         field('name', 'Name', required: true),
-        field('parent_id', 'Parent Department ID'),
+        if (referenceOptions['parent_id'] != null)
+          field(
+            'parent_id',
+            'Parent Department',
+            options: referenceOptions['parent_id'],
+          ),
       ];
     }
     if (_orgResource == 'divisions') {
       return [
         field('code', 'Code', required: true),
         field('name', 'Name', required: true),
-        field('business_unit_id', 'Business Unit ID'),
+        if (referenceOptions['business_unit_id'] != null)
+          field(
+            'business_unit_id',
+            'Business Unit',
+            options: referenceOptions['business_unit_id'],
+          ),
       ];
     }
     if (_orgResource == 'sections') {
       return [
         field('code', 'Code', required: true),
         field('name', 'Name', required: true),
-        field('division_id', 'Division ID'),
-        field('department_id', 'Department ID'),
+        if (referenceOptions['division_id'] != null)
+          field(
+            'division_id',
+            'Division',
+            options: referenceOptions['division_id'],
+          ),
+        if (referenceOptions['department_id'] != null)
+          field(
+            'department_id',
+            'Department',
+            options: referenceOptions['department_id'],
+          ),
       ];
     }
     if (_orgResource == 'teams') {
       return [
         field('code', 'Code', required: true),
         field('name', 'Name', required: true),
-        field('section_id', 'Section ID'),
-        field('manager_employee_id', 'Manager Employee ID'),
+        if (referenceOptions['section_id'] != null)
+          field(
+            'section_id',
+            'Section',
+            options: referenceOptions['section_id'],
+          ),
+        if (referenceOptions['manager_employee_id'] != null)
+          field(
+            'manager_employee_id',
+            'Manager Employee',
+            options: referenceOptions['manager_employee_id'],
+          ),
       ];
     }
     if (_orgResource == 'grades') {
@@ -223,8 +342,18 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
           required: true,
           numberKind: HrNumberFieldKind.integer,
         ),
-        field('department_id', 'Department ID'),
-        field('position_id', 'Position ID'),
+        if (referenceOptions['department_id'] != null)
+          field(
+            'department_id',
+            'Department',
+            options: referenceOptions['department_id'],
+          ),
+        if (referenceOptions['position_id'] != null)
+          field(
+            'position_id',
+            'Position',
+            options: referenceOptions['position_id'],
+          ),
         field(
           'planned_headcount',
           'Planned Headcount',
@@ -242,6 +371,22 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
 
   Map<String, dynamic> _organizationPayload(Map<String, String> values) {
     final payload = <String, dynamic>{...values};
+    for (final relationship in [
+      'parent_id',
+      'business_unit_id',
+      'division_id',
+      'department_id',
+      'section_id',
+      'position_id',
+      'reports_to_position_id',
+      'manager_employee_id',
+    ]) {
+      if (payload.containsKey(relationship)) {
+        payload[relationship] = payload[relationship] == ''
+            ? null
+            : payload[relationship];
+      }
+    }
     for (final numKey in [
       'budgeted_headcount',
       'min_salary',
@@ -260,10 +405,24 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
   }
 
   Future<void> _createOrgRecord() async {
+    late final List<HrFieldSpec> fields;
+    try {
+      fields = await _organizationFields();
+    } catch (e) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Bad state: ', ''),
+          isError: true,
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     final values = await showHrFormDialog(
       context,
       title: 'Create $_orgResource Record',
-      fields: _organizationFields(),
+      fields: fields,
     );
     if (values == null) return;
     try {
@@ -284,11 +443,25 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
   Future<void> _editOrgRecord(Map<String, dynamic> record) async {
     final id = record['id']?.toString();
     if (id == null || id.isEmpty) return;
+    late final List<HrFieldSpec> fields;
+    try {
+      fields = await _organizationFields(record: record);
+    } catch (e) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Bad state: ', ''),
+          isError: true,
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     final values = await showHrFormDialog(
       context,
       title: 'Edit $_orgResource Record',
       submitLabel: 'Update',
-      fields: _organizationFields(record: record),
+      fields: fields,
     );
     if (values == null) return;
     try {

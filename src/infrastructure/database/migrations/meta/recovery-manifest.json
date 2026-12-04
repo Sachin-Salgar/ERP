@@ -210,6 +210,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds tenant-scoped application-to-opening integrity, safely backfills only unambiguous historical relationships, and enforces opening eligibility at insertion. Ambiguous historic applications remain unchanged with a null opening link for reconciliation; recovery is forward-only or restore from backup."
+    },
+    "0042_hr_employee_shift_permissions": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped RBAC catalog permissions for employee shift assignment CRUD without granting them to existing roles. Application rollback preserves the additive permission catalog entries; recovery is forward-only or restore from backup."
     }
   }
 }

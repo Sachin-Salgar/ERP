@@ -138,6 +138,43 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       branch_id: tenant.branchId,
     });
 
+    const dayShift = await hrService.create(ctx, 'shifts', {
+      code: `DAY-${suffix}`.slice(0, 50),
+      name: 'Day shift',
+      start_time: '09:00:00',
+      end_time: '17:00:00',
+    });
+    const eveningShift = await hrService.create(ctx, 'shifts', {
+      code: `EVE-${suffix}`.slice(0, 50),
+      name: 'Evening shift',
+      start_time: '17:00:00',
+      end_time: '01:00:00',
+      cross_midnight: true,
+    });
+    await hrService.create(ctx, 'employeeShifts', {
+      employee_id: emp.id,
+      shift_id: dayShift.id,
+      effective_from: '2026-01-01',
+      effective_to: '2026-01-31',
+    });
+    await expect(
+      hrService.create(ctx, 'employeeShifts', {
+        employee_id: emp.id,
+        shift_id: eveningShift.id,
+        effective_from: '2026-01-31',
+      }),
+    ).rejects.toThrow('overlapping shift assignment');
+    const nextShiftAssignment = await hrService.create(ctx, 'employeeShifts', {
+      employee_id: emp.id,
+      shift_id: eveningShift.id,
+      effective_from: '2026-02-01',
+    });
+    await expect(
+      hrService.update(ctx, 'employeeShifts', nextShiftAssignment.id, {
+        effective_from: '2026-01-31',
+      }),
+    ).rejects.toThrow('overlapping shift assignment');
+
     const caseOfficerEmployee = await hrService.create(ctx, 'employees', {
       employee_no: `EMP-CASE-${suffix}`.slice(0, 50),
       first_name: 'Case',
@@ -148,6 +185,21 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       department_id: dept.id,
       branch_id: tenant.branchId,
     });
+    const simultaneousShiftAssignments = await Promise.allSettled([
+      hrService.create(ctx, 'employeeShifts', {
+        employee_id: caseOfficerEmployee.id,
+        shift_id: dayShift.id,
+        effective_from: '2026-03-01',
+      }),
+      hrService.create(ctx, 'employeeShifts', {
+        employee_id: caseOfficerEmployee.id,
+        shift_id: eveningShift.id,
+        effective_from: '2026-03-01',
+      }),
+    ]);
+    expect(simultaneousShiftAssignments.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(simultaneousShiftAssignments.filter((result) => result.status === 'rejected')).toHaveLength(1);
+
     await expect(
       hrService.update(ctx, 'employees', emp.id, { manager_employee_id: caseOfficerEmployee.id }),
     ).rejects.toThrow('controlled employee transfer operation');

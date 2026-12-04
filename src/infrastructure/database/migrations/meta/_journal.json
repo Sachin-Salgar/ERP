@@ -295,6 +295,13 @@
       "when": 1796400000002,
       "tag": "0041_hr_job_opening_application_eligibility",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796400000003,
+      "tag": "0042_hr_employee_shift_permissions",
+      "breakpoints": true
     }
   ]
 }

@@ -249,7 +249,7 @@ void main() {
     );
   });
 
-  testWidgets('renders branch-scoped department hierarchy and parent input', (
+  testWidgets('renders department hierarchy and submits a selected parent', (
     tester,
   ) async {
     final requests = <http.Request>[];
@@ -354,7 +354,21 @@ void main() {
 
     await tester.tap(find.text('New Departments'));
     await tester.pumpAndSettle();
-    expect(find.text('Parent Department ID'), findsOneWidget);
+    expect(find.text('Parent Department'), findsOneWidget);
+    await tester.tap(find.text('None').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Operations — ROOT').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'NEW');
+    await tester.enterText(find.byType(TextFormField).at(1), 'New Department');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final createRequest = requests.firstWhere(
+      (request) =>
+          request.method == 'POST' &&
+          request.url.path == '/api/v1/hr/departments',
+    );
+    expect(jsonDecode(createRequest.body)['parent_id'], 'department-root');
   });
 
   testWidgets('does not request organization records without read access', (

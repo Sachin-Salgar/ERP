@@ -1859,7 +1859,9 @@ Never mark a whole domain implemented because a table, generic CRUD endpoint, pe
 
 ### 24.3 Current repository baseline
 
-The latest reviewed implementation evidence is from branch `feat/hr-completion`, including HR migrations `0015`–`0020`, subsequent HR hardening migrations, `HrService`, `hr-scope.ts`, authenticated HR routes, Flutter HR workspaces, PostgreSQL integration tests, and Browser E2E.
+The current branch is `feat/hr-completion` at `888589a88215ebcad26d2d3cc9fa98e27f17e2ce`, including HR migrations `0015`–`0041`, `HrService`, `hr-scope.ts`, authenticated HR routes, Flutter HR workspaces, PostgreSQL integration tests, and Browser E2E.
+
+Backend CI run [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627) validates that exact commit. Dependency audits, quality/typecheck/unit/build/container checks, and PostgreSQL integration passed. Recruitment Browser E2E failed when its corrected interview-score input remained `NaN` instead of `7.50`; employee-lifecycle Browser E2E was skipped. The current uncommitted follow-up scrolls/focuses the score and notes fields before editing, but has not yet been browser/CI verified.
 
 Backend CI run [46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106) passed PostgreSQL 18 integration (31 files/45 tests) and the configured Browser E2E steps, including HR payroll, business, leave, recruitment, and employee-lifecycle workflows. The later payslip-release validation is recorded below. This is bounded evidence only. It does not prove complete HR acceptance.
 
@@ -1881,7 +1883,7 @@ The current overall HR status is **PARTIALLY IMPLEMENTED**. Do not change the ov
 | Organization structure and workforce planning | PARTIALLY IMPLEMENTED                               | Organization records, parent references and bounded branch-scope validation exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Configurable hierarchy and lifecycle, position/headcount planning, matrix relationships, effective-dated reorganization and complete UI/API acceptance.                                                                                                                                                        |
 | Employee master and lifecycle                 | PARTIALLY IMPLEMENTED                               | Employee create/read/update paths, lifecycle transitions, transfer, exit/rejoin, history, access eligibility and tenant/branch proofs exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Complete category-specific ownership, field-level permissions, effective-dated change requests, configurable direct-vs-approval rules, full employee master UI and acceptance.                                                                                                                                 |
 | Recruitment and onboarding                    | PARTIALLY IMPLEMENTED                               | Requisition submission requires an active branch-specific Workflow definition; explicitly approval-disabled definitions can proceed through the shared Workflow engine. Requisition/application creation, screening records, interview scheduling/evaluation, offers, accepted-offer conversion and bounded onboarding acceptance exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Recruitment-specific approver task discovery/decision UX, complete recruitment lifecycle, offer authority rules, non-joining outcomes, onboarding checklist/configuration and end-to-end approval acceptance.                                                                                                  |
-| Attendance and shifts                         | PARTIALLY IMPLEMENTED                               | Punches, attendance corrections/regularization, missing-punch handling, imports, evaluation/finalization and bounded scope tests exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Complete shift/calendar policy administration, device integration adapters where selected, cross-midnight rules, overtime policy/approval and full employee/manager/HR acceptance.                                                                                                                             |
+| Attendance and shifts                         | PARTIALLY IMPLEMENTED                               | Punches, attendance corrections/regularization, missing-punch handling, imports, evaluation/finalization, and employee shift-assignment overlap validation have bounded PostgreSQL evidence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Complete shift/calendar policy administration, device integration adapters where selected, cross-midnight rules, overtime policy/approval and full employee/manager/HR acceptance.                                                                                                                             |
 | Leave and holidays                            | PARTIALLY IMPLEMENTED                               | Leave policies, controlled balance initialization, policy/accrual runs, requests, overlap validation, encashment, calendar and bounded workflow replay/Browser E2E exist. Generic balance and transaction writes are blocked so balances cannot bypass policy or ledger history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Define and implement the controlled adjustment workflow with reason/permission; complete policy configuration, holiday interactions, cancellation/return-to-work rules, notification/calendar coverage and full approval acceptance under active configured workflows.                                         |
 | Compensation and payroll                      | PARTIALLY IMPLEMENTED — D-03 BLOCKED                | Salary structures/assignments and validation remain; payroll calculation, validation pass, submission, approval, statutory calculation and close fail closed because no approved versioned attendance/payroll policy input exists. No payslips are created/replaced by blocked calculations.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Resolve D-03 policy ownership/version/input contract, then complete payroll controls, statutory breadth, Finance posting contract, disbursement integration and full payroll acceptance.                                                                                                                       |
 | ESS and employee requests                     | PARTIALLY IMPLEMENTED                               | Separate `/ess/me` and `/hr/*` routes, independent permission namespaces, authenticated identity-to-employee ownership lookup, allowlisted/masked profile data, own-request operations, direct-report manager reads, sensitive-read audit events, and separate Flutter navigation exist. Migrations `0033`–`0038` provide ESS authorization, release history, tenant Workflow configuration, branch grants, and immutable display-only correction versions. Backend CI [46932187581](https://github.com/Sachin-Salgar/ERP/actions/runs/46932187581) passed 34 integration files/55 tests on exact commit `a0579aac4f512466c2072529012ec26f3429342c`. Focused Flutter correction UI tests (14 HR screen tests) and `flutter analyze` pass locally. Backend CI [47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930) passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`, including the correction Browser E2E and PostgreSQL integration suite. | Verify direct-report-only scope including indirect-report denial; implement the approved employee document policy only after the HR-to-file binding, explicit publication/revocation lifecycle, category authorization and audit contract are available. No ESS document view/download routes currently exist. |
@@ -2103,26 +2105,57 @@ assignment early. HR-ESS-01 document access remains blocked by the shared
 platform contract.
 
 **HR-ORG-01/02 worktree slice — 2026-12-04:** The Flutter organization
-workspace now exposes permission-filtered business-unit, division, department,
+workspace exposes permission-filtered business-unit, division, department,
 section, team, grade, headcount-plan, and position resources. Departments and
-positions can be loaded across all pages and displayed as hierarchies; the
-department and position forms expose their documented parent references.
-Organization resources support server-side search and permission-gated
-create/edit/deactivate actions; the screen does not request resources when the
-user lacks read permission. A regression test verifies that a cross-branch
-department parent is rejected by the backend. Organization create/update/
-deactivation audit writes share the record transaction; PostgreSQL lifecycle
-coverage verifies department audit events and confirms deactivation preserves
-rows as INACTIVE for departments, business units, divisions, sections, and
-teams. Focused Flutter HR tests (29 tests), Flutter
-analysis, and the canonical PostgreSQL lifecycle integration test (1 file, 1
-test against `newerp_test`) pass. No migration was required. HR-ORG-01 and
-HR-ORG-02 remain PARTIALLY IMPLEMENTED: parent selection uses validated ID
-inputs rather than scoped pickers, configurable hierarchy, effective-dated
-reorganization, complete position/vacancy/headcount behavior, and full
-Browser/CI acceptance are still outstanding. The generic paginated loader now
-fails rather than looping if pages stop making progress. No Browser E2E or CI
-run covers this worktree.
+positions can be loaded across all pages and displayed as hierarchies. Create
+and edit forms now use parent selectors populated only when the authenticated
+user has read permission for the referenced resource; optional relationships
+can be cleared. Organization resources support server-side search and
+permission-gated create/edit/deactivate actions; the screen does not request
+resources without read permission. A regression test verifies that a
+cross-branch department parent is rejected by the backend. Organization
+create/update/deactivation audit writes share the record transaction;
+PostgreSQL lifecycle coverage verifies audit events and confirms deactivation
+preserves rows as INACTIVE for departments, business units, divisions, sections,
+and teams. Focused Flutter HR screen tests (25 tests), `flutter analyze
+--no-pub`, and the Flutter Web release build pass. No migration or backend
+change was required. HR-ORG-01 and HR-ORG-02 remain PARTIALLY IMPLEMENTED:
+configurable hierarchy, effective-dated reorganization, complete
+position/vacancy/headcount behavior, and Browser/CI acceptance remain
+outstanding. The generic paginated loader now fails rather than looping if
+pages stop making progress. Parent-selector changes have only local widget,
+analysis, and build evidence.
+
+**Recruitment Browser E2E follow-up — 2026-12-04:** Backend CI
+[47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627)
+progressed through recruitment opening/application and interview scheduling
+to evaluation. The invalid-score assertion passed, but after entering a valid
+score the test observed `NaN` rather than `7.50`; inspection of the CI artifact
+showed the score field had scrolled out of view after submission. The
+worktree's Browser E2E now brings the score and notes fields into view and
+focuses them before correcting input, while retaining the dialog-close and
+persisted-evaluation assertions. This change is unverified until a new
+Browser/CI run passes. Assigned-reviewer authorization and a configured
+interview score range/meaning remain incomplete; Section 20.3 prohibits
+inventing the score policy.
+
+**HR-SHF-02 overlap-safety slice — 2026-12-04:** Employee shift assignment
+create and update now reject intersecting inclusive effective-date ranges.
+The operation locks the employee row before checking assignments so concurrent
+changes for one employee are serialized. New assignments remain tenant- and
+branch-validated by the existing scope checks. The integration test covers
+overlap rejection on create, allowing an adjacent non-overlapping period,
+rejecting an update that would create an overlap, and serializing simultaneous
+overlapping assignments. The first run exposed that
+the permission catalog did not register `hr.employee_shift` CRUD permissions;
+additive migration `0042_hr_employee_shift_permissions.sql` adds the
+tenant-scoped catalog entries without granting them to existing roles. The
+canonical PostgreSQL integration test passed (1 file, 1 test against
+`newerp_test`) after the harness applied migration 0042. The requirement
+remains PARTIALLY IMPLEMENTED: bulk assignment, complete history/acceptance,
+and any policy-approved overlapping exception remain outside this slice.
+Migration 0042 is expand-only and forward-only for recovery; no existing
+assignments or role grants are changed.
 
 ### 24.6 Requirement-level execution order
 
