@@ -1,19 +1,19 @@
 # HR Module Scope and Implementation Audit
 
 **Audit date:** 2026-12-04
-**Latest repository state reviewed:** `feat/hr-completion`, `7da20d49c5534d312a6a24a9e8583e87477897aa` (upstream matches)
+**Latest repository state reviewed:** `feat/hr-completion`, `536b90019ca60c2e9001c33ccb860400df740963` (upstream matches)
 **Status:** Dated, non-authoritative audit snapshot; the detailed matrix is a prior baseline, superseded by the latest-state findings below
-**Conclusion:** HR remains partially implemented. The requirement matrix has been reconciled against the current HEAD and local PostgreSQL evidence. Exact-HEAD CI run `47316259891` passed all non-browser jobs and the other Browser E2E steps, but employee-lifecycle E2E detected a 228-pixel horizontal `RenderFlex` overflow after creating the target department. Detailed Flutter diagnostics are being added to identify the overflowing widget.
+**Conclusion:** HR remains partially implemented. The requirement matrix has been reconciled against the current HEAD and local PostgreSQL evidence. Exact-HEAD CI run `47320640999` passed all non-browser jobs and the other Browser E2E steps, but employee-lifecycle E2E detected a 225-pixel horizontal `RenderFlex` overflow after creating the target department. The current local test change synchronously prints the Flutter error diagnostics.
 
 > This report does not amend, replace, or add requirements to the authoritative [HR Module Architecture and Implementation Specification](./08-hr-module-architecture.md), approved ADRs, or [Implementation Roadmap](../00-overview/03-implementation-roadmap.md). The detailed matrix below records the prior audit baseline at `d1c508b6`; the latest-state deltas below supersede stale status cells and findings.
 
 ## 1. Repository state and audit limits
 
 - **Branch:** `feat/hr-completion`
-- **HEAD and upstream:** `7da20d49c5534d312a6a24a9e8583e87477897aa` (identical)
-- **Worktree at continuation start:** clean at `91a88467`; six related source, test and documentation files were committed and pushed as `606e330`, followed by the E2E diagnostic and audit/roadmap update in `7da20d49`. No unrelated pre-existing modifications were present; the worktree is clean after the push.
+- **HEAD and upstream:** `536b90019ca60c2e9001c33ccb860400df740963` (identical)
+- **Worktree at continuation start:** clean at `91a88467`; six related source, test and documentation files were committed and pushed as `606e330`, followed by E2E diagnostics in `7da20d49` and responsive widget coverage/evidence in `536b9001`. No unrelated pre-existing modifications were present; current local changes are limited to synchronous E2E diagnostic output and this evidence update.
 - Local validation passed: backend typecheck, lint, formatting, build, migration recovery-manifest check (42 migrations), 414 unit tests; focused PostgreSQL-backed HR lifecycle, HR authorization, ESS authorization, HR module, workflow replay, leave idempotency and tenant-RLS tests on the authorized `newerp_test` target; 26 HR screen widget tests, `flutter analyze --no-pub`, Flutter Web release build; and the full authorized integration suite (34 files, 55 tests). Migrations 0039–0042 were applied through the canonical integration harness. No development database was used.
-- Local Browser E2E was not run. Backend CI run `47316259891` passed security audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and all Browser E2E steps except employee lifecycle. The new phase checks localized the 228-pixel right-side `RenderFlex` overflow to the organization screen after creating the target department. Detailed Flutter diagnostics are the next step.
+- Local Browser E2E was not run. Backend CI run `47320640999` passed security audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and all Browser E2E steps except employee lifecycle. The phase check localized a 225-pixel right-side `RenderFlex` overflow to the organization screen after creating the target department. The current local test change prints Flutter diagnostics synchronously; that output remains unverified in CI.
 
 ### Prior CI evidence at commit `888589a8`
 
@@ -22,7 +22,7 @@ Backend CI [run 47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/4
 ### Latest implementation and verification delta
 
 - Pushed HEAD `91a88467d129f7fdfbc26d28ea85ab6fe87318da` adds permission-gated organization parent selectors and prevents overlapping employee shift assignments; migration 0042 was applied by the authorized local integration harness and its PostgreSQL lifecycle test passed.
-- Backend CI [run 47309153216](https://github.com/Sachin-Salgar/ERP/actions/runs/47309153216) passed security audits, quality/typecheck/unit/build/container checks and PostgreSQL integration. Recruitment Browser E2E passed, including corrected interview score submission. Commit `606e330` corrected stale transfer-form field indices. Exact-HEAD CI [run 47312339702](https://github.com/Sachin-Salgar/ERP/actions/runs/47312339702) confirms recruitment passes and the employee lifecycle reaches its final assertions, but detects a 223-pixel horizontal `RenderFlex` overflow. Commit `7da20d49` localized the error to the organization screen after creating the target department; detailed widget diagnostics are being added.
+- Backend CI [run 47309153216](https://github.com/Sachin-Salgar/ERP/actions/runs/47309153216) passed security audits, quality/typecheck/unit/build/container checks and PostgreSQL integration. Recruitment Browser E2E passed, including corrected interview score submission. Commit `606e330` corrected stale transfer-form field indices. Exact-HEAD CI [run 47312339702](https://github.com/Sachin-Salgar/ERP/actions/runs/47312339702) confirms recruitment passes and the employee lifecycle reaches its final assertions, but detects a 223-pixel horizontal `RenderFlex` overflow. Commit `7da20d49` localized the error to the organization screen after creating the target department; run `47320640999` reproduced it at 225 pixels. The compact organization widget test passes with two long records at 400px, and the current local E2E test change prints diagnostics synchronously.
 - The continuation adds transactionally-created initial JOIN history for generic employee registration and maps the tenant employee-number unique-index violation to a conflict. Training completion now rejects without writing enrollment or assessment state until an approved program-specific policy exists. The lifecycle E2E uses the current transfer form field order.
 - The targeted and full PostgreSQL integration suites passed locally through the canonical `newerp_test` harness; backend typecheck, targeted ESLint, TypeScript/Flutter formatting, Flutter analysis, and `git diff --check` pass. No migration is introduced by this continuation.
 - The new compact organization-screen widget test passes with two long department records inside `AppShell` at 400px width; it does not reproduce the Browser E2E overflow. The next E2E run logs the complete Flutter layout diagnostics for the organization-screen failure.
@@ -223,10 +223,10 @@ not complete these requirements.
 | HR-ORG-02 | PARTIALLY IMPLEMENTED | Position hierarchy display and permission-gated CRUD remain; forms now offer only readable department/reporting-position options and exclude the position being edited from its reporting choices. Vacancy/headcount lifecycle and complete position assignment/recruitment integration remain incomplete. |
 | HR-ORG-05 | PARTIALLY IMPLEMENTED | The branch-scoped employee chart and controlled manager-transfer UI are present. Generic employee updates cannot set the manager field; tenant/branch validation, self/cycle rejection and transfer history are covered by the focused PostgreSQL lifecycle proof. Future-effective transfer scheduling and Browser/CI acceptance remain unverified/incomplete. |
 | HR-SHF-02 | PARTIALLY IMPLEMENTED | Employee shift-assignment create/update reject intersecting inclusive effective-date ranges; employee-row locking serializes assignment writes, with a concurrent duplicate-assignment assertion in the PostgreSQL lifecycle test. Migration `0042_hr_employee_shift_permissions.sql` registers the required tenant-scoped CRUD permissions without granting existing roles. The canonical `newerp_test` lifecycle integration test passed after the harness applied migration 0042. Bulk assignment and complete history/acceptance remain open. |
-| HR-EMP-01 | PARTIALLY IMPLEMENTED | Employee creation now records the initial JOIN event and translates the tenant-unique employee-number violation into a conflict; the PostgreSQL lifecycle test verifies both behaviors. Full employee registration UI and broader identity/terms acceptance remain open. |
+| HR-EMP-01 | PARTIALLY IMPLEMENTED | Employee creation now records the initial JOIN event and translates the tenant-unique employee-number violation into a conflict; the PostgreSQL lifecycle test verifies both behaviors. Approved Section 23.2 decision Q5-A also requires concurrency-safe tenant-wide sequential allocation, which remains unimplemented. Full employee registration UI and broader identity/terms acceptance remain open. |
 | HR-TRN-02, HR-TRN-04 | BLOCKED / PARTIALLY IMPLEMENTED | The hard-coded score threshold and assumed 100% attendance update are removed. Completion now leaves the enrollment and assessment unchanged and returns a policy-configuration error. The per-program assessment/completion policy remains undefined and unconfigurable; the PostgreSQL lifecycle test verifies the fail-closed behavior. |
 | HR-REC-06 | PARTIALLY IMPLEMENTED | Backend CI `47309153216` passed recruitment Browser E2E, including corrected score submission; configured score bounds and reviewer authorization remain unresolved. |
-| HR-EMP-06, HR-EMP-08 | PARTIALLY IMPLEMENTED | Commit `606e330` targets the current grade/date/reason inputs, and CI run `47312339702` executed transfer, exit, rejoin and history assertions. Diagnostic run `47316259891` detects the overflow after creating the target department, before those lifecycle steps. The test now logs full Flutter diagnostics; a clean Browser run remains required. |
+| HR-EMP-06, HR-EMP-08 | PARTIALLY IMPLEMENTED | Commit `606e330` targets the current grade/date/reason inputs, and CI run `47312339702` executed transfer, exit, rejoin and history assertions. Runs `47316259891` and `47320640999` detect a horizontal overflow after creating the target department, before those lifecycle steps. The compact widget test passes at 400px; a clean Browser run remains required. |
 
 Focused Flutter HR screen tests pass (25 tests), `flutter analyze --no-pub`
 passes, and the Flutter Web release build passes. HR-SHF-02 and migration 0042
@@ -234,11 +234,12 @@ passed the canonical PostgreSQL lifecycle integration test on `newerp_test`;
 the harness verified the local target and applied the migration. The current
 employee-history, duplicate-code and training-policy regressions also pass
 that test. Backend typecheck, targeted ESLint and `git diff --check` pass.
-Backend CI 47316259891 passed non-browser jobs and PostgreSQL integration;
+Backend CI 47320640999 passed non-browser jobs and PostgreSQL integration;
 recruitment and the other Browser E2E steps passed. The employee-lifecycle
-diagnostic localized a 228-pixel horizontal `RenderFlex` overflow to the
-organization screen after creating the target department. Detailed Flutter
-diagnostics are being added in the current local test change.
+diagnostic localized a 225-pixel horizontal `RenderFlex` overflow to the
+organization screen after creating the target department. The compact widget
+test passes at 400px. The current local E2E test change prints Flutter
+diagnostics synchronously; the audit and roadmap record the latest CI evidence.
 
 ## 4. Security and technical findings
 
@@ -251,7 +252,7 @@ diagnostics are being added in the current local test change.
 
 ### Current material risks and blockers
 
-1. **Employee-lifecycle Browser E2E regression:** Run 47309153216 passed recruitment Browser E2E, including corrected score submission. Commit `606e330` corrected the stale transfer-form field indices. Run 47312339702 completed transfer, exit, rejoin and history assertions but detected a 223-pixel horizontal `RenderFlex` overflow. Follow-up run 47316259891 localized a 228-pixel overflow after creating the target department; detailed Flutter widget diagnostics are being added.
+1. **Employee-lifecycle Browser E2E regression:** Run 47309153216 passed recruitment Browser E2E, including corrected score submission. Commit `606e330` corrected the stale transfer-form field indices. Run 47312339702 completed transfer, exit, rejoin and history assertions but detected a 223-pixel horizontal `RenderFlex` overflow. Runs 47316259891 and 47320640999 localized/reproduced a 228/225-pixel overflow after creating the target department. The compact widget test passes at 400px; synchronous error diagnostics are pending.
 2. **Remaining sensitive-data boundaries:** Case-content access now has assigned-participant/conflict checks and audit evidence, but broader field/category controls for candidate, compensation, employee documents, investigations and exports still require acceptance coverage. A `sensitive` metadata flag is not an authorization control.
 3. **Finance and Workflow contracts:** Payroll-to-Finance remains blocked pending the Finance-owned posting payload, mapping, idempotency, retry/reversal and reconciliation contract. Approval-required recruitment still lacks assignee-scoped Workflow task discovery/decision UX.
 4. **Policy/legal dependencies:** Payroll remains unavailable without the approved tenant-scoped versioned attendance/payroll policy. Statutory applicability/rates and gratuity/bonus/minimum-wage treatment require qualified compliance review; no values or formulas may be inferred.

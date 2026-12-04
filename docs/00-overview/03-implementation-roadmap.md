@@ -1706,8 +1706,11 @@ pg_control_system()` on the same administrative connection used for cleanup.
   [47316259891](https://github.com/Sachin-Salgar/ERP/actions/runs/47316259891)
   passed all non-browser jobs and the other Browser steps, then localized a
   228-pixel `RenderFlex` overflow to the organization screen after creating
-  the target department. Detailed Flutter widget diagnostics are being added
-  before the next Browser run.
+  the target department. Exact-HEAD run
+  [47320640999](https://github.com/Sachin-Salgar/ERP/actions/runs/47320640999)
+  reproduced the overflow at 225 pixels. The compact organization widget test
+  passes with two long department records at 400px; the current local E2E test
+  change prints Flutter diagnostics synchronously before the next Browser run.
 - The HR-ORG-01/02 worktree slice now uses parent selectors populated only from
   resources the authenticated user may read. Focused Flutter screen tests
   (25), `flutter analyze --no-pub`, and the Flutter Web release build pass.
