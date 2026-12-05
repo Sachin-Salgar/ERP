@@ -2172,8 +2172,11 @@ employee-lifecycle E2E at a stale text-field index: employee department and
 position are now dropdown references. The follow-up test selects department
 and position through the supported UI for both employee creation and transfer
 and asserts the resulting IDs. Local analysis, all 34 focused Flutter HR
-tests, formatting, and diff checks pass; exact-HEAD Browser validation is
-still pending.
+tests, formatting, and diff checks passed. Exact-HEAD Backend CI run
+[47484695648](https://github.com/Sachin-Salgar/ERP/actions/runs/47484695648)
+passed dependency audits, quality/typecheck/unit/build/container checks,
+PostgreSQL integration, and all Browser E2E steps, including employee
+lifecycle, on commit `99690159`.
 Vacancy/headcount semantics, configurable hierarchy, and effective-dated
 reorganization remain incomplete; this slice adds acceptance coverage only
 and does not resolve those business or operational gaps.
