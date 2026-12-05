@@ -310,7 +310,10 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Candidate created'));
-      await _waitFor(tester, find.text('Recruitment Browser Candidate'));
+      await _waitFor(
+        tester,
+        find.textContaining('Recruitment Browser Candidate'),
+      );
       final candidate = hrService.data['candidates']!.singleWhere(
         (row) => row['candidate_no'] == _candidateNo,
       );
@@ -331,7 +334,10 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Candidate created'));
-      await _waitFor(tester, find.text('Unrelated Browser Candidate'));
+      await _waitFor(
+        tester,
+        find.textContaining('Unrelated Browser Candidate'),
+      );
       final unrelatedCandidate = hrService.data['candidates']!.singleWhere(
         (row) => row['candidate_no'] == _unrelatedCandidateNo,
       );

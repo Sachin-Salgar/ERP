@@ -2161,11 +2161,13 @@ POST but found that the second opening form did not close or persist. The
 Browser test now uses one UI-created draft opening, verifies that the
 unapproved requisition is not selectable and that applications are denied
 before approval, then submits the opening and enables availability through
-its supported UI before verifying a successful application. Exact-HEAD
-Browser CI remains pending. Vacancy/headcount semantics, configurable
-hierarchy, and effective-dated reorganization remain incomplete; this slice
-adds acceptance coverage only and does not resolve those business or
-operational gaps.
+its supported UI before verifying a successful application. The latest run
+then reached candidate creation and found exact-text assertions that ignored
+the candidate-number prefix on list cards; those assertions now use
+partial-text matching. Exact-HEAD Browser CI remains pending.
+Vacancy/headcount semantics, configurable hierarchy, and effective-dated
+reorganization remain incomplete; this slice adds acceptance coverage only
+and does not resolve those business or operational gaps.
 
 **Employee-lifecycle Browser E2E verification — 2026-12-04:** The organization
 dropdown fix in commit `d9cdb329` was verified by exact-HEAD Backend CI

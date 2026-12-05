@@ -1902,5 +1902,8 @@ pg_control_system()` on the same administrative connection used for cleanup.
   UI-created draft opening, verifies that the unapproved requisition is not
   selectable and that applications are denied before approval, then submits
   the opening and enables availability through its supported UI before
-  verifying a successful application. Exact-HEAD Browser CI remains pending.
-  No migration or development-database write was performed.
+  verifying a successful application. The latest run then reached candidate
+  creation and found exact-text assertions that ignored the candidate-number
+  prefix on list cards; those assertions now use partial-text matching.
+  Exact-HEAD Browser CI remains pending. No migration or development-database
+  write was performed.
