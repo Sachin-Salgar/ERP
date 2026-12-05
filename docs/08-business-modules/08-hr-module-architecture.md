@@ -2148,6 +2148,21 @@ incomplete.
 requires validating a correction window, but no correction-window policy or
 tenant configuration is established in the current repository. Do not expose
 an employee correction action or choose a time limit until that policy exists.
+
+**HR-ESS-02 change-request blocker — 2026-12-05:** The current employee-request
+record stores an arbitrary request type and payload; there is no typed
+change-category/field allowlist or per-category approval configuration. The
+approved Q3-D decision requires those rules to be tenant-configured. Do not
+allow arbitrary request payloads to mutate employee master data; an approved
+category/field map and review policy are prerequisites.
+
+**HR-ESS-03 leave-submission blocker — 2026-12-05:** The permission catalog
+registers only `ess.leave.read`; no ESS leave-create/submit route exists. The
+generic HR leave-create operation requires HR authorization and accepts a
+caller-supplied day count. The current leave-policy schema does not define the
+calendar rules needed to calculate that count, including configured
+weekend/holiday treatment. Do not expose employee leave submission until the
+ESS write policy and authorized day-count calculation are established.
 HR-SHF-03 roster visibility also remains blocked: existing calendar records
 have no verified publication/version lifecycle, so they cannot be represented
 as a published employee roster.

@@ -1969,8 +1969,12 @@ pg_control_system()` on the same administrative connection used for cleanup.
   Prettier check, backend build and `git diff --check` passed. No migration or
   development-database write was performed. HR-ESS-03 remains PARTIAL: full
   published roster/calendar and leave/attendance request/action coverage
-  remain. HR-ATT-03 ESS correction submission remains blocked because no
-  authorized correction-window policy is defined; no such window was invented.
+  remain. Employee leave submission remains blocked: only `ess.leave.read` is
+  registered, the generic HR create path requires HR authorization and accepts
+  client-supplied day counts, and approved leave rules do not yet define the
+  calendar/day-count calculation for ESS. HR-ATT-03 ESS correction submission
+  remains blocked because no authorized correction-window policy is defined;
+  no such window was invented.
   HR-SHF-03 published roster remains blocked because the existing calendar
   rows do not establish a versioned publication lifecycle. HR-ESS-01 employee
   document access remains blocked by the shared document-storage contract.
