@@ -98,6 +98,7 @@ class _EmployeeSelfServiceScreenState extends State<EmployeeSelfServiceScreen> {
     final requests = (profile?['requests'] as List?) ?? const [];
     final balances = (profile?['leaveBalances'] as List?) ?? const [];
     final attendance = (profile?['attendance'] as List?) ?? const [];
+    final shifts = (profile?['shifts'] as List?) ?? const [];
     final payslips = (profile?['payslips'] as List?) ?? const [];
 
     return ListView(
@@ -198,6 +199,15 @@ class _EmployeeSelfServiceScreenState extends State<EmployeeSelfServiceScreen> {
                   '${item['attendance_date'] ?? ''} · ${item['status'] ?? ''}',
               subtitle: (item) =>
                   'In ${item['check_in'] ?? '—'} · Out ${item['check_out'] ?? '—'}',
+            ),
+          if (shifts.isNotEmpty)
+            _recordList(
+              'Assigned shifts',
+              shifts,
+              titleFor: (item) => '${item['name'] ?? 'Shift'}',
+              subtitle: (item) =>
+                  'Effective ${item['effective_from'] ?? 'unknown'} · '
+                  'Until ${item['effective_to'] ?? 'not set'}',
             ),
           if (payslips.isNotEmpty)
             _recordList(
