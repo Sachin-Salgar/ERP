@@ -208,6 +208,8 @@ async function main() {
       'hr.compliance.update',
       'hr.department.read',
       'hr.department.create',
+      'hr.position.read',
+      'hr.position.create',
       'hr.employment_history.read',
       'hr.attendance.read',
       'hr.attendance.create',

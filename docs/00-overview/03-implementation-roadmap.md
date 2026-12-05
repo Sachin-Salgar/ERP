@@ -1747,17 +1747,17 @@ pg_control_system()` on the same administrative connection used for cleanup.
   lifecycle transfer, exit, rejoin and history; the 237-pixel organization-
   screen overflow no longer occurs. The full HR screen suite (26 tests),
   targeted Flutter analysis, formatting and `git diff --check` pass locally.
-- **Immediate next implementation:** the HR reference-dropdown fix is
-  verified at exact HEAD `d9cdb329` by Backend CI
-  [47333252026](https://github.com/Sachin-Salgar/ERP/actions/runs/47333252026),
-  including successful HR employee-lifecycle Browser E2E. Continue the
-  organization and employee-master requirements that do not depend on
-  unavailable operational infrastructure. The HR-ESS document gate remains
-  blocked until the shared document-storage contract supplies it.
-  Future-effective HR-ORG-04/HR-EMP-06 processing remains fail-closed until
-  scheduler worker runtime, handler registration and deployment ownership are
-  established; do not apply a future assignment early. Preserve HR-ESS-01's
-  document-storage blocker until its platform contract is supplied.
+- **Immediate next implementation:** verify the HR-ORG-01/02 organization
+  hierarchy Browser E2E extension in Backend CI. It exercises department
+  parent selection, position department/reporting-position selection, persisted
+  relationships, and hierarchy rendering. Local Flutter tests, analysis,
+  formatting, CI fixture syntax validation, and `git diff --check` pass; the
+  PostgreSQL-backed Browser E2E has not yet run. Do not mark the acceptance
+  complete until that exact CI step passes. Afterward, continue only with
+  organization/employee-master behavior that has an established data and
+  operational contract. Grade mapping, headcount semantics, employment
+  categories, future-effective transfer scheduling, and shared document
+  storage remain blocked; do not infer them.
 - **HR-EMP-01 sequence continuation — 2026-12-04:** Implemented one tenant-wide
   `EMP-000001` employee-number sequence. Omitted numbers are allocated under a
   tenant sequence row lock and existing records are used to seed the sequence;
@@ -1881,3 +1881,15 @@ pg_control_system()` on the same administrative connection used for cleanup.
   format check, TypeScript typecheck, targeted ESLint, and `git diff --check`.
   No migration was required; candidate-profile lifecycle completeness remains
   partial.
+- **HR-ORG-01/02 hierarchy Browser acceptance extension — 2026-12-05:** The
+  existing employee-lifecycle Browser E2E now creates a child department via
+  the authorized parent selector, creates a reporting-position relationship
+  through the UI, verifies both persisted foreign-key values, and checks
+  hierarchy indentation for departments and positions. The CI fixture grants
+  only the existing `hr.position.read` and `hr.position.create` permissions
+  required by this flow. Validation passed: 34 Flutter HR screen tests,
+  `flutter analyze --no-pub`, Dart formatting, `node --check
+  scripts/ci/seed-e2e.js`, and `git diff --check`. The actual Browser E2E was
+  not run locally; Backend CI must verify it against its isolated PostgreSQL
+  fixture before this acceptance slice is marked verified. No migration or
+  development-database write was performed.

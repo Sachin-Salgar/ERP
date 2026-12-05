@@ -88,9 +88,16 @@ Future<void> _createDepartment(
   WidgetTester tester, {
   required String code,
   required String name,
+  String? parentLabel,
 }) async {
   await tester.tap(find.text('New Departments'));
   await _waitFor(tester, find.text('Create departments Record'));
+  if (parentLabel != null) {
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(parentLabel).last);
+    await tester.pumpAndSettle();
+  }
   final fields = find.descendant(
     of: find.byType(AlertDialog),
     matching: find.byType(TextFormField),
@@ -102,6 +109,44 @@ Future<void> _createDepartment(
   );
   await _waitFor(tester, find.text('Organization record created'));
   await _waitFor(tester, find.text(name));
+}
+
+Future<void> _createPosition(
+  WidgetTester tester, {
+  required String code,
+  required String title,
+  required String departmentLabel,
+  String? reportsToLabel,
+}) async {
+  await tester.tap(find.text('New Positions'));
+  await _waitFor(tester, find.text('Create positions Record'));
+
+  final dropdowns = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.byType(DropdownButtonFormField<String>),
+  );
+  await tester.tap(dropdowns.at(0));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(departmentLabel).last);
+  await tester.pumpAndSettle();
+  if (reportsToLabel != null) {
+    await tester.tap(dropdowns.at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(reportsToLabel).last);
+    await tester.pumpAndSettle();
+  }
+
+  final fields = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.byType(TextFormField),
+  );
+  await tester.enterText(fields.at(0), code);
+  await tester.enterText(fields.at(1), title);
+  await tester.tap(
+    find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')),
+  );
+  await _waitFor(tester, find.text('Organization record created'));
+  await _waitFor(tester, find.text(title));
 }
 
 Future<void> _fillExitForm(
@@ -159,6 +204,8 @@ void main() {
         tester,
         code: _targetDepartmentCode,
         name: 'HR E2E Lifecycle Target $_runSuffix',
+        parentLabel:
+            'HR E2E Lifecycle Source $_runSuffix — $_sourceDepartmentCode',
       );
       _expectNoFlutterException(tester, 'creating the target department');
       final sourceDepartment = hrService.data['departments']!.singleWhere(
@@ -169,8 +216,73 @@ void main() {
       );
       final sourceDepartmentId = sourceDepartment['id'].toString();
       final targetDepartmentId = targetDepartment['id'].toString();
+      final sourceDepartmentName = 'HR E2E Lifecycle Source $_runSuffix';
+      final targetDepartmentName = 'HR E2E Lifecycle Target $_runSuffix';
       expect(sourceDepartment['branch_id'], equals(_branchId));
       expect(targetDepartment['branch_id'], equals(_branchId));
+      expect(targetDepartment['parent_id'], equals(sourceDepartmentId));
+
+      await tester.tap(find.text('Departments hierarchy'));
+      await _waitFor(
+        tester,
+        find.text('$_sourceDepartmentCode — $sourceDepartmentName'),
+      );
+      final targetDepartmentNode = find.byKey(
+        ValueKey('hr-org-node-indent-$targetDepartmentId'),
+      );
+      expect(
+        tester.widget<Padding>(targetDepartmentNode).padding,
+        const EdgeInsets.only(left: 24),
+      );
+      _expectNoFlutterException(tester, 'rendering department hierarchy');
+      await tester.tap(find.text('Flat list'));
+      await _waitFor(tester, find.text('New Departments'));
+
+      await tester.tap(find.text('Positions'));
+      await _waitFor(tester, find.text('New Positions'));
+      final sourcePositionCode = 'HR-E2E-LIFECYCLE-POS-A-$_runSuffix';
+      final targetPositionCode = 'HR-E2E-LIFECYCLE-POS-B-$_runSuffix';
+      final sourcePositionTitle = 'HR E2E Lifecycle Manager $_runSuffix';
+      final targetPositionTitle = 'HR E2E Lifecycle Analyst $_runSuffix';
+      await _createPosition(
+        tester,
+        code: sourcePositionCode,
+        title: sourcePositionTitle,
+        departmentLabel: '$sourceDepartmentName — $_sourceDepartmentCode',
+      );
+      await _createPosition(
+        tester,
+        code: targetPositionCode,
+        title: targetPositionTitle,
+        departmentLabel: '$targetDepartmentName — $_targetDepartmentCode',
+        reportsToLabel: '$sourcePositionTitle — $sourcePositionCode',
+      );
+      final sourcePosition = hrService.data['positions']!.singleWhere(
+        (row) => row['code'] == sourcePositionCode,
+      );
+      final targetPosition = hrService.data['positions']!.singleWhere(
+        (row) => row['code'] == targetPositionCode,
+      );
+      final sourcePositionId = sourcePosition['id'].toString();
+      final targetPositionId = targetPosition['id'].toString();
+      expect(
+        targetPosition['reports_to_position_id'],
+        equals(sourcePositionId),
+      );
+
+      await tester.tap(find.text('Positions hierarchy'));
+      await _waitFor(
+        tester,
+        find.text('$sourcePositionCode — $sourcePositionTitle'),
+      );
+      final targetPositionNode = find.byKey(
+        ValueKey('hr-org-node-indent-$targetPositionId'),
+      );
+      expect(
+        tester.widget<Padding>(targetPositionNode).padding,
+        const EdgeInsets.only(left: 24),
+      );
+      _expectNoFlutterException(tester, 'rendering position hierarchy');
 
       await tester.tap(find.widgetWithText(ChoiceChip, 'Employees'));
       await _waitFor(tester, find.text('Add Employee'));

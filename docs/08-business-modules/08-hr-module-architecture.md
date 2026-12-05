@@ -2143,6 +2143,18 @@ outstanding. The generic paginated loader now fails rather than looping if
 pages stop making progress. Parent-selector changes have only local widget,
 analysis, and build evidence.
 
+**HR-ORG-01/02 hierarchy Browser acceptance extension — 2026-12-05:** The
+employee-lifecycle Browser E2E now creates a child department through the
+authorized parent selector, creates a reporting-position relationship through
+the UI, verifies the persisted parent references, and checks hierarchy
+indentation for both resource types. The CI fixture grants the existing
+`hr.position.read` and `hr.position.create` permissions required by this
+scenario. Local Flutter screen tests, analysis, Dart formatting, and fixture
+syntax validation pass. PostgreSQL-backed Browser E2E remains pending Backend
+CI. Vacancy/headcount semantics, configurable hierarchy, and
+effective-dated reorganization remain incomplete; this slice adds acceptance
+coverage only and does not resolve those business or operational gaps.
+
 **Employee-lifecycle Browser E2E verification — 2026-12-04:** The organization
 dropdown fix in commit `d9cdb329` was verified by exact-HEAD Backend CI
 [47333252026](https://github.com/Sachin-Salgar/ERP/actions/runs/47333252026).
