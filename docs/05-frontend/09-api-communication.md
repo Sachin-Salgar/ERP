@@ -85,11 +85,30 @@ The frontend must not require hostname-based tenant discovery or deployment-spec
 
 The client needs to know where the ERP backend is located.
 
-**SaaS:** the application normally uses the centrally hosted cloud API endpoint.
+**Web:** each deployment supplies `API_BASE_URL` through its hosting
+environment at build time. Vercel passes this value to Flutter through
+`--dart-define`. It must be an HTTP(S) origin only; endpoint paths already
+contain `/api/v1`. Production requires HTTPS. The current production origin is
+`https://erp-api.salgar.in`, while independent deployments may configure a
+different origin without changing source code. Vercel Preview builds also
+require an HTTPS origin.
+
+Missing or invalid configuration must produce a visible startup error. The
+client must not silently fall back to localhost or another backend. An
+explicit localhost URL is permitted for local development only.
+
+**SaaS:** each installation uses the API origin configured for its deployment.
 
 **On-premises:** the customer installation provides its backend endpoint. The web frontend and mobile application may be configured with that endpoint directly or reach it through the company LAN, approved VPN, or secured public HTTPS path according to deployment policy.
 
 The endpoint identifies the backend deployment only. It does not identify or authorize a tenant.
+
+**Windows and Android:** first-launch server setup, local origin persistence,
+connectivity testing, and Change Server settings are planned but not yet
+implemented. Failed connectivity tests must not replace a previously working
+origin. Changing servers must clear the previous local authentication and
+pending-selection state. API origins may be kept in platform-appropriate
+preferences; passwords and tokens must not be stored there.
 
 ### 9.5.3 Flutter Security Responsibilities
 

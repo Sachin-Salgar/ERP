@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:new_erp_final_frontend/core/auth/auth_service.dart';
 import 'package:new_erp_final_frontend/core/network/api_client.dart';
+import 'package:new_erp_final_frontend/core/network/api_configuration.dart';
 
 class _MemorySecureStorage implements SecureStorageLike {
   final Map<String, String> values = {};
@@ -58,7 +59,7 @@ void main() {
     ]) {
       expect(
         () => ApiClient(baseUrl: baseUrl),
-        throwsArgumentError,
+        throwsA(isA<ApiConfigurationException>()),
         reason: 'Rejected invalid API origin: $baseUrl',
       );
     }
@@ -144,6 +145,7 @@ void main() {
       expect(requests[2].headers['authorization'], 'Bearer test-access-token');
       expect(storage.values['access_token'], 'test-access-token');
       expect(storage.values['refresh_token'], 'test-refresh-token');
+      expect(storage.values['session_api_origin'], baseUrl);
     },
   );
 

@@ -81,6 +81,7 @@ void main() {
     expect(auth.isAuthenticated, isTrue);
     expect(auth.currentTenantId, 'tenant-1');
     expect(auth.nextPostAuthRoute, '/dashboard');
+    expect(storage.values['session_api_origin'], 'http://example.com');
     expect(paths, isNot(contains('/api/v1/auth/organizations')));
     expect(storage.values, isNot(contains('discovery_token')));
   });
@@ -194,7 +195,7 @@ void main() {
         'Tenant One',
         'Platform administration',
       ]);
-      expect(storage.values, isEmpty);
+      expect(storage.values.containsKey('session_state'), isFalse);
     },
   );
 
@@ -291,6 +292,7 @@ void main() {
       });
       late final AuthService auth;
       auth = AuthService(
+        secureStorage: _MemorySecureStorage(),
         apiClientFactory: (baseUrl) =>
             ApiClient(baseUrl: baseUrl, httpClient: client, authOverride: auth),
       );
@@ -357,8 +359,10 @@ void main() {
   test('valid stored tenant session restores through /auth/me', () async {
     final storage = _MemorySecureStorage()
       ..values.addAll({
+        'session_state': 'valid',
         'access_token': 'stored-access',
         'refresh_token': 'stored-refresh',
+        'session_api_origin': 'http://example.com/',
         'expires_at': DateTime.now()
             .add(const Duration(hours: 1))
             .toIso8601String(),
@@ -389,7 +393,7 @@ void main() {
       apiClientFactory: (baseUrl) =>
           ApiClient(baseUrl: baseUrl, httpClient: client, authOverride: auth),
     );
-    await auth.init();
+    await auth.init('http://example.com');
 
     expect(await auth.restoreSession('http://example.com'), isTrue);
     expect(auth.currentTenantId, 'tenant-1');
@@ -401,8 +405,10 @@ void main() {
     () async {
       final storage = _MemorySecureStorage()
         ..values.addAll({
+          'session_state': 'valid',
           'access_token': 'expired-access',
           'refresh_token': 'expired-refresh',
+          'session_api_origin': 'http://example.com',
           'expires_at': DateTime.now()
               .subtract(const Duration(minutes: 1))
               .toIso8601String(),
@@ -424,12 +430,12 @@ void main() {
         apiClientFactory: (baseUrl) =>
             ApiClient(baseUrl: baseUrl, httpClient: client, authOverride: auth),
       );
-      await auth.init();
+      await auth.init('http://example.com');
 
       expect(await auth.restoreSession('http://example.com'), isFalse);
       expect(auth.isAuthenticated, isFalse);
       expect(auth.nextPostAuthRoute, '/login');
-      expect(storage.values, isEmpty);
+      expect(storage.values.containsKey('session_state'), isFalse);
     },
   );
 
@@ -478,13 +484,14 @@ void main() {
       await auth.logout();
       expect(auth.isAuthenticated, isFalse);
       expect(auth.currentTenantId, isNull);
-      expect(storage.values, isEmpty);
+      expect(storage.values.containsKey('session_state'), isFalse);
     },
   );
 
   test('refresh endpoint does not recursively retry on unauthorized', () async {
     final storage = _MemorySecureStorage();
     storage.values['refresh_token'] = 'stale-refresh-token';
+    storage.values['session_api_origin'] = 'http://example.com';
     final paths = <String>[];
     final client = MockClient((request) async {
       paths.add(request.url.path);
@@ -500,7 +507,7 @@ void main() {
       apiClientFactory: (baseUrl) =>
           ApiClient(baseUrl: baseUrl, httpClient: client, authOverride: auth),
     );
-    await auth.init();
+    await auth.init('http://example.com');
     final api = ApiClient(
       baseUrl: 'http://example.com',
       httpClient: client,

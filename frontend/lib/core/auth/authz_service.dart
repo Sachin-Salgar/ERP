@@ -10,6 +10,7 @@ class AuthZService with ChangeNotifier {
   String? _loadedForUserId;
   String? _loadingUserId;
   final Map<String, Future<List<String>>> _pendingLoads = {};
+  int _generation = 0;
 
   bool get isLoading => _isLoading;
   bool get isLoaded => _permissions != null && _loadedForUserId != null;
@@ -26,6 +27,7 @@ class AuthZService with ChangeNotifier {
     String userId, {
     bool force = false,
   }) async {
+    final generation = _generation;
     final existingPending = _pendingLoads[userId];
     if (!force && existingPending != null) {
       return existingPending;
@@ -47,13 +49,16 @@ class AuthZService with ChangeNotifier {
           userId,
           previousPermissions,
           previousUserId,
+          generation,
         ).whenComplete(() {
-          if (_loadingUserId == userId) {
+          if (generation == _generation && _loadingUserId == userId) {
             _loadingUserId = null;
           }
-          _pendingLoads.remove(userId);
-          _isLoading = false;
-          notifyListeners();
+          if (generation == _generation) {
+            _pendingLoads.remove(userId);
+            _isLoading = false;
+            notifyListeners();
+          }
         });
 
     _pendingLoads[userId] = future;
@@ -65,11 +70,13 @@ class AuthZService with ChangeNotifier {
     String userId,
     List<String>? previousPermissions,
     String? previousUserId,
+    int generation,
   ) async {
     try {
       final resp = await apiClient.get(
         '/api/v1/rbac/users/$userId/effective-permissions',
       );
+      if (generation != _generation) return const [];
       if (resp.statusCode != 200) {
         if (previousUserId != userId) {
           _permissions = null;
@@ -94,6 +101,7 @@ class AuthZService with ChangeNotifier {
       _loadedForUserId = userId;
       return List<String>.from(normalized);
     } catch (_) {
+      if (generation != _generation) return const [];
       if (previousUserId != userId) {
         _permissions = null;
         _loadedForUserId = null;
@@ -124,6 +132,7 @@ class AuthZService with ChangeNotifier {
   }
 
   void clear() {
+    _generation++;
     _permissions = null;
     _loadedForUserId = null;
     _loadingUserId = null;

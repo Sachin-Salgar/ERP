@@ -43,12 +43,18 @@ using it from another device.
   `--dart-define=API_BASE_URL=...`.
 - It must be an HTTP(S) origin only, such as `https://erp-api.salgar.in`.
   Do not include `/api/v1`; frontend API paths already contain that prefix.
-- Vercel Production requires the exact origin `https://erp-api.salgar.in`;
-  the build fails if a different origin is configured.
+- Release builds require HTTPS. Vercel Production and Preview validation both
+  reject HTTP origins; the current production origin is
+  `https://erp-api.salgar.in`.
+- Missing or invalid configuration produces a startup error. The application
+  does not silently fall back to localhost or another backend.
 - It identifies the backend API endpoint; it is not tenant configuration.
 - Flutter Web embeds this value at build time. Changing the Vercel environment
   variable does not change an already-built deployment; build and deploy a new
   frontend artifact to apply it.
+- Windows and Android first-launch server setup and persistent configuration
+  are planned, not implemented in this phase; see
+  [ADR-0045](../docs/10-adr/0045-installation-specific-api-configuration.md).
 - Tenant/platform context is established from the backend-issued session.
 - The frontend must not treat a client-supplied tenant ID as authoritative.
 

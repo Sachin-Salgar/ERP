@@ -14,40 +14,17 @@ class ApiClient {
   final AuthService? authOverride;
 
   ApiClient({
-    String baseUrl = ApiConfiguration.baseUrl,
+    String? baseUrl,
     this.timeout = const Duration(seconds: 15),
     this.authOverride,
     http.Client? httpClient,
     http.Client? client,
-  }) : _baseUri = _parseBaseUrl(baseUrl),
+  }) : _baseUri = Uri.parse(
+         ApiConfiguration.normalizeBaseUrl(baseUrl ?? ApiConfiguration.baseUrl),
+       ),
        _client = httpClient ?? client ?? http.Client();
 
   String get baseUrl => _baseUri.toString();
-
-  static Uri _parseBaseUrl(String value) {
-    final normalized = value.trim();
-    final uri = Uri.tryParse(normalized);
-    if (normalized.isEmpty ||
-        uri == null ||
-        !uri.hasScheme ||
-        !uri.hasAuthority ||
-        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
-        uri.host.isEmpty ||
-        uri.authority.contains('@') ||
-        (uri.path.isNotEmpty && uri.path != '/') ||
-        uri.hasQuery ||
-        uri.hasFragment) {
-      throw ArgumentError(
-        'API_BASE_URL must be an HTTP(S) origin without credentials, path, query, or fragment.',
-      );
-    }
-
-    return Uri(
-      scheme: uri.scheme.toLowerCase(),
-      host: uri.host,
-      port: uri.hasPort ? uri.port : null,
-    );
-  }
 
   Uri _uriForPath(String path) {
     final uri = Uri.tryParse(path);
@@ -81,6 +58,7 @@ class ApiClient {
     Future<http.Response> Function(Map<String, String> headers) fn,
   ) async {
     final auth = _auth;
+    await auth.prepareForApiOrigin(baseUrl);
     final headers = <String, String>{'Content-Type': 'application/json'};
 
     final accessToken = auth.accessToken;

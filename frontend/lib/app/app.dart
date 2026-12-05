@@ -79,7 +79,7 @@ class App extends StatefulWidget {
 
     final auth = di.get<AuthService>();
     final theme = di.get<ThemeController>();
-    await Future.wait([theme.init(), auth.init()]);
+    await Future.wait([theme.init(), auth.init(baseUrl)]);
     await auth.bootstrap(baseUrl);
     if (auth.isAuthenticated) {
       await auth.restoreSession(baseUrl);

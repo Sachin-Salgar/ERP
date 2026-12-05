@@ -41,11 +41,15 @@ Repository configuration:
 - Flutter Web build receives `API_BASE_URL` through `--dart-define`.
 - `API_BASE_URL` must be an HTTP(S) origin only; do not include `/api/v1`,
   because frontend request paths already include the API prefix.
-- Vercel Production requires `API_BASE_URL=https://erp-api.salgar.in`; the
-  build fails for a different production origin.
+- Vercel Production and Preview builds require an HTTPS API origin. The
+  current production value is `API_BASE_URL=https://erp-api.salgar.in`;
+  independent deployments may provide a different HTTPS origin without
+  source changes.
 - The value is embedded in the Flutter Web artifact at build time. Updating
   the Vercel environment variable alone does not update an existing deployment;
   a new build and deployment are required.
+- Missing or invalid configuration fails visibly at application startup;
+  there is no implicit localhost or unrelated-backend fallback.
 - `API_BASE_URL` is connectivity configuration only, never tenant authority.
 
 Only frontend-safe build configuration belongs in Vercel. Do not add

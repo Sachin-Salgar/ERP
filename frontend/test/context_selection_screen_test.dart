@@ -10,6 +10,23 @@ import 'package:new_erp_final_frontend/core/auth/auth_service.dart';
 import 'package:new_erp_final_frontend/core/network/api_client.dart';
 import 'package:new_erp_final_frontend/modules/auth/context_selection_screen.dart';
 
+class _MemorySecureStorage implements SecureStorageLike {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read({required String key}) async => values[key];
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+}
+
 void main() {
   tearDown(() async {
     await GetIt.instance.reset();
@@ -43,6 +60,7 @@ void main() {
     });
     late final AuthService auth;
     auth = AuthService(
+      secureStorage: _MemorySecureStorage(),
       apiClientFactory: (baseUrl) =>
           ApiClient(baseUrl: baseUrl, httpClient: client, authOverride: auth),
     );

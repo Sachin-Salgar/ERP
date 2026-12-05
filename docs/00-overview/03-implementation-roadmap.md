@@ -211,19 +211,51 @@ branch has been deleted; references to it below are historical provenance only.
   consumed `pending_login_challenges`; lifecycle policy remains a documentation
   and governance gap, so no purge mechanism has been invented.
 - Production deployment and operational security evidence remains deferred; the current development target is Vercel Flutter Web with a self-hosted backend and PostgreSQL on the developer's machine.
-- A user-directed frontend connectivity follow-up on `main` at `cc1edb96`
-  centralizes the Flutter API origin, rejects base URLs containing a path, and
-  composes `/api/v1` once. The focused API-client test, full Flutter suite
-  (136 tests), formatting, analysis, and production-origin release build
-  passed. Local and public health, liveness, readiness, and bootstrap returned
-  HTTP 200; a credential-free login request returned HTTP 400, and the public
-  login preflight returned HTTP 204 allowing `https://erp.salgar.in`. The local
-  release bundle contains the intended API origin and routes, with no obsolete
-  hostname or duplicated prefix. The deployed Vercel bundle still contains
-  `https://api.salgar.in`; no production configuration or deployment was
-  changed. A Vercel production rebuild/deployment remains necessary.
-  HR-ATT-05 row-repair/rejection contract inspection remains the immediate
-  next implementation task.
+- The frontend connectivity correction was pushed to `main` as
+  `4bf68885`. Live browser verification on 2026-12-05 confirmed the deployed
+  Flutter application requested
+  `https://erp-api.salgar.in/api/v1/bootstrap` successfully (HTTP 200); login
+  CORS preflight returned HTTP 204, and a credential-free login probe reached
+  the endpoint and returned HTTP 400. The live bundle contains the configured
+  API origin and no legacy hostname or duplicated prefix. This follow-up adds
+  approved ADR-0045, removes the implicit localhost fallback, enforces HTTPS
+  for Release builds and Vercel Production and Preview, and allows
+  per-deployment HTTPS origins. Persisted authentication state is bound to its
+  canonical API origin; startup and request guards clear mismatched sessions.
+  The local release bundle was built with the current production origin and
+  contains the expected origin and bootstrap/login paths, with no legacy
+  hostname, localhost endpoint, or duplicated API prefix. The full Flutter
+  suite (146 tests), Vercel URL validation tests (4), analysis, formatting,
+  `git diff --check`, and the release build passed at that point. A subsequent
+  security-hardening pass added refresh/logout and login-persistence race
+  protection plus verification of the pinned Flutter SDK archive. Revalidation
+  passed the full Flutter suite (150 tests), analysis, formatting, Vercel URL
+  validation tests (4), Bash syntax and checksum acceptance/rejection checks,
+  and `git diff --check`. A direct local Flutter Web release build with the
+  production API origin passed after these final changes; the generated bundle
+  contains the configured origin and bootstrap/login paths, with no legacy
+  hostname, localhost endpoint, or duplicated prefix. The Vercel script itself
+  was not run, avoiding its SDK download/install path. Windows and Android
+  setup remain future work; no production settings or deployment were changed.
+  The subsequent ADR-0045 review remediation adds authentication-operation
+  generations for login, context selection, refresh, logout, and origin changes;
+  transactional session-state markers and a durable cleanup tombstone; complete
+  deletion attempts with aggregated storage failures; and bounded five-second
+  storage waits that quarantine late writes and fail closed. Regression coverage
+  now includes late login/context responses after logout, token/origin write and
+  deletion failures, incomplete-cleanup startup, refresh rotation failure, and
+  a permanently stalled write. The Vercel build now discards any cached Flutter
+  installation and verifies the pinned 3.47.1 archive SHA-256 before extraction;
+  isolated shell fixtures cover verified install, cached executable replacement,
+  checksum mismatch, and failed download. Final validation passed all 161
+  Flutter tests, `flutter analyze`, the Dart formatting check, all five Vercel
+  URL tests, Bash syntax and installer fixtures,
+  `git diff --check`, and a local Production-origin Web release build. The
+  generated bundle contains
+  `https://erp-api.salgar.in`, with no localhost or duplicated `/api/v1` prefix.
+  The Vercel build script and any deployment were not run; production settings
+  remain unchanged. HR-ATT-05 row-repair/rejection contract inspection remains
+  the immediate next implementation task.
 - Full business-module implementation.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK

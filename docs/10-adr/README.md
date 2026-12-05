@@ -95,6 +95,7 @@ If an ADR conflicts with another authoritative document and the scope cannot be 
 | [0042](./0042-unified-login-and-membership-based-context-selection.md) | Unified Login and Membership-Based Context Selection | Approved | 2026-09-10 | Identity, memberships, unified login, platform/tenant sessions, branch boundaries, authorization, audit, and PostgreSQL RLS |
 | [0043](./0043-workflow-bpm-engine.md) | Configurable Branch-Specific Workflow and Approval Engine | Approved | 2026-09-12 | Generic workflow foundation first integrated with Procurement Purchase Orders |
 | [0044](./0044-hr-payslip-release-workflow.md) | Optional Workflow Approval for Payslip Release | Approved | 2026-12-02 | HR payslip-release approval integration and tenant configuration ownership |
+| [0045](./0045-installation-specific-api-configuration.md) | Installation-Specific API Configuration | Approved | 2026-12-05 | Frontend backend-endpoint configuration across Web, Windows, and Android installations |
 
 This table is the authoritative status index for the ADRs listed above. Each ADR's `Status` field must use one of the canonical statuses and agree with this table. The Project Owner is the final approval authority under current project governance. A bounded scope belongs in the ADR's `Scope` field, not in an alternate status value.
 
@@ -118,7 +119,7 @@ Implementation must not rely on a Proposed ADR.
 
 ADRs use sequential identifiers: `ADR-0001`, `ADR-0002`, etc.
 
-The next available identifier after the current index is **ADR-0045**.
+The next available identifier after the current index is **ADR-0046**.
 
 ## Related Documentation
 

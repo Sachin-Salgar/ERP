@@ -51,7 +51,13 @@ Database provisioning is an explicit developer operation. It is not part of norm
 
 ## 3. Vercel frontend
 
-The repository's `vercel.json` configures the Flutter Web build output and SPA rewrite. The Vercel project must supply the appropriate `API_BASE_URL` build value.
+The repository's `vercel.json` configures the Flutter Web build output and SPA rewrite. Each Vercel deployment must supply its backend origin as `API_BASE_URL`; the build validates the origin and injects it into Flutter with `--dart-define`. Production and Preview builds require HTTPS but do not hard-code one hostname. The current production deployment uses `https://erp-api.salgar.in`.
+
+The Vercel build recreates the Flutter 3.47.1 SDK installation from the pinned
+official Linux archive on each build. It verifies the archive's SHA-256 digest
+before extraction and does not execute a cached SDK.
+
+The API origin must not include `/api/v1`, which is already present in endpoint paths. Missing or invalid configuration fails visibly; no localhost or unrelated-backend fallback is permitted. Updating a Vercel environment variable requires a new build and deployment.
 
 Vercel does not host or proxy PostgreSQL connections. Do not put database URLs, database credentials, provisioning credentials, or platform executor credentials in frontend build variables.
 

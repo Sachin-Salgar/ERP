@@ -61,14 +61,21 @@ Future<void> _registerHr({
     'hr.compliance.update',
   ],
 }) async {
-  final api = ApiClient(baseUrl: 'http://example.com', httpClient: client);
+  const baseUrl = 'http://example.com';
+  final api = ApiClient(baseUrl: baseUrl, httpClient: client);
   final authz = AuthZService();
+  final storage = _MemorySecureStorage()
+    ..values.addAll({
+      'session_api_origin': baseUrl,
+      'tenant_id': 'tenant-1',
+      'context_type': 'tenant',
+    });
   final auth = AuthService(
-    secureStorage: _MemorySecureStorage(),
+    secureStorage: storage,
     apiClientFactory: (_) => api,
     authzService: authz,
   );
-  auth.currentTenantId = 'tenant-1';
+  await auth.init(baseUrl);
   await authz.loadPermissions(
     ApiClient(
       baseUrl: 'http://example.com',
