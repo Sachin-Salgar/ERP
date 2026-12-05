@@ -555,7 +555,10 @@ void main() {
               ],
               'shifts': [
                 {
-                  'name': 'Day Shift',
+                  'name': 'Night Shift',
+                  'start_time': '22:00:00',
+                  'end_time': '06:00:00',
+                  'cross_midnight': true,
                   'effective_from': '2026-01-01',
                   'effective_to': null,
                 },
@@ -609,8 +612,13 @@ void main() {
     await tester.ensureVisible(find.text('Assigned shifts (1)'));
     await tester.tap(find.text('Assigned shifts (1)'));
     await tester.pumpAndSettle();
-    expect(find.text('Day Shift'), findsOneWidget);
-    expect(find.text('Effective 2026-01-01 · Until not set'), findsOneWidget);
+    expect(find.text('Night Shift'), findsOneWidget);
+    expect(
+      find.text(
+        '22:00:00–06:00:00 · Overnight · Effective 2026-01-01 · Until not set',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Submit Self-Service Request'), findsOneWidget);
 
     await tester.tap(find.text('Submit Self-Service Request'));

@@ -5156,7 +5156,8 @@ export class HrService {
         ).rows;
         response.shifts = (
           await client.query(
-            `SELECT s.name,es.effective_from,es.effective_to
+            `SELECT s.name,s.start_time,s.end_time,s.cross_midnight,
+                    es.effective_from::text AS effective_from,es.effective_to::text AS effective_to
                FROM public.hr_employee_shifts es
                JOIN public.hr_shifts s ON s.id=es.shift_id AND s.tenant_id=es.tenant_id
               WHERE es.employee_id=$1 AND es.tenant_id=$2 ORDER BY es.effective_from DESC LIMIT 10`,

@@ -151,6 +151,11 @@ describe('HR ESS authorization proof', () => {
     }
     await value.adminPool.query(
       `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
+       SELECT $1,$2,id FROM permissions WHERE permission_key='ess.attendance.read'`,
+      [tenant.tenantId, userAId],
+    );
+    await value.adminPool.query(
+      `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
        SELECT $1,$2,id FROM permissions
         WHERE permission_key = ANY($3::text[])`,
       [tenant.tenantId, userAId, ['ess.profile.bank.read', 'ess.profile.government_id.read']],
@@ -189,6 +194,19 @@ describe('HR ESS authorization proof', () => {
         tenant.tenantId,
         employeeBId,
       ],
+    );
+    const assignedShiftId = uuidV7();
+    await value.adminPool.query(
+      `INSERT INTO hr_shifts (
+         id,tenant_id,code,name,start_time,end_time,cross_midnight
+       ) VALUES ($1,$2,$3,'ESS Night Shift','22:00','06:00',true)`,
+      [assignedShiftId, tenant.tenantId, `ESS-NIGHT-${uuidV7().slice(0, 8)}`],
+    );
+    await value.adminPool.query(
+      `INSERT INTO hr_employee_shifts (
+         id,tenant_id,employee_id,shift_id,effective_from,effective_to
+       ) VALUES ($1,$2,$3,$4,'2026-01-01',NULL)`,
+      [uuidV7(), tenant.tenantId, employeeAId, assignedShiftId],
     );
 
     const tokenForUser = async (username: string, password: string) =>
@@ -1136,6 +1154,23 @@ describe('HR ESS authorization proof', () => {
     expect(ownProfile.json().employee).not.toHaveProperty('identity_id');
     expect(ownProfile.json().employee).not.toHaveProperty('address');
     expect(ownProfile.json()).not.toHaveProperty('documents');
+    expect(ownProfile.json().shifts).toEqual([
+      expect.objectContaining({
+        name: 'ESS Night Shift',
+        start_time: '22:00:00',
+        end_time: '06:00:00',
+        cross_midnight: true,
+        effective_from: '2026-01-01',
+        effective_to: null,
+      }),
+    ]);
+    const profileWithoutAttendancePermission = await value.app.inject({
+      method: 'GET',
+      url: '/api/v1/ess/me',
+      headers: headers(tokenB, tenant.tenantId),
+    });
+    expect(profileWithoutAttendancePermission.statusCode).toBe(200);
+    expect(profileWithoutAttendancePermission.json()).not.toHaveProperty('shifts');
     expect(
       (
         await value.adminPool.query<{ action: string }>(

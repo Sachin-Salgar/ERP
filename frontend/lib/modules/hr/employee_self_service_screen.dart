@@ -216,6 +216,8 @@ class _EmployeeSelfServiceScreenState extends State<EmployeeSelfServiceScreen> {
               shifts,
               titleFor: (item) => '${item['name'] ?? 'Shift'}',
               subtitle: (item) =>
+                  '${item['start_time'] ?? '—'}–${item['end_time'] ?? '—'}'
+                  '${item['cross_midnight'] == true ? ' · Overnight' : ''} · '
                   'Effective ${item['effective_from'] ?? 'unknown'} · '
                   'Until ${item['effective_to'] ?? 'not set'}',
             ),
