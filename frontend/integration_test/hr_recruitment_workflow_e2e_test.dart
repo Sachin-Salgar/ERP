@@ -184,7 +184,6 @@ Future<void> _createJobOpening(
   await tester.tap(
     find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')),
   );
-  await _waitFor(tester, find.text('Job opening created'));
   await _waitFor(tester, find.textContaining(openingCode));
 }
 

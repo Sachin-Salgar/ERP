@@ -2159,7 +2159,9 @@ run exposed stale job-opening form assumptions: job-opening requisitions are
 selected from approved-only options. The Browser test now uses those
 selectors, creates a draft opening from an approved requisition for the
 application-denial check, and keeps the unapproved requisition out of the
-selector. Exact-HEAD Browser CI remains pending. Vacancy/headcount semantics,
+selector. The creation POST returned HTTP 200, but the next run timed out
+waiting for its success snackbar; the test now waits for the opening in the
+list. Exact-HEAD Browser CI remains pending. Vacancy/headcount semantics,
 configurable hierarchy, and effective-dated reorganization remain
 incomplete; this slice adds acceptance coverage only and does not resolve
 those business or operational gaps.
