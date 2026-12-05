@@ -2326,6 +2326,15 @@ migration recovery governance, and authorized canonical `newerp_test` lifecycle
 integration, including concurrent allocation. It remains PARTIALLY
 IMPLEMENTED until broader employee-master Browser/CI acceptance is added.
 
+**HR-EMP-01 generated-number Browser acceptance — 2026-12-05:** The
+employee-lifecycle E2E now leaves the optional employee number blank in the
+supported UI, identifies the employee by a run-unique name, and verifies the
+returned number is non-empty, unique in the loaded employee set and rendered
+in employee details. This verifies UI-to-allocator integration only; the
+remaining HR-EMP-01 acceptance criteria stay open. Local Flutter analysis,
+the 34 focused HR screen tests, formatting and diff checks pass; exact-HEAD
+Backend Browser CI is pending.
+
 **Recruitment Browser E2E follow-up — 2026-12-04:** Backend CI
 [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627)
 progressed through recruitment opening/application and interview scheduling

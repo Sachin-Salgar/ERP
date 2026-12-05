@@ -1824,6 +1824,15 @@ pg_control_system()` on the same administrative connection used for cleanup.
   and targeted ESLint passed. No migration was required. Recruitment and
   onboarding remain PARTIALLY IMPLEMENTED; Browser/CI validation for this
   exact worktree change is pending.
+- **HR-EMP-01 generated-number Browser acceptance — 2026-12-05:** The
+  employee-lifecycle Browser E2E now leaves the optional employee number blank
+  in the supported UI, identifies the new employee by a run-unique name, and
+  verifies that the generated number is non-empty, unique in the loaded
+  employee set, and displayed in employee details. This covers the UI-to-
+  allocator path only; duplicate-code, invalid-reference and broader
+  employee-master acceptance remain separate. Flutter analysis, all 34
+  focused HR screen tests, formatting and `git diff --check` pass. Exact-HEAD
+  Backend Browser CI validation is pending.
 - **HR employee, transfer, and requisition reference selectors — 2026-12-05:**
   Employee and requisition creation now use department and position selectors
   populated through the existing paginated service only when the corresponding

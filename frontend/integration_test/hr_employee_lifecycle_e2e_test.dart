@@ -18,7 +18,7 @@ const _adminPassword = 'Password123!';
 final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 final _sourceDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-A-$_runSuffix';
 final _targetDepartmentCode = 'HR-E2E-LIFECYCLE-DEPT-B-$_runSuffix';
-final _employeeNo = 'HR-E2E-LIFECYCLE-EMPLOYEE-$_runSuffix';
+final _employeeFirstName = 'Lifecycle$_runSuffix';
 const _joiningDate = '2025-01-01';
 const _transferDate = '2026-01-02';
 const _exitDate = '2026-01-10';
@@ -293,8 +293,7 @@ void main() {
         of: find.byType(AlertDialog),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(fields.at(0), _employeeNo);
-      await tester.enterText(fields.at(1), 'Lifecycle');
+      await tester.enterText(fields.at(1), _employeeFirstName);
       await tester.enterText(fields.at(2), 'Acceptance');
       await tester.enterText(fields.at(5), _joiningDate);
       await tester.ensureVisible(fields.at(7));
@@ -322,24 +321,32 @@ void main() {
       await tester.ensureVisible(createEmployeeButton);
       await tester.tap(createEmployeeButton);
       await _waitFor(tester, find.text('Employee created'));
-      await _waitFor(tester, find.textContaining(_employeeNo));
+      await _waitFor(tester, find.textContaining(_employeeFirstName));
       _expectNoFlutterException(tester, 'creating the employee');
       final employee = hrService.employees.singleWhere(
-        (row) => row['employee_no'] == _employeeNo,
+        (row) =>
+            row['first_name'] == _employeeFirstName &&
+            row['last_name'] == 'Acceptance',
       );
       final employeeId = employee['id'].toString();
+      final employeeNo = employee['employee_no']?.toString() ?? '';
+      expect(employeeNo, isNotEmpty);
+      expect(
+        hrService.employees.where((row) => row['employee_no'] == employeeNo),
+        hasLength(1),
+      );
       expect(employee['department_id'], equals(sourceDepartmentId));
       expect(employee['position_id'], equals(sourcePositionId));
       expect(employee['branch_id'], equals(_branchId));
 
       final employeeTile = find
           .ancestor(
-            of: find.textContaining(_employeeNo),
+            of: find.textContaining(employeeNo),
             matching: find.byType(ListTile),
           )
           .first;
       await tester.tap(employeeTile);
-      await _waitFor(tester, find.text('Employee No: $_employeeNo'));
+      await _waitFor(tester, find.text('Employee No: $employeeNo'));
       _expectNoFlutterException(tester, 'opening employee details');
       expect(find.text('Department: $sourceDepartmentId'), findsOneWidget);
 
