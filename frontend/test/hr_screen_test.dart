@@ -539,8 +539,13 @@ void main() {
                 'last_name': 'Walker',
                 'employee_no': 'EMP-001',
                 'employment_status': 'ACTIVE',
+                'employment_type': 'FULL_TIME',
+                'joining_date': '2020-04-01',
+                'date_of_birth': '1990-02-03',
                 'branch_name': 'North',
                 'department_name': 'Operations',
+                'designation': 'Analyst',
+                'reporting_manager': 'Morgan Lee',
               },
               'leaveBalances': [
                 {'name': 'Annual', 'year': 2026, 'opening': 10},
@@ -600,6 +605,11 @@ void main() {
     expect(find.text('Employee Self-Service'), findsOneWidget);
     expect(find.text('Alice Walker'), findsOneWidget);
     expect(find.text('Employee number: EMP-001'), findsOneWidget);
+    expect(find.text('Designation: Analyst'), findsOneWidget);
+    expect(find.text('Reporting manager: Morgan Lee'), findsOneWidget);
+    expect(find.text('Employment type: FULL_TIME'), findsOneWidget);
+    expect(find.text('Joining date: 2020-04-01'), findsOneWidget);
+    expect(find.text('Date of birth: 1990-02-03'), findsOneWidget);
     expect(find.text('Payslip version 1 · 2026-01-31'), findsOneWidget);
     expect(find.textContaining('Original released details'), findsOneWidget);
     expect(find.text('My leave requests (1)'), findsOneWidget);
@@ -2119,6 +2129,7 @@ void main() {
                   'date_of_birth': '1985-04-01T00:00:00.000Z',
                   'personal_email': 'allie@example.com',
                   'phone': '555-0100',
+                  'address': '12 Test Street',
                   'employment_status': 'ACTIVE',
                   'joining_date': '2020-04-01',
                 },
@@ -2138,12 +2149,18 @@ void main() {
       expect(find.text('Personal & Contact Information'), findsOneWidget);
       expect(find.text('Allie'), findsOneWidget);
       expect(find.text('1985-04-01'), findsOneWidget);
+      expect(find.text('12 Test Street'), findsOneWidget);
 
       await tester.tap(find.text('Edit Profile'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Preferred Name'),
         'Alicia',
+      );
+      await tester.ensureVisible(find.widgetWithText(TextFormField, 'Address'));
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Address'),
+        '24 New Street',
       );
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
@@ -2152,6 +2169,7 @@ void main() {
       expect(updateBody?['preferred_name'], 'Alicia');
       expect(updateBody?['date_of_birth'], '1985-04-01');
       expect(updateBody?['personal_email'], 'allie@example.com');
+      expect(updateBody?['address'], '24 New Street');
     },
   );
 

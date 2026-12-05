@@ -149,7 +149,17 @@ class _EmployeeSelfServiceScreenState extends State<EmployeeSelfServiceScreen> {
                       'Department: ${employee['department_name'] ?? ''}',
                     ),
                     Text('Designation: ${employee['designation'] ?? ''}'),
+                    if (employee['reporting_manager'] != null)
+                      Text(
+                        'Reporting manager: ${employee['reporting_manager']}',
+                      ),
+                    if (employee['employment_type'] != null)
+                      Text('Employment type: ${employee['employment_type']}'),
                     Text('Employment: ${employee['employment_status'] ?? ''}'),
+                    if (employee['joining_date'] != null)
+                      Text('Joining date: ${employee['joining_date']}'),
+                    if (employee['date_of_birth'] != null)
+                      Text('Date of birth: ${employee['date_of_birth']}'),
                     if (employee['work_email'] != null)
                       Text('Work email: ${employee['work_email']}'),
                     if (employee['personal_email'] != null)

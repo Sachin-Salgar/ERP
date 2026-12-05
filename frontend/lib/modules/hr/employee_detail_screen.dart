@@ -137,6 +137,12 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
             label: 'Phone',
             initialValue: emp['phone']?.toString(),
           ),
+          HrFieldSpec(
+            key: 'address',
+            label: 'Address',
+            multiline: true,
+            initialValue: emp['address']?.toString(),
+          ),
         ],
         HrFieldSpec(
           key: 'employment_type',
@@ -666,6 +672,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
                           ('Date of Birth', 'date_of_birth'),
                           ('Personal Email', 'personal_email'),
                           ('Phone', 'phone'),
+                          ('Address', 'address'),
                         ])
                           if (emp[entry.$2] != null &&
                               emp[entry.$2].toString().trim().isNotEmpty)
@@ -684,6 +691,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
                           'date_of_birth',
                           'personal_email',
                           'phone',
+                          'address',
                         ].every(
                           (key) =>
                               emp[key] == null ||

@@ -887,8 +887,100 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     expect(app).toMatchObject({
       job_opening_id: opening.id,
       requisition_id: draftReq.id,
+      status: 'APPLIED',
     });
+    await expect(
+      hrService.create(ctx, 'applications', {
+        candidate_id: cand.id,
+        job_opening_id: opening.id,
+        status: 'HIRED',
+      }),
+    ).rejects.toThrow('System-managed HR fields');
+    await expect(
+      hrService.create(ctx, 'candidateScreenings', {
+        candidate_id: cand.id,
+        application_id: app.id,
+        screening_date: '2026-07-01',
+        screened_by: uuidV7(),
+      }),
+    ).rejects.toThrow('System-managed HR fields');
+    await expect(
+      hrService.create(ctx, 'candidateScreenings', {
+        candidate_id: cand.id,
+        application_id: app.id,
+        screening_date: '2026-07-01',
+        score: 95,
+      }),
+    ).rejects.toThrow('require an approved screening policy');
+    const screening = await hrService.create(ctx, 'candidateScreenings', {
+      candidate_id: cand.id,
+      application_id: app.id,
+      screening_date: '2026-07-01',
+      notes: 'Initial qualification review',
+    });
+    expect(screening).toMatchObject({
+      status: 'PENDING',
+      screened_by: ctx.userId,
+    });
+    await expect(hrService.update(ctx, 'candidateScreenings', screening.id, { status: 'PASSED' })).rejects.toThrow(
+      'require an approved screening policy',
+    );
+    await expect(hrService.update(ctx, 'candidateScreenings', screening.id, { screened_by: uuidV7() })).rejects.toThrow(
+      'System-managed HR fields',
+    );
+    await expect(hrService.update(ctx, 'candidateScreenings', screening.id, { score: 95 })).rejects.toThrow(
+      'require an approved screening policy',
+    );
+    await hrService.update(ctx, 'candidateScreenings', screening.id, { notes: 'Reviewed qualification evidence' });
+    await hrService.list(ctx, 'candidateScreenings');
+    await hrService.get(ctx, 'candidateScreenings', screening.id);
+    const screeningAudit = await value.adminPool.query<{
+      action: string;
+      actorUserId: string;
+      resourceId: string | null;
+      metadata: Record<string, unknown>;
+    }>(
+      `SELECT action,actor_user_id AS "actorUserId",resource_id AS "resourceId",metadata
+         FROM public.audit_events
+        WHERE tenant_id=$1 AND resource_type='hr_candidate_screening'
+        ORDER BY created_at,id`,
+      [tenant.tenantId],
+    );
+    expect(screeningAudit.rows).toEqual([
+      {
+        action: 'hr.candidate_screening.created',
+        actorUserId: ctx.userId,
+        resourceId: screening.id,
+        metadata: { changedFields: 'candidate_id,application_id,screening_date,notes' },
+      },
+      {
+        action: 'hr.candidate_screening.updated',
+        actorUserId: ctx.userId,
+        resourceId: screening.id,
+        metadata: { changedFields: 'notes' },
+      },
+      {
+        action: 'hr.candidate_screening.list.read',
+        actorUserId: ctx.userId,
+        resourceId: null,
+        metadata: { fieldCategories: 'screening_notes' },
+      },
+      {
+        action: 'hr.candidate_screening.detail.read',
+        actorUserId: ctx.userId,
+        resourceId: screening.id,
+        metadata: { fieldCategories: 'screening_notes' },
+      },
+    ]);
     await expect(hrService.update(ctx, 'applications', app.id, { job_opening_id: uuidV7() })).rejects.toThrow(
+      'System-managed HR fields',
+    );
+    expect((await hrService.update(ctx, 'applications', app.id, { status: 'SCREENING' })).status).toBe('SCREENING');
+    expect((await hrService.update(ctx, 'applications', app.id, { status: 'OFFERED' })).status).toBe('OFFERED');
+    await expect(hrService.update(ctx, 'applications', app.id, { status: 'SCREENING' })).rejects.toThrow(
+      'Invalid application status transition',
+    );
+    await expect(hrService.update(ctx, 'applications', app.id, { status: 'HIRED' })).rejects.toThrow(
       'System-managed HR fields',
     );
     const offer = await hrService.create(ctx, 'jobOffers', {
@@ -902,7 +994,7 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       status: 'CLOSED',
       accepting_applications: false,
     });
-    expect((await hrService.get(ctx, 'applications', app.id)).status).toBe('APPLIED');
+    expect((await hrService.get(ctx, 'applications', app.id)).status).toBe('OFFERED');
     await expect(
       hrService.create(ctx, 'applications', {
         candidate_id: cand.id,
@@ -921,6 +1013,32 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     const onboarded = await hrService.onboardingFromOffer(ctx, offer.id);
     expect(onboarded.employee.branch_id).toBe(tenant.branchId);
     expect(onboarded.employee.employee_no).toBe(`EMP-${String(employeeSequenceBeforeConversion + 1).padStart(6, '0')}`);
+    expect((await hrService.get(ctx, 'applications', app.id)).status).toBe('HIRED');
+    const applicationAudit = await value.adminPool.query<{
+      action: string;
+      metadata: Record<string, unknown>;
+    }>(
+      `SELECT action,metadata FROM public.audit_events
+        WHERE tenant_id=$1 AND resource_type='hr_application' AND resource_id=$2
+          AND action IN ('hr.application.created','hr.application.status_changed')
+        ORDER BY created_at,id`,
+      [tenant.tenantId, app.id],
+    );
+    expect(applicationAudit.rows).toEqual([
+      { action: 'hr.application.created', metadata: { toStatus: 'APPLIED' } },
+      {
+        action: 'hr.application.status_changed',
+        metadata: { fromStatus: 'APPLIED', toStatus: 'SCREENING' },
+      },
+      {
+        action: 'hr.application.status_changed',
+        metadata: { fromStatus: 'SCREENING', toStatus: 'OFFERED' },
+      },
+      {
+        action: 'hr.application.status_changed',
+        metadata: { fromStatus: 'OFFERED', toStatus: 'HIRED' },
+      },
+    ]);
     await expect(hrService.onboardingFromOffer(ctx, offer.id)).rejects.toThrow(
       'Candidate is already converted to an employee.',
     );

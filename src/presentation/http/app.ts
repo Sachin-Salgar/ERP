@@ -208,6 +208,8 @@ export async function createApplication(
       'documentVersion',
       'originalDocumentVersion',
       'replacementDocumentVersion',
+      'fromStatus',
+      'toStatus',
       'changedFields',
       'policyVersion',
       'authorizationContext',

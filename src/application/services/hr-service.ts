@@ -371,6 +371,9 @@ function genericHrFields(
   if (kind === 'candidates' && keys.includes('resume_document_id')) {
     throw new ValidationError('Candidate resume references require the shared document-storage workflow.');
   }
+  if (kind === 'candidateScreenings' && keys.some((key) => key === 'score' || key === 'status')) {
+    throw new ValidationError('Candidate screening score and status require an approved screening policy.');
+  }
   const protectedFields = keys.filter((k) => {
     const systemManaged =
       SYSTEM_MANAGED_HR_FIELDS.has(k) &&
@@ -385,11 +388,13 @@ function genericHrFields(
       );
     const applicationManaged =
       kind === 'applications' &&
-      ((operation === 'create' && k === 'requisition_id') || (operation === 'update' && k === 'job_opening_id'));
+      ((operation === 'create' && ['requisition_id', 'status'].includes(k)) ||
+        (operation === 'update' && (k === 'job_opening_id' || (k === 'status' && input.status === 'HIRED'))));
+    const screeningActorManaged = kind === 'candidateScreenings' && k === 'screened_by';
     const importBatchManaged =
       kind === 'attendanceImportBatches' &&
       ['status', 'success_count', 'error_count', 'row_count', 'imported_at', 'branch_id'].includes(k);
-    return systemManaged || workflowManaged || applicationManaged || importBatchManaged;
+    return systemManaged || workflowManaged || applicationManaged || screeningActorManaged || importBatchManaged;
   });
   if (protectedFields.length) {
     throw new ValidationError(
@@ -911,6 +916,18 @@ export class HrService {
     if (kind === 'candidates') {
       await this.auditSensitiveRead(c, 'hr.candidate.list.read', null, 'candidate_profile', 'hr_candidate');
     }
+    if (kind === 'applications') {
+      await this.auditSensitiveRead(c, 'hr.application.list.read', null, 'application_pipeline', 'hr_application');
+    }
+    if (kind === 'candidateScreenings') {
+      await this.auditSensitiveRead(
+        c,
+        'hr.candidate_screening.list.read',
+        null,
+        'screening_notes',
+        'hr_candidate_screening',
+      );
+    }
     if (HR_CASE_RESOURCE_KINDS.has(kind)) {
       await this.auditSensitiveRead(c, `hr.${meta.resource}.list.read`, null, 'case', `hr_${meta.resource}`);
     }
@@ -993,6 +1010,18 @@ export class HrService {
     if (kind === 'candidates') {
       await this.auditSensitiveRead(c, 'hr.candidate.detail.read', id, 'candidate_profile', 'hr_candidate');
     }
+    if (kind === 'applications') {
+      await this.auditSensitiveRead(c, 'hr.application.detail.read', id, 'application_pipeline', 'hr_application');
+    }
+    if (kind === 'candidateScreenings') {
+      await this.auditSensitiveRead(
+        c,
+        'hr.candidate_screening.detail.read',
+        id,
+        'screening_notes',
+        'hr_candidate_screening',
+      );
+    }
     if (kind !== 'employees') return row;
     const access = await this.employeeFieldAccess(c);
     await this.auditSensitiveRead(
@@ -1044,6 +1073,10 @@ export class HrService {
     if (!fields.length) throw new ValidationError('No fields supplied.');
     await this.authorizeEmployeeFieldWrite(c, kind, fields);
     validateHrCreatePayload(kind, createInput);
+    if (kind === 'candidateScreenings') {
+      createInput.screened_by = c.userId;
+      fields.push('screened_by');
+    }
     if (kind === 'payrollLoans' && !fields.includes('status')) {
       createInput.status = 'PENDING';
       fields.push('status');
@@ -1156,6 +1189,34 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (kind === 'applications') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.application.created',
+              resourceType: 'hr_application',
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { toStatus: String(record.status) },
+            },
+            { requireTransaction: true },
+          );
+        }
+        if (kind === 'candidateScreenings') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.candidate_screening.created',
+              resourceType: 'hr_candidate_screening',
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { changedFields: fields.filter((field) => field !== 'screened_by').join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
           await this.audit.record(
             {
@@ -1190,6 +1251,8 @@ export class HrService {
       kind === 'employees' ||
       kind === 'jobOpenings' ||
       kind === 'candidates' ||
+      kind === 'applications' ||
+      kind === 'candidateScreenings' ||
       HR_ORGANIZATION_RESOURCE_KINDS.has(kind) ||
       HR_CASE_RESOURCE_KINDS.has(kind)
         ? await this.tx.runInTransaction(createRecord)
@@ -1604,6 +1667,37 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (kind === 'applications' && String(existing.status) !== String(q.rows[0].status)) {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.application.status_changed',
+              resourceType: 'hr_application',
+              resourceId: id,
+              outcome: 'success',
+              metadata: {
+                fromStatus: String(existing.status),
+                toStatus: String(q.rows[0].status),
+              },
+            },
+            { requireTransaction: true },
+          );
+        }
+        if (kind === 'candidateScreenings') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.candidate_screening.updated',
+              resourceType: 'hr_candidate_screening',
+              resourceId: id,
+              outcome: 'success',
+              metadata: { changedFields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
           await this.audit.record(
             {
@@ -1638,6 +1732,8 @@ export class HrService {
       kind === 'employees' ||
       kind === 'jobOpenings' ||
       kind === 'candidates' ||
+      kind === 'applications' ||
+      kind === 'candidateScreenings' ||
       HR_ORGANIZATION_RESOURCE_KINDS.has(kind) ||
       HR_CASE_RESOURCE_KINDS.has(kind)
         ? await this.tx.runInTransaction(updateRecord)
@@ -5001,10 +5097,12 @@ export class HrService {
   async onboardingFromOffer(c: HrContext, offerId: string) {
     await this.auth(c, 'onboarding', 'create', true);
     if (!isUuid(offerId)) throw new ValidationError('Invalid offer id.');
-    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
-      const offer = (
-        await client.query(
-          `SELECT o.*, a.candidate_id, a.requisition_id, c.name, c.email, c.phone,
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const offer = (
+          await client.query(
+            `SELECT o.*, a.candidate_id, a.requisition_id, a.status AS application_status,
+                  c.name, c.email, c.phone,
                   rq.department_id, rq.position_id, rq.vacancies, rq.branch_id AS req_branch_id, d.branch_id AS dept_branch_id
              FROM public.hr_job_offers o
              JOIN public.hr_applications a ON a.id=o.application_id AND a.tenant_id=o.tenant_id
@@ -5014,74 +5112,90 @@ export class HrService {
             WHERE o.id=$1 AND o.tenant_id=$2 AND o.status='ACCEPTED'
               AND (rq.branch_id=$3 OR (rq.branch_id IS NULL AND (d.id IS NULL OR d.branch_id IS NULL OR d.branch_id=$3)))
             FOR UPDATE OF o, a`,
-          [offerId, c.tenantId, c.branchId],
-        )
-      ).rows[0];
-      if (!offer) throw new NotFoundError('Accepted offer not found.');
-      const existing = (
-        await client.query(
-          'SELECT * FROM public.hr_applications a WHERE a.id=$1 AND a.tenant_id=$2 AND a.hired_employee_id IS NOT NULL',
-          [offer.application_id, c.tenantId],
-        )
-      ).rows[0];
-      if (existing) throw new ValidationError('Candidate is already converted to an employee.');
-      const hiredCount = Number(
-        (
-          await client.query(
-            'SELECT count(*)::int AS cnt FROM public.hr_applications WHERE tenant_id=$1 AND requisition_id=$2 AND hired_employee_id IS NOT NULL',
-            [c.tenantId, offer.requisition_id],
+            [offerId, c.tenantId, c.branchId],
           )
-        ).rows[0].cnt,
-      );
-      if (offer.vacancies && hiredCount >= Number(offer.vacancies)) {
-        throw new ValidationError('Requisition vacancy capacity has already been filled.');
-      }
-      const branchId = offer.req_branch_id ?? offer.dept_branch_id ?? c.branchId;
-      const empNo = await this.allocateOrAdvanceEmployeeNumber(client, c.tenantId, undefined);
-      const employee = (
+        ).rows[0];
+        if (!offer) throw new NotFoundError('Accepted offer not found.');
+        const existing = (
+          await client.query(
+            'SELECT * FROM public.hr_applications a WHERE a.id=$1 AND a.tenant_id=$2 AND a.hired_employee_id IS NOT NULL',
+            [offer.application_id, c.tenantId],
+          )
+        ).rows[0];
+        if (existing) throw new ValidationError('Candidate is already converted to an employee.');
+        const hiredCount = Number(
+          (
+            await client.query(
+              'SELECT count(*)::int AS cnt FROM public.hr_applications WHERE tenant_id=$1 AND requisition_id=$2 AND hired_employee_id IS NOT NULL',
+              [c.tenantId, offer.requisition_id],
+            )
+          ).rows[0].cnt,
+        );
+        if (offer.vacancies && hiredCount >= Number(offer.vacancies)) {
+          throw new ValidationError('Requisition vacancy capacity has already been filled.');
+        }
+        const branchId = offer.req_branch_id ?? offer.dept_branch_id ?? c.branchId;
+        const empNo = await this.allocateOrAdvanceEmployeeNumber(client, c.tenantId, undefined);
+        const employee = (
+          await client.query(
+            "INSERT INTO public.hr_employees(id,tenant_id,branch_id,department_id,position_id,employee_no,first_name,last_name,personal_email,phone,joining_date,employment_status,employment_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'ACTIVE','PERMANENT') RETURNING *",
+            [
+              uuidV7(),
+              c.tenantId,
+              branchId,
+              offer.department_id ?? null,
+              offer.position_id ?? null,
+              empNo,
+              assertNonEmptyText(String(offer.name).split(' ')[0], 'Candidate first name'),
+              String(offer.name).split(' ').slice(1).join(' ') || null,
+              offer.email,
+              offer.phone,
+              offer.joining_date ?? new Date().toISOString().slice(0, 10),
+            ],
+          )
+        ).rows[0];
         await client.query(
-          "INSERT INTO public.hr_employees(id,tenant_id,branch_id,department_id,position_id,employee_no,first_name,last_name,personal_email,phone,joining_date,employment_status,employment_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'ACTIVE','PERMANENT') RETURNING *",
+          "UPDATE public.hr_applications SET status='HIRED',hired_employee_id=$1 WHERE id=$2 AND tenant_id=$3",
+          [employee.id, offer.application_id, c.tenantId],
+        );
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.application.status_changed',
+            resourceType: 'hr_application',
+            resourceId: offer.application_id,
+            outcome: 'success',
+            metadata: {
+              fromStatus: String(offer.application_status),
+              toStatus: 'HIRED',
+            },
+          },
+          { requireTransaction: true },
+        );
+        const onboarding = (
+          await client.query(
+            "INSERT INTO public.hr_onboarding_records(id,tenant_id,employee_id,checklist,status,started_on) VALUES($1,$2,$3,'[]','OPEN',CURRENT_DATE) RETURNING *",
+            [uuidV7(), c.tenantId, employee.id],
+          )
+        ).rows[0];
+        await client.query(
+          "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,new_value,created_by) VALUES($1,$2,$3,$4,'JOIN',$5,$6)",
           [
             uuidV7(),
             c.tenantId,
-            branchId,
-            offer.department_id ?? null,
-            offer.position_id ?? null,
-            empNo,
-            assertNonEmptyText(String(offer.name).split(' ')[0], 'Candidate first name'),
-            String(offer.name).split(' ').slice(1).join(' ') || null,
-            offer.email,
-            offer.phone,
+            employee.id,
             offer.joining_date ?? new Date().toISOString().slice(0, 10),
+            JSON.stringify({ source: 'RECRUITMENT', offerId }),
+            c.userId,
           ],
-        )
-      ).rows[0];
-      await client.query(
-        "UPDATE public.hr_applications SET status='HIRED',hired_employee_id=$1 WHERE id=$2 AND tenant_id=$3",
-        [employee.id, offer.application_id, c.tenantId],
-      );
-      const onboarding = (
-        await client.query(
-          "INSERT INTO public.hr_onboarding_records(id,tenant_id,employee_id,checklist,status,started_on) VALUES($1,$2,$3,'[]','OPEN',CURRENT_DATE) RETURNING *",
-          [uuidV7(), c.tenantId, employee.id],
-        )
-      ).rows[0];
-      await client.query(
-        "INSERT INTO public.hr_employment_history(id,tenant_id,employee_id,effective_from,action,new_value,created_by) VALUES($1,$2,$3,$4,'JOIN',$5,$6)",
-        [
-          uuidV7(),
-          c.tenantId,
-          employee.id,
-          offer.joining_date ?? new Date().toISOString().slice(0, 10),
-          JSON.stringify({ source: 'RECRUITMENT', offerId }),
-          c.userId,
-        ],
-      );
-      return {
-        employee: await this.filterEmployeeRecord(employee, await this.employeeFieldAccess(c)),
-        onboarding,
-      };
-    });
+        );
+        return {
+          employee: await this.filterEmployeeRecord(employee, await this.employeeFieldAccess(c)),
+          onboarding,
+        };
+      }),
+    );
   }
 
   async ess(c: HrContext) {

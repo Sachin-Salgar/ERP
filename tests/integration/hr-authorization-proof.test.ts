@@ -73,6 +73,58 @@ describe('HR Authorization and Branch-Scope Proof', () => {
         })
       ).statusCode,
     ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/candidates',
+          headers: headers(missingToken, value.missing.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: `/api/v1/hr/candidates/${uuidV7()}`,
+          headers: headers(missingToken, value.missing.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: '/api/v1/hr/candidates',
+          headers: headers(missingToken, value.missing.tenantId),
+          payload: { candidate_no: 'NO-ACCESS', name: 'No Access Candidate' },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'GET',
+          url: '/api/v1/hr/candidateScreenings',
+          headers: headers(missingToken, value.missing.tenantId),
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await value.app.inject({
+          method: 'POST',
+          url: '/api/v1/hr/candidateScreenings',
+          headers: headers(missingToken, value.missing.tenantId),
+          payload: {
+            candidate_id: uuidV7(),
+            application_id: uuidV7(),
+            screening_date: '2026-01-01',
+            notes: 'Unauthorized screening',
+          },
+        })
+      ).statusCode,
+    ).toBe(403);
 
     // Create Branch A1 employee and sensitive salary / leave / loan / reimbursement / correction records
     const empA1Res = await value.app.inject({

@@ -215,6 +215,21 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
+**Current continuation and resume point — 2026-12-05:** The older
+HR-ESS-01-first notes below are historical. The ESS profile summary and the
+bounded HR-REC-03/04/05 safeguards are recorded in the later entries; ESS
+document access remains blocked by the missing shared storage binding and
+publication lifecycle. Continue the Section 24.6 order by skipping that blocked
+boundary and proceeding with employee-master work. The current HR-EMP-02 slice
+adds address editing/display under the existing personal-field permission and
+PostgreSQL proof for field-level read/write denial and audit metadata. It
+remains partial: configurable field ownership/change requests and complete
+history are not implemented. Backend CI run
+[47499675441](https://github.com/Sachin-Salgar/ERP/actions/runs/47499675441)
+passed all configured jobs, including PostgreSQL integration and Browser E2E,
+on `77ad1dd9245a0220d3d05255f631949834d601ff`; that run predates the current
+worktree and does not validate these changes.
+
 **Current branch update — 2026-12-04 (D-03 fail-closed implementation and local PostgreSQL verification):**
 No approved tenant-scoped, versioned attendance/payroll policy schema or
 explicit applicable-version input exists. Payroll calculation, validation,
@@ -1981,3 +1996,53 @@ pg_control_system()` on the same administrative connection used for cleanup.
   The HR-ORG-01/02 Browser acceptance extension remains unverified on this
   exact worktree and must not be reported as CI-verified until the isolated
   Backend CI step runs.
+- **HR-ESS-01 profile summary display — 2026-12-05:** The Flutter ESS profile
+  now renders designation, reporting manager, employment type/status, joining
+  date, and date of birth only when that personal field is present in the
+  backend's permission-filtered projection. The focused HR screen suite passed
+  (35 tests), `flutter analyze --no-pub` reported no issues, and Dart format
+  verification passed. No backend, migration, or database change was required.
+  HR-ESS-01 remains PARTIAL because employee document visibility is blocked by
+  the shared storage binding/publication contract; continue with the next
+  independently implementable HR requirement rather than inferring that
+  contract.
+- **HR-REC-03 candidate authorization / HR-REC-04 status history — 2026-12-05:**
+  Candidate list/detail/create are verified to deny actors without HR
+  permissions; candidate read and mutation audit remains in place. No
+  field-category candidate PII matrix is documented, so role-specific
+  redaction remains unresolved. Applications now record initial and changed
+  statuses as tenant-scoped append-only audit events in the mutation
+  transaction. Generic creation cannot set an initial status and generic
+  mutation cannot set `HIRED`; accepted-offer conversion records `HIRED` in
+  the same transaction as employee/onboarding creation. Validation passed:
+  the canonical `newerp_test` lifecycle and authorization proofs (2 files /
+  2 tests), TypeScript typecheck, targeted ESLint, all 35 HR screen tests,
+  Flutter analysis, Dart formatting and `git diff --check`. No schema
+  migration or development-database write was performed. HR-REC-03 remains
+  partial for approved PII field policy, skills/experience and document
+  storage; HR-REC-04 remains partial for non-joining/reopen behavior and
+  Browser acceptance.
+- **HR-REC-05 candidate screening safeguards — 2026-12-05:** Screening
+  attribution now uses the authenticated actor; caller-supplied reviewer,
+  score and status fields are rejected, and screening reads/mutations are
+  audited with mutation events in the same transaction. The canonical
+  `newerp_test` lifecycle and authorization proofs pass (2 files / 2 tests),
+  including permission denial, actor attribution, audit evidence and
+  fail-closed policy fields. No migration was required. Assigned-reviewer
+  authorization remains blocked by the absent reviewer-assignment contract;
+  score/outcome criteria, evidence lifecycle and HR-REC-05 remain partial.
+- **HR-EMP-02 personal-field authorization and address UX — 2026-12-05:**
+  Employee profile address is now displayed and editable only in the existing
+  personal-information panel, which is shown only with
+  `hr.employee.personal.read`; the edit field is included only with
+  `hr.employee.personal.update`. `tests/integration/hr-employee-field-authorization.test.ts`
+  passed against the canonical `newerp_test` harness: an actor without
+  personal-field permissions receives 403 and cannot read the field, while an
+  authorized edit/read succeeds and produces category-only audit metadata.
+  The focused Flutter HR screen suite passed (35 tests), Flutter analysis and
+  Dart format checks passed, and `pnpm exec tsc --noEmit` passed. No migration
+  or development-database write was performed. HR-EMP-02 remains PARTIAL:
+  category-specific ownership/change-request policy, complete field history,
+  and a structured emergency-contact/dependant contract remain incomplete.
+  Continue with the next independently implementable employee-master item;
+  do not infer those contracts.
