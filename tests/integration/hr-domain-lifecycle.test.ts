@@ -854,9 +854,28 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
         job_opening_id: opening.id,
       }),
     ).rejects.toThrow('approved job opening and requisition');
+    const employeeSequenceBeforeConversion = Number(
+      (
+        await value.adminPool.query<{ last_number: string }>(
+          'SELECT last_number::text FROM public.hr_employee_sequences WHERE tenant_id=$1',
+          [tenant.tenantId],
+        )
+      ).rows[0].last_number,
+    );
     await hrService.acceptOffer(ctx, offer.id);
     const onboarded = await hrService.onboardingFromOffer(ctx, offer.id);
     expect(onboarded.employee.branch_id).toBe(tenant.branchId);
+    expect(onboarded.employee.employee_no).toBe(
+      `EMP-${String(employeeSequenceBeforeConversion + 1).padStart(6, '0')}`,
+    );
+    await expect(hrService.onboardingFromOffer(ctx, offer.id)).rejects.toThrow(
+      'Candidate is already converted to an employee.',
+    );
+    const employeeSequenceAfterRetry = await value.adminPool.query<{ last_number: string }>(
+      'SELECT last_number::text FROM public.hr_employee_sequences WHERE tenant_id=$1',
+      [tenant.tenantId],
+    );
+    expect(Number(employeeSequenceAfterRetry.rows[0].last_number)).toBe(employeeSequenceBeforeConversion + 1);
 
     // Payroll rules: loan reduction on close, period close blocks recalculation
     const structure = await hrService.create(ctx, 'salaryStructures', {

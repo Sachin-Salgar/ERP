@@ -892,7 +892,7 @@ Each feature below specifies its purpose, user operations, flow, business rules 
 
 - **Operations:** validate accepted offer; map candidate data; choose joining date/branch/department/position; create employee and onboarding; mark application hired.
 - **Flow:** conversion request → validate offer and mandatory fields → create linked employee/onboarding/JOIN history → mark application hired.
-- **Rules:** idempotent; retries cannot create duplicate employee/onboarding.
+- **Rules:** idempotent; retries cannot create duplicate employee/onboarding. Employee numbers follow the tenant-wide sequence in Section 23.2.
 - **Acceptance:** unaccepted offer rejected; duplicate conversion safely rejected; all references reconcile.
 
 ## 20.5 Onboarding and induction
@@ -2152,6 +2152,45 @@ employee transfer, exit, rejoin and history. The HR organization and employee
 workspace continues to be PARTIALLY IMPLEMENTED; future-effective
 reorganization and transfer processing remains fail-closed until scheduler
 runtime ownership and handler deployment are established.
+
+**HR-EMP-01 / HR-REC-08 employee-number sequence integration — 2026-12-05:**
+Accepted-offer conversion now uses the same tenant-scoped employee-number
+allocator as direct employee creation, within the existing conversion
+transaction. The PostgreSQL lifecycle test verifies that conversion receives
+the next tenant sequence value and a duplicate conversion does not advance the
+sequence. The focused local integration test, backend typecheck and targeted
+lint pass. No migration was required. HR-REC-08 remains PARTIALLY IMPLEMENTED;
+the broader onboarding, recruitment approval and Browser/CI acceptance gaps
+remain.
+
+**HR employee, transfer, and requisition reference selectors — 2026-12-05:**
+Employee and recruitment requisition forms now load department and position
+choices through the existing paginated HR service and display selectors only
+when the authenticated user has the corresponding read permission. Transfer
+forms use the same permission-gated department/position selectors and display
+readable employee names for manager selection; hidden fields preserve their
+current assignments. Optional unselected references are omitted from create
+requests. Focused Flutter widget coverage verifies the selected-reference
+payloads and confirms that organization records are not requested without read
+access; all 32 HR screen tests and `flutter analyze --no-pub` pass. No backend
+or database change was required. HR-EMP-01 and HR-ORG-01/02 remain PARTIALLY
+IMPLEMENTED; broader recruitment/onboarding gaps also remain. This does not
+address the documented future-effective transfer or shared document-storage
+blockers.
+
+**HR-EMP-02 scalar personal information — 2026-12-05:** The employee detail
+screen now displays supported scalar personal fields only with
+`hr.employee.personal.read` and exposes their edit fields only with
+`hr.employee.personal.update`; the backend continues to require
+`hr.employee.update` and independently enforces field-category permissions.
+The editor covers middle/preferred name, date of birth, personal email, and
+phone. Update validation now preserves the existing rule that date of birth
+must precede joining date, including when joining date changes. Focused widget
+tests cover permission gating and updates; the HR validation unit suite,
+backend typecheck, targeted ESLint, Flutter analysis, and all 32 HR screen
+tests pass. Address/emergency-contact JSON fields and dependants remain
+unimplemented because their data shape and supported lifecycle are not defined
+by the current contract; no migration was required.
 
 **HR-SHF-05 / HR-ATT-02 overtime integrity — 2026-12-04:** The
 client-supplied overtime minutes/rate defect is removed. The backend derives

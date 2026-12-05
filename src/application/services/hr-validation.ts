@@ -481,6 +481,19 @@ export function validateHrUpdatePayload(
           ? current.joining_date.toISOString().slice(0, 10)
           : String(current.joining_date ?? '')),
     ).slice(0, 10);
+    const dateOfBirth =
+      input.date_of_birth === undefined
+        ? current.date_of_birth instanceof Date
+          ? current.date_of_birth.toISOString().slice(0, 10)
+          : current.date_of_birth
+        : input.date_of_birth;
+    if (dateOfBirth !== undefined && dateOfBirth !== null) {
+      const dob = assertIsoDate(dateOfBirth, 'Date of birth');
+      const joining = assertIsoDate(joiningDate, 'Joining date');
+      if (dob >= joining) {
+        throw new ValidationError('Date of birth must be before joining date.');
+      }
+    }
     if (input.confirmation_date !== undefined && input.confirmation_date !== null) {
       const conf = assertIsoDate(input.confirmation_date, 'Confirmation date');
       assertDateOrder(joiningDate, conf, 'Confirmation date');

@@ -657,7 +657,7 @@ export class HrService {
     client: PoolClient,
     tenantId: string,
     supplied: unknown,
-  ): Promise<string | null> {
+  ): Promise<string> {
     const normalizedSupplied = typeof supplied === 'string' && supplied.trim() ? supplied.trim() : null;
 
     await client.query(
@@ -4988,7 +4988,7 @@ export class HrService {
         throw new ValidationError('Requisition vacancy capacity has already been filled.');
       }
       const branchId = offer.req_branch_id ?? offer.dept_branch_id ?? c.branchId;
-      const empNo = `EMP-${Date.now()}-${uuidV7().slice(0, 6)}`;
+      const empNo = await this.allocateOrAdvanceEmployeeNumber(client, c.tenantId, undefined);
       const employee = (
         await client.query(
           "INSERT INTO public.hr_employees(id,tenant_id,branch_id,department_id,position_id,employee_no,first_name,last_name,personal_email,phone,joining_date,employment_status,employment_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'ACTIVE','PERMANENT') RETURNING *",

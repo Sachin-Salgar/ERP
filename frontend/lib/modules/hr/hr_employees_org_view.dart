@@ -86,45 +86,72 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
 
   Future<void> _createEmployee() async {
     final today = DateTime.now().toIso8601String().substring(0, 10);
-    final values = await showHrFormDialog(
-      context,
-      title: 'Add Employee',
-      submitLabel: 'Create Employee',
-      fields: [
-        const HrFieldSpec(
-          key: 'employee_no',
-          label: 'Employee No (optional)',
-        ),
-        const HrFieldSpec(
-          key: 'first_name',
-          label: 'First Name',
-          required: true,
-        ),
-        const HrFieldSpec(key: 'last_name', label: 'Last Name'),
-        const HrFieldSpec(key: 'work_email', label: 'Work Email'),
-        const HrFieldSpec(key: 'phone', label: 'Phone'),
-        HrFieldSpec(
-          key: 'joining_date',
-          label: 'Joining Date (YYYY-MM-DD)',
-          required: true,
-          initialValue: today,
-        ),
-        const HrFieldSpec(
-          key: 'employment_type',
-          label: 'Employment Type',
-          initialValue: 'PERMANENT',
-        ),
-        const HrFieldSpec(
-          key: 'employment_status',
-          label: 'Status (ACTIVE / PROBATION)',
-          initialValue: 'ACTIVE',
-        ),
-        const HrFieldSpec(key: 'department_id', label: 'Department ID'),
-        const HrFieldSpec(key: 'position_id', label: 'Position ID'),
-      ],
-    );
-    if (values == null) return;
     try {
+      final referenceOptions = await loadHrReferenceOptions(
+        service: widget.service,
+        auth: widget.auth,
+        references: {
+          'department_id': {
+            'resource': 'departments',
+            'permission': 'hr.department',
+          },
+          'position_id': {'resource': 'positions', 'permission': 'hr.position'},
+        },
+      );
+      if (!mounted) return;
+
+      final values = await showHrFormDialog(
+        context,
+        title: 'Add Employee',
+        submitLabel: 'Create Employee',
+        fields: [
+          const HrFieldSpec(
+            key: 'employee_no',
+            label: 'Employee No (optional)',
+          ),
+          const HrFieldSpec(
+            key: 'first_name',
+            label: 'First Name',
+            required: true,
+          ),
+          const HrFieldSpec(key: 'last_name', label: 'Last Name'),
+          const HrFieldSpec(key: 'work_email', label: 'Work Email'),
+          const HrFieldSpec(key: 'phone', label: 'Phone'),
+          HrFieldSpec(
+            key: 'joining_date',
+            label: 'Joining Date (YYYY-MM-DD)',
+            required: true,
+            initialValue: today,
+          ),
+          const HrFieldSpec(
+            key: 'employment_type',
+            label: 'Employment Type',
+            initialValue: 'PERMANENT',
+          ),
+          const HrFieldSpec(
+            key: 'employment_status',
+            label: 'Status (ACTIVE / PROBATION)',
+            initialValue: 'ACTIVE',
+          ),
+          if (referenceOptions.containsKey('department_id'))
+            HrFieldSpec(
+              key: 'department_id',
+              label: 'Department',
+              options: referenceOptions['department_id'],
+            ),
+          if (referenceOptions.containsKey('position_id'))
+            HrFieldSpec(
+              key: 'position_id',
+              label: 'Position',
+              options: referenceOptions['position_id'],
+            ),
+        ],
+      );
+      if (values == null) return;
+      values.removeWhere(
+        (key, value) =>
+            (key == 'department_id' || key == 'position_id') && value.isEmpty,
+      );
       await widget.service.createEmployee(values);
       if (mounted) showHrSnackBar(context, 'Employee created');
     } catch (e) {
@@ -165,49 +192,12 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
         addReference('position_id', 'positions', 'hr.position');
     }
 
-    final options = <String, List<HrSelectOption>>{};
-    for (final entry in references.entries) {
-      final resource = entry.value['resource']!;
-      final permission = entry.value['permission']!;
-      if (!widget.auth.hasPermission('$permission.read')) continue;
-
-      await widget.service.loadAllRecords(resource);
-      if (widget.service.error case final error?) {
-        throw StateError(error);
-      }
-
-      final rows = widget.service.data[resource] ?? const [];
-      final resourceOptions = <HrSelectOption>[];
-      for (final row in rows) {
-        final id = row['id']?.toString();
-        if (id == null || id.isEmpty || id == record?['id']?.toString()) {
-          continue;
-        }
-        final code = row['code']?.toString();
-        final name = (row['name'] ?? row['title'])?.toString();
-        final label = [
-          name,
-          if (code != null && code.isNotEmpty) code,
-        ].whereType<String>().where((value) => value.isNotEmpty).join(' — ');
-        resourceOptions.add(
-          HrSelectOption(value: id, label: label.isEmpty ? id : label),
-        );
-      }
-
-      final currentValue = record?[entry.key]?.toString();
-      if (currentValue != null &&
-          currentValue.isNotEmpty &&
-          !resourceOptions.any((option) => option.value == currentValue)) {
-        resourceOptions.add(
-          HrSelectOption(
-            value: currentValue,
-            label: 'Current value ($currentValue)',
-          ),
-        );
-      }
-      options[entry.key] = resourceOptions;
-    }
-    return options;
+    return loadHrReferenceOptions(
+      service: widget.service,
+      auth: widget.auth,
+      references: references,
+      record: record,
+    );
   }
 
   Future<List<HrFieldSpec>> _organizationFields({

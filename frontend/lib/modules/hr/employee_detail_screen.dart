@@ -86,6 +86,8 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
   Future<void> _editProfile() async {
     final emp = employee;
     if (emp == null) return;
+    final canUpdatePersonal = auth.hasPermission('hr.employee.personal.update');
+    final dateOfBirth = emp['date_of_birth']?.toString();
     final values = await showHrFormDialog(
       context,
       title: 'Edit Employee Profile',
@@ -106,11 +108,36 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
           label: 'Work Email',
           initialValue: emp['work_email']?.toString(),
         ),
-        HrFieldSpec(
-          key: 'phone',
-          label: 'Phone',
-          initialValue: emp['phone']?.toString(),
-        ),
+        if (canUpdatePersonal) ...[
+          HrFieldSpec(
+            key: 'middle_name',
+            label: 'Middle Name',
+            initialValue: emp['middle_name']?.toString(),
+          ),
+          HrFieldSpec(
+            key: 'preferred_name',
+            label: 'Preferred Name',
+            initialValue: emp['preferred_name']?.toString(),
+          ),
+          HrFieldSpec(
+            key: 'date_of_birth',
+            label: 'Date of Birth (YYYY-MM-DD)',
+            hint: 'YYYY-MM-DD',
+            initialValue: dateOfBirth == null || dateOfBirth.length < 10
+                ? dateOfBirth
+                : dateOfBirth.substring(0, 10),
+          ),
+          HrFieldSpec(
+            key: 'personal_email',
+            label: 'Personal Email',
+            initialValue: emp['personal_email']?.toString(),
+          ),
+          HrFieldSpec(
+            key: 'phone',
+            label: 'Phone',
+            initialValue: emp['phone']?.toString(),
+          ),
+        ],
         HrFieldSpec(
           key: 'employment_type',
           label: 'Employment Type',
@@ -164,31 +191,73 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
   }
 
   Future<void> _transfer() async {
+    final emp = employee;
+    if (emp == null) return;
     final today = DateTime.now().toIso8601String().substring(0, 10);
+    late final Map<String, List<HrSelectOption>> referenceOptions;
+    try {
+      referenceOptions = await loadHrReferenceOptions(
+        service: service,
+        auth: auth,
+        references: {
+          'departmentId': {
+            'resource': 'departments',
+            'permission': 'hr.department',
+          },
+          'positionId': {'resource': 'positions', 'permission': 'hr.position'},
+          'managerEmployeeId': {
+            'resource': 'employees',
+            'permission': 'hr.employee',
+          },
+        },
+        record: {
+          'id': widget.employeeId,
+          'departmentId': emp['department_id'],
+          'positionId': emp['position_id'],
+          'managerEmployeeId': emp['manager_employee_id'],
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+
     final values = await showHrFormDialog(
       context,
       title: 'Transfer Employee',
       fields: [
-        HrFieldSpec(
-          key: 'departmentId',
-          label: 'Target Department ID',
-          initialValue: employee?['department_id']?.toString(),
-        ),
-        HrFieldSpec(
-          key: 'positionId',
-          label: 'Target Position ID',
-          initialValue: employee?['position_id']?.toString(),
-        ),
-        HrFieldSpec(
-          key: 'managerEmployeeId',
-          label: 'Reporting Manager Employee ID',
-          initialValue: employee?['manager_employee_id']?.toString(),
-          hint: 'Leave blank to remove the reporting manager.',
-        ),
+        if (referenceOptions.containsKey('departmentId'))
+          HrFieldSpec(
+            key: 'departmentId',
+            label: 'Target Department',
+            initialValue: emp['department_id']?.toString(),
+            options: referenceOptions['departmentId'],
+          ),
+        if (referenceOptions.containsKey('positionId'))
+          HrFieldSpec(
+            key: 'positionId',
+            label: 'Target Position',
+            initialValue: emp['position_id']?.toString(),
+            options: referenceOptions['positionId'],
+          ),
+        if (referenceOptions.containsKey('managerEmployeeId'))
+          HrFieldSpec(
+            key: 'managerEmployeeId',
+            label: 'Reporting Manager',
+            initialValue: emp['manager_employee_id']?.toString(),
+            options: referenceOptions['managerEmployeeId'],
+          ),
         HrFieldSpec(
           key: 'grade',
           label: 'New Grade',
-          initialValue: employee?['grade']?.toString(),
+          initialValue: emp['grade']?.toString(),
         ),
         HrFieldSpec(
           key: 'effectiveDate',
@@ -204,9 +273,13 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
     await _runAction(
       () => service.transferEmployee(
         widget.employeeId,
-        departmentId: values['departmentId'],
-        positionId: values['positionId'],
-        managerEmployeeId: values['managerEmployeeId'] ?? '',
+        departmentId:
+            values['departmentId'] ?? emp['department_id']?.toString(),
+        positionId: values['positionId'] ?? emp['position_id']?.toString(),
+        managerEmployeeId:
+            values['managerEmployeeId'] ??
+            emp['manager_employee_id']?.toString() ??
+            '',
         grade: values['grade'],
         effectiveDate: values['effectiveDate']!,
         reason: values['reason'],
@@ -575,6 +648,54 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (auth.hasPermission('hr.employee.personal.read')) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Personal & Contact Information',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        for (final entry in const [
+                          ('Middle Name', 'middle_name'),
+                          ('Preferred Name', 'preferred_name'),
+                          ('Date of Birth', 'date_of_birth'),
+                          ('Personal Email', 'personal_email'),
+                          ('Phone', 'phone'),
+                        ])
+                          if (emp[entry.$2] != null &&
+                              emp[entry.$2].toString().trim().isNotEmpty)
+                            ListTile(
+                              dense: true,
+                              title: Text(entry.$1),
+                              subtitle: Text(
+                                entry.$2 == 'date_of_birth'
+                                    ? emp[entry.$2].toString().split('T').first
+                                    : emp[entry.$2].toString(),
+                              ),
+                            ),
+                        if ([
+                          'middle_name',
+                          'preferred_name',
+                          'date_of_birth',
+                          'personal_email',
+                          'phone',
+                        ].every(
+                          (key) =>
+                              emp[key] == null ||
+                              emp[key].toString().trim().isEmpty,
+                        ))
+                          const Text('No personal information recorded.'),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               _sectionCard(
                 context,
                 title: 'Employment History',

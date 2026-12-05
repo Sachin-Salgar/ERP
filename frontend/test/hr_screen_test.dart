@@ -1132,6 +1132,89 @@ void main() {
     expect(find.text('New Record'), findsOneWidget);
   });
 
+  testWidgets('requisition creation selects readable department and position', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? createdBody;
+    await _registerHr(
+      permissions: const [
+        'hr.recruitment_requisition.read',
+        'hr.recruitment_requisition.create',
+        'hr.department.read',
+        'hr.position.read',
+      ],
+      client: MockClient((request) async {
+        if (request.method == 'POST') {
+          createdBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'record': {'id': 'requisition-new'},
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/hr/departments') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {'id': 'dept-1', 'name': 'Engineering', 'code': 'ENG'},
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/hr/positions') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {'id': 'position-1', 'title': 'Engineer', 'code': 'ENG-1'},
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.recruitment),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Record'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Department'), findsOneWidget);
+    expect(find.text('Position'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Engineering — ENG'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Engineer — ENG-1'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'REQ-001');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Engineer');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(createdBody?['department_id'], 'dept-1');
+    expect(createdBody?['position_id'], 'position-1');
+  });
+
   testWidgets('corrected interview score submits after validation failure', (
     tester,
   ) async {
@@ -1433,6 +1516,106 @@ void main() {
     expect(posted, isTrue);
   });
 
+  testWidgets('employee creation selects readable department and position', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? createdBody;
+    await _registerHr(
+      permissions: const [
+        'hr.employee.read',
+        'hr.employee.create',
+        'hr.department.read',
+        'hr.position.read',
+      ],
+      client: MockClient((request) async {
+        if (request.method == 'POST') {
+          createdBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'record': {'id': 'emp-new', 'employee_no': 'EMP-002'},
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/hr/departments') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {'id': 'dept-1', 'name': 'Engineering', 'code': 'ENG'},
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/hr/positions') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {'id': 'position-1', 'title': 'Engineer', 'code': 'ENG-1'},
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: HrScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add Employee'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Department'), findsOneWidget);
+    expect(find.text('Position'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Engineering — ENG'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(1), 'Bob');
+    await tester.ensureVisible(find.text('Create Employee'));
+    await tester.tap(find.text('Create Employee'));
+    await tester.pumpAndSettle();
+
+    expect(createdBody?['department_id'], 'dept-1');
+    expect(createdBody?.containsKey('position_id'), isFalse);
+  });
+
+  testWidgets(
+    'employee creation does not load organization data without read access',
+    (tester) async {
+      var organizationReadRequested = false;
+      await _registerHr(
+        permissions: const ['hr.employee.read', 'hr.employee.create'],
+        client: MockClient((request) async {
+          if (request.url.path == '/api/v1/hr/departments' ||
+              request.url.path == '/api/v1/hr/positions') {
+            organizationReadRequested = true;
+          }
+          return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+        }),
+      );
+
+      await tester.pumpWidget(const MaterialApp(home: HrScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Employee'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Department'), findsNothing);
+      expect(find.text('Position'), findsNothing);
+      expect(organizationReadRequested, isFalse);
+    },
+  );
+
   testWidgets('renders employee detail screen with lifecycle actions', (
     tester,
   ) async {
@@ -1443,6 +1626,13 @@ void main() {
 
     Map<String, dynamic>? transferBody;
     await _registerHr(
+      permissions: const [
+        'hr.employee.read',
+        'hr.employee.update',
+        'hr.employee.grant_access',
+        'hr.department.read',
+        'hr.position.read',
+      ],
       client: MockClient((request) async {
         if (request.url.path == '/api/v1/hr/employees/emp-1') {
           return http.Response(
@@ -1452,6 +1642,8 @@ void main() {
                 'employee_no': 'EMP-001',
                 'first_name': 'Alice',
                 'last_name': 'Walker',
+                'department_id': 'dept-1',
+                'position_id': 'position-1',
                 'manager_employee_id': 'manager-1',
                 'employment_status': 'PROBATION',
                 'joining_date': '2026-04-01',
@@ -1462,6 +1654,43 @@ void main() {
         }
         if (request.url.path == '/api/v1/hr/employees/emp-1/transfer') {
           transferBody = jsonDecode(request.body) as Map<String, dynamic>;
+        }
+        if (request.url.path == '/api/v1/hr/departments') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {'id': 'dept-1', 'name': 'Engineering', 'code': 'ENG'},
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/hr/positions') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {'id': 'position-1', 'title': 'Engineer', 'code': 'ENG-1'},
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/hr/employees') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 'manager-1',
+                  'first_name': 'Morgan',
+                  'last_name': 'Manager',
+                },
+              ],
+              'total': 1,
+            }),
+            200,
+          );
         }
         return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
       }),
@@ -1479,7 +1708,12 @@ void main() {
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Transfer'));
     await tester.pumpAndSettle();
-    expect(find.text('Reporting Manager Employee ID'), findsOneWidget);
+    expect(find.text('Target Department'), findsOneWidget);
+    expect(find.text('Target Position'), findsOneWidget);
+    expect(find.text('Reporting Manager'), findsOneWidget);
+    expect(find.text('Engineering — ENG'), findsOneWidget);
+    expect(find.text('Engineer — ENG-1'), findsOneWidget);
+    expect(find.text('Morgan Manager'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byType(AlertDialog),
@@ -1487,8 +1721,200 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(transferBody?['departmentId'], 'dept-1');
+    expect(transferBody?['positionId'], 'position-1');
     expect(transferBody?['managerEmployeeId'], 'manager-1');
   });
+
+  testWidgets('transfer preserves org assignments without org read access', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? transferBody;
+    var organizationReadRequested = false;
+    await _registerHr(
+      permissions: const ['hr.employee.read', 'hr.employee.update'],
+      client: MockClient((request) async {
+        if (request.url.path == '/api/v1/hr/employees/emp-1') {
+          return http.Response(
+            jsonEncode({
+              'record': {
+                'id': 'emp-1',
+                'employee_no': 'EMP-001',
+                'first_name': 'Alice',
+                'last_name': 'Walker',
+                'department_id': 'dept-1',
+                'position_id': 'position-1',
+                'manager_employee_id': 'manager-1',
+                'employment_status': 'ACTIVE',
+                'joining_date': '2020-04-01',
+              },
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/hr/employees/emp-1/transfer') {
+          transferBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'employee': {}}), 200);
+        }
+        if (request.url.path == '/api/v1/hr/departments' ||
+            request.url.path == '/api/v1/hr/positions') {
+          organizationReadRequested = true;
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(home: EmployeeDetailScreen(employeeId: 'emp-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Transfer'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Target Department'), findsNothing);
+    expect(find.text('Target Position'), findsNothing);
+    expect(find.text('Reporting Manager'), findsOneWidget);
+    expect(organizationReadRequested, isFalse);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Transfer'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(transferBody?['departmentId'], 'dept-1');
+    expect(transferBody?['positionId'], 'position-1');
+    expect(transferBody?['managerEmployeeId'], 'manager-1');
+  });
+
+  testWidgets('employee personal fields require personal update permission', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? updateBody;
+    await _registerHr(
+      permissions: const ['hr.employee.read', 'hr.employee.update'],
+      client: MockClient((request) async {
+        if (request.url.path == '/api/v1/hr/employees/emp-1') {
+          if (request.method == 'PATCH') {
+            updateBody = jsonDecode(request.body) as Map<String, dynamic>;
+          }
+          return http.Response(
+            jsonEncode({
+              'record': {
+                'id': 'emp-1',
+                'employee_no': 'EMP-001',
+                'first_name': 'Alice',
+                'last_name': 'Walker',
+                'work_email': 'alice@example.com',
+                'employment_status': 'ACTIVE',
+                'joining_date': '2020-04-01',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(home: EmployeeDetailScreen(employeeId: 'emp-1')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Personal & Contact Information'), findsNothing);
+    await tester.tap(find.text('Edit Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phone'), findsNothing);
+    expect(find.text('Preferred Name'), findsNothing);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(updateBody?.containsKey('phone'), isFalse);
+    expect(updateBody?.containsKey('personal_email'), isFalse);
+  });
+
+  testWidgets(
+    'employee personal fields render and update with explicit access',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Map<String, dynamic>? updateBody;
+      await _registerHr(
+        permissions: const [
+          'hr.employee.read',
+          'hr.employee.update',
+          'hr.employee.personal.read',
+          'hr.employee.personal.update',
+        ],
+        client: MockClient((request) async {
+          if (request.url.path == '/api/v1/hr/employees/emp-1') {
+            if (request.method == 'PATCH') {
+              updateBody = jsonDecode(request.body) as Map<String, dynamic>;
+            }
+            return http.Response(
+              jsonEncode({
+                'record': {
+                  'id': 'emp-1',
+                  'employee_no': 'EMP-001',
+                  'first_name': 'Alice',
+                  'last_name': 'Walker',
+                  'work_email': 'alice@example.com',
+                  'middle_name': 'M',
+                  'preferred_name': 'Allie',
+                  'date_of_birth': '1985-04-01T00:00:00.000Z',
+                  'personal_email': 'allie@example.com',
+                  'phone': '555-0100',
+                  'employment_status': 'ACTIVE',
+                  'joining_date': '2020-04-01',
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+        }),
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(home: EmployeeDetailScreen(employeeId: 'emp-1')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Personal & Contact Information'), findsOneWidget);
+      expect(find.text('Allie'), findsOneWidget);
+      expect(find.text('1985-04-01'), findsOneWidget);
+
+      await tester.tap(find.text('Edit Profile'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Preferred Name'),
+        'Alicia',
+      );
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(updateBody?['preferred_name'], 'Alicia');
+      expect(updateBody?['date_of_birth'], '1985-04-01');
+      expect(updateBody?['personal_email'], 'allie@example.com');
+    },
+  );
 
   testWidgets('exposes HR domain routes in AppRoutes', (tester) async {
     expect(AppRoutes.routePermissions['/hr'], 'hr.employee.read');

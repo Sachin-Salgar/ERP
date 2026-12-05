@@ -65,26 +65,64 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
 
   Future<void> _createCurrent() async {
     if (_section == 'requisitions') {
+      late final Map<String, List<HrSelectOption>> referenceOptions;
+      try {
+        referenceOptions = await loadHrReferenceOptions(
+          service: widget.service,
+          auth: widget.auth,
+          references: {
+            'department_id': {
+              'resource': 'departments',
+              'permission': 'hr.department',
+            },
+            'position_id': {
+              'resource': 'positions',
+              'permission': 'hr.position',
+            },
+          },
+        );
+      } catch (e) {
+        if (mounted) {
+          showHrSnackBar(
+            context,
+            e.toString().replaceFirst('Exception: ', ''),
+            isError: true,
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+
       final values = await showHrFormDialog(
         context,
         title: 'Create Recruitment Requisition',
-        fields: const [
-          HrFieldSpec(
+        fields: [
+          const HrFieldSpec(
             key: 'requisition_no',
             label: 'Requisition No',
             required: true,
           ),
-          HrFieldSpec(key: 'title', label: 'Title', required: true),
-          HrFieldSpec(key: 'department_id', label: 'Department ID'),
-          HrFieldSpec(key: 'position_id', label: 'Position ID'),
-          HrFieldSpec(
+          const HrFieldSpec(key: 'title', label: 'Title', required: true),
+          if (referenceOptions.containsKey('department_id'))
+            HrFieldSpec(
+              key: 'department_id',
+              label: 'Department',
+              options: referenceOptions['department_id'],
+            ),
+          if (referenceOptions.containsKey('position_id'))
+            HrFieldSpec(
+              key: 'position_id',
+              label: 'Position',
+              options: referenceOptions['position_id'],
+            ),
+          const HrFieldSpec(
             key: 'vacancies',
             label: 'Vacancies',
             required: true,
             initialValue: '1',
             numberKind: HrNumberFieldKind.integer,
           ),
-          HrFieldSpec(
+          const HrFieldSpec(
             key: 'justification',
             label: 'Justification',
             multiline: true,
@@ -92,6 +130,10 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
         ],
       );
       if (values == null) return;
+      values.removeWhere(
+        (key, value) =>
+            (key == 'department_id' || key == 'position_id') && value.isEmpty,
+      );
       await _run(
         () => widget.service.create('requisitions', {
           ...values,

@@ -52,6 +52,41 @@ describe('HR domain validation rules', () => {
     ).toThrow('Work email must be a valid email address');
   });
 
+  it('keeps employee date of birth before joining date on updates', () => {
+    const employeeId = uuidV7();
+    const current = {
+      joining_date: '2026-05-01',
+      date_of_birth: '1980-01-01',
+    };
+
+    expect(() =>
+      validateHrUpdatePayload(
+        'employees',
+        current,
+        { date_of_birth: '2026-05-01' },
+        employeeId,
+      ),
+    ).toThrow('Date of birth must be before joining date');
+
+    expect(() =>
+      validateHrUpdatePayload(
+        'employees',
+        current,
+        { date_of_birth: '1980-01-01' },
+        employeeId,
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      validateHrUpdatePayload(
+        'employees',
+        current,
+        { joining_date: '1979-01-01' },
+        employeeId,
+      ),
+    ).toThrow('Date of birth must be before joining date');
+  });
+
   it('enforces employee status transitions, self-reporting guard, and finalized attendance lock', () => {
     const empId = uuidV7();
     expect(() =>

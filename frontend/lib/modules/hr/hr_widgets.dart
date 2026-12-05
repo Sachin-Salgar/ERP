@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/auth/auth_service.dart';
+import 'hr_service.dart';
+
 class HrStatusBadge extends StatelessWidget {
   final String status;
 
@@ -157,6 +160,59 @@ class HrFieldSpec {
     this.numberKind,
     this.options,
   });
+}
+
+Future<Map<String, List<HrSelectOption>>> loadHrReferenceOptions({
+  required AuthService auth,
+  required HrService service,
+  required Map<String, Map<String, String>> references,
+  Map<String, dynamic>? record,
+}) async {
+  final options = <String, List<HrSelectOption>>{};
+  for (final entry in references.entries) {
+    final resource = entry.value['resource']!;
+    final permission = entry.value['permission']!;
+    if (!auth.hasPermission('$permission.read')) continue;
+
+    await service.loadAllRecords(resource);
+    if (service.error case final error?) {
+      throw StateError(error);
+    }
+
+    final rows = service.data[resource] ?? const [];
+    final resourceOptions = <HrSelectOption>[];
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty || id == record?['id']?.toString()) {
+        continue;
+      }
+      final code = row['code']?.toString();
+      final name =
+          (row['name'] ?? row['title'])?.toString() ??
+          (resource == 'employees' ? hrDisplayName(row) : null);
+      final label = [
+        name,
+        if (code != null && code.isNotEmpty) code,
+      ].whereType<String>().where((value) => value.isNotEmpty).join(' — ');
+      resourceOptions.add(
+        HrSelectOption(value: id, label: label.isEmpty ? id : label),
+      );
+    }
+
+    final currentValue = record?[entry.key]?.toString();
+    if (currentValue != null &&
+        currentValue.isNotEmpty &&
+        !resourceOptions.any((option) => option.value == currentValue)) {
+      resourceOptions.add(
+        HrSelectOption(
+          value: currentValue,
+          label: 'Current value ($currentValue)',
+        ),
+      );
+    }
+    options[entry.key] = resourceOptions;
+  }
+  return options;
 }
 
 Future<Map<String, String>?> showHrFormDialog(

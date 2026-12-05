@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-04 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle)
+**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -1815,3 +1815,34 @@ pg_control_system()` on the same administrative connection used for cleanup.
   the dedicated export permission and was verified by the authorized
   `newerp_test` audit atomicity/export integration suite. Retention/privacy
   policy and complete sensitive-category coverage remain incomplete.
+- **HR-EMP-01 / HR-REC-08 employee-number sequence integration — 2026-12-05:**
+  Accepted-offer conversion now uses the same tenant-locked employee-number
+  allocator as direct employee creation. The focused
+  `tests/integration/hr-domain-lifecycle.test.ts` regression verifies the next
+  tenant sequence value and that duplicate conversion does not advance it.
+  The local PostgreSQL integration test (1 file / 1 test), backend typecheck,
+  and targeted ESLint passed. No migration was required. Recruitment and
+  onboarding remain PARTIALLY IMPLEMENTED; Browser/CI validation for this
+  exact worktree change is pending.
+- **HR employee, transfer, and requisition reference selectors — 2026-12-05:**
+  Employee and requisition creation now use department and position selectors
+  populated through the existing paginated service only when the corresponding
+  read permission is present. Transfer uses permission-gated department,
+  position, and manager selectors, preserving current assignments when a field
+  is unavailable. Empty optional references are omitted from create requests.
+  The focused Flutter HR screen suite passes (32 tests),
+  `flutter analyze --no-pub` reports no issues, and Dart formatting passes. No
+  database or backend change was required. Continue the existing organization
+  and employee-master roadmap work; future-effective transfers and HR-ESS
+  document access retain their documented blockers.
+- **HR-EMP-02 scalar personal information — 2026-12-05:** The employee detail
+  screen displays supported scalar personal fields only with
+  `hr.employee.personal.read` and offers edits only with
+  `hr.employee.personal.update`; the backend independently enforces both
+  employee-update and field-category permissions. Update validation now keeps
+  date of birth before joining date when either value changes. Address and
+  emergency-contact JSON shapes and dependant lifecycle remain undefined and
+  were not invented. Validation passed: 32 Flutter HR screen tests,
+  `flutter analyze --no-pub`, the 10-test
+  `tests/unit/hr-domain-validation.test.ts`, TypeScript typecheck, targeted
+  ESLint, and Dart format check. No database or migration change was required.
