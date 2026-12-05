@@ -163,6 +163,11 @@ describe('HR ESS authorization proof', () => {
     );
     await value.adminPool.query(
       `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
+       SELECT $1,$2,id FROM permissions WHERE permission_key='ess.profile.personal.read'`,
+      [tenant.tenantId, userBId],
+    );
+    await value.adminPool.query(
+      `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
        SELECT $1,$2,id FROM permissions WHERE permission_key='hr.manager_employee.read'`,
       [tenant.tenantId, managerUserId],
     );
@@ -179,6 +184,11 @@ describe('HR ESS authorization proof', () => {
         tenant.tenantId,
         employeeAId,
       ],
+    );
+    await value.adminPool.query(
+      `UPDATE hr_employees SET date_of_birth='1990-02-03'
+        WHERE tenant_id=$1 AND id=$2`,
+      [tenant.tenantId, employeeBId],
     );
     await value.adminPool.query(
       `UPDATE hr_employees
@@ -1208,6 +1218,7 @@ describe('HR ESS authorization proof', () => {
       headers: headers(tokenB, tenant.tenantId),
     });
     expect(profileWithoutAttendancePermission.statusCode).toBe(200);
+    expect(profileWithoutAttendancePermission.json().employee.date_of_birth).toBe('1990-02-03');
     expect(profileWithoutAttendancePermission.json()).not.toHaveProperty('shifts');
     expect(profileWithoutAttendancePermission.json()).not.toHaveProperty('leaveHistory');
     expect(profileWithoutAttendancePermission.json()).not.toHaveProperty('attendance');

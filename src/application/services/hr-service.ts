@@ -5099,7 +5099,7 @@ export class HrService {
     const result = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const employeeId = await this.ownEmployeeId(c, client);
       const personalColumns = personal
-        ? ',e.middle_name,e.preferred_name,e.gender,e.date_of_birth,e.personal_email,e.phone,e.address,e.emergency_contacts'
+        ? ',e.middle_name,e.preferred_name,e.gender,e.date_of_birth::text AS date_of_birth,e.personal_email,e.phone,e.address,e.emergency_contacts'
         : '';
       const sensitiveColumns = `${bank ? ',e.bank_details' : ''}${government ? ',e.statutory_details' : ''}`;
       const employee = (
