@@ -1859,10 +1859,12 @@ pg_control_system()` on the same administrative connection used for cleanup.
   creation now rejects non-approved requisitions and locks the tenant-scoped
   parent row during the transaction. The Flutter form requires requisition
   read permission and offers only approved records from the current authorized
-  scope. The authorized canonical `newerp_test` lifecycle test passed (1 file,
-  1 test); all 33 Flutter HR screen tests, Flutter analysis, Dart formatting,
-  backend typecheck, and targeted ESLint passed. No migration was required.
-  Opening publication/approval lifecycle and Browser/CI acceptance remain
-  incomplete. Continue with unblocked organization/employee-master work;
-  preserve the documented grade, headcount, future-effective transfer, and
-  shared document-storage blockers.
+  scope and exposes the existing description column. The authorized canonical
+  `newerp_test` lifecycle test passed (1 file, 1 test); all 33 Flutter HR
+  screen tests, Flutter analysis, Dart formatting, backend typecheck, and
+  targeted ESLint passed. No migration was required. Requirements, location,
+  and publication-channel columns are absent and remain blocked pending an
+  explicit data contract. Opening publication/approval lifecycle and Browser/
+  CI acceptance remain incomplete. Continue with unblocked organization/
+  employee-master work; preserve the documented grade, headcount,
+  future-effective transfer, and shared document-storage blockers.

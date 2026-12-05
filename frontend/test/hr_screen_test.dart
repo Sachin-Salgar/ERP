@@ -1285,11 +1285,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'OPEN-001');
     await tester.enterText(find.byType(TextFormField).at(1), 'QA Engineer');
+    await tester.enterText(
+      find.byType(TextFormField).at(2),
+      'Build quality automation.',
+    );
     await tester.ensureVisible(find.text('Save'));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(createdBody?['requisition_id'], 'requisition-approved');
+    expect(createdBody?['description'], 'Build quality automation.');
   });
 
   testWidgets('corrected interview score submits after validation failure', (

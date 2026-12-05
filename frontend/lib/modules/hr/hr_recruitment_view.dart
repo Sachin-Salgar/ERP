@@ -206,6 +206,11 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
             required: true,
           ),
           const HrFieldSpec(key: 'title', label: 'Title', required: true),
+          const HrFieldSpec(
+            key: 'description',
+            label: 'Description',
+            multiline: true,
+          ),
           HrFieldSpec(
             key: 'requisition_id',
             label: 'Approved Requisition',
