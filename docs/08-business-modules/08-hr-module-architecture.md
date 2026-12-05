@@ -2119,7 +2119,8 @@ PostgreSQL integration harness passed
 `newerp_test` target (1 file, 1 test). The proof covers identity-linked
 employee ownership, own-request ownership, unlinked-user denial, direct-report
 allowance and indirect-report denial, protected-field filtering, missing ESS
-document-route denial, and disabled-HR behavior. HR-ESS-01 remains partial:
+document-route denial, cross-employee released-payslip exclusion, and
+disabled-HR behavior. HR-ESS-01 remains partial:
 Section 21.12 explicitly prohibits adding document bindings, publication state,
 routes, permissions, or storage behavior until the shared document-storage
 contract is defined and verified. Do not infer publication from an active HR

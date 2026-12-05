@@ -658,6 +658,9 @@ describe('HR ESS authorization proof', () => {
       headers: headers(tokenA, tenant.tenantId),
     });
     expect(releasedProfile.json().payslips.map((slip: { id: string }) => slip.id)).toContain(initialPayslipA.payslipId);
+    expect(releasedProfile.json().payslips.map((slip: { id: string }) => slip.id)).not.toContain(
+      initialPayslipB.payslipId,
+    );
     const releasedProfileB = await value.app.inject({
       method: 'GET',
       url: '/api/v1/ess/me',
@@ -665,6 +668,9 @@ describe('HR ESS authorization proof', () => {
     });
     expect(releasedProfileB.json().payslips.map((slip: { id: string }) => slip.id)).toContain(
       initialPayslipB.payslipId,
+    );
+    expect(releasedProfileB.json().payslips.map((slip: { id: string }) => slip.id)).not.toContain(
+      initialPayslipA.payslipId,
     );
     expect(
       (
