@@ -2430,6 +2430,17 @@ The Flutter attendance workspace exposes preview and commit actions.
 Device/mobile provider adapters, preview payload schema UI, reconciliation
 reports and broader partial-failure acceptance remain outstanding.
 
+**HR-ATT-05 branch-safe row inspection — 2026-12-05:** Import-row reads are
+scoped through their owning tenant/branch batch, including invalid rows whose
+employee reference is null. The generic row list requires a batch filter;
+generic row mutations are prohibited, and list/detail reads are audited. The
+Flutter workspace displays the selected batch's row outcomes when the caller
+has the row-read permission. The canonical `newerp_test` lifecycle proof
+verified same-branch visibility, cross-branch list/detail denial for an
+explicitly multi-branch-authorized user, and read audit events. HR-ATT-05
+remains partial; row repair/rejection and broader reconciliation are not
+implemented.
+
 **HR-EMP-01 tenant sequence — 2026-12-04:** Employee creation now supports
 omitting `employee_no` for tenant-wide `EMP-000001`-style allocation. The
 backend locks tenant sequence state, seeds from existing matching employee

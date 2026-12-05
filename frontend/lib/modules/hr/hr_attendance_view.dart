@@ -63,6 +63,64 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
     }
   }
 
+  Future<void> _showImportRows(String batchId) async {
+    await widget.service.loadAllRecords(
+      'attendanceImportRows',
+      batchId: batchId,
+    );
+    if (!mounted) return;
+    if (widget.service.error != null) {
+      showHrSnackBar(context, widget.service.error!, isError: true);
+      return;
+    }
+    final rows = widget.service.data['attendanceImportRows'] ?? const [];
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Attendance import rows'),
+        content: SizedBox(
+          width: 720,
+          height: 480,
+          child: rows.isEmpty
+              ? const Center(child: Text('No rows in this import batch.'))
+              : ListView.separated(
+                  itemCount: rows.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final row = rows[index];
+                    final details = <String>[
+                      if (row['employee_id'] != null)
+                        'Employee ID: ${row['employee_id']}',
+                      if (row['punch_at'] != null) 'Punch: ${row['punch_at']}',
+                      if (row['direction'] != null)
+                        'Direction: ${row['direction']}',
+                      if (row['external_reference'] != null)
+                        'Reference: ${row['external_reference']}',
+                      if (row['error_message'] != null)
+                        'Issue: ${row['error_message']}',
+                    ];
+                    return ListTile(
+                      title: Text(row['status']?.toString() ?? 'UNKNOWN'),
+                      subtitle: Text(
+                        details.isEmpty
+                            ? 'No additional row details.'
+                            : details.join('\n'),
+                      ),
+                      isThreeLine: details.length > 1,
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _punch(bool checkIn) async {
     final values = await showHrFormDialog(
       context,
@@ -398,6 +456,11 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               HrStatusBadge(status: status.isEmpty ? 'PREVIEW' : status),
+              if (widget.auth.hasPermission('hr.attendance_import_row.read'))
+                TextButton(
+                  onPressed: () => _showImportRows(id),
+                  child: const Text('View rows'),
+                ),
               if (status == 'PREVIEW' &&
                   widget.auth.hasPermission(
                     'hr.attendance_import_batch.update',

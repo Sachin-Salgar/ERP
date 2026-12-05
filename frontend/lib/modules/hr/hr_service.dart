@@ -57,7 +57,11 @@ class HrService extends ChangeNotifier {
 
   Future<void> loadAllEmployees() => loadAllRecords('employees');
 
-  Future<void> loadAllRecords(String resource, {String? search}) async {
+  Future<void> loadAllRecords(
+    String resource, {
+    String? search,
+    String? batchId,
+  }) async {
     loading = true;
     error = null;
     data[resource] = [];
@@ -74,6 +78,8 @@ class HrService extends ChangeNotifier {
           'page_size': '100',
           if (search != null && search.trim().isNotEmpty)
             'search': search.trim(),
+          if (batchId != null && batchId.trim().isNotEmpty)
+            'batchId': batchId.trim(),
         };
         final query = Uri(queryParameters: params).query;
         final response = await apiClient.get('/api/v1/hr/$resource?$query');
@@ -136,6 +142,7 @@ class HrService extends ChangeNotifier {
     String? search,
     String? employeeId,
     String? payrollRunId,
+    String? batchId,
   }) async {
     loading = true;
     error = null;
@@ -149,6 +156,8 @@ class HrService extends ChangeNotifier {
           'employeeId': employeeId.trim(),
         if (payrollRunId != null && payrollRunId.trim().isNotEmpty)
           'payrollRunId': payrollRunId.trim(),
+        if (batchId != null && batchId.trim().isNotEmpty)
+          'batchId': batchId.trim(),
       };
       final query = Uri(queryParameters: params).query;
       final response = await apiClient.get('/api/v1/hr/$resource?$query');

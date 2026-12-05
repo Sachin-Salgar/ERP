@@ -114,6 +114,24 @@ describe('HR generic mutation safeguards', () => {
     ).rejects.toThrow('System-managed HR fields');
   });
 
+  it('scopes attendance import rows to a batch and protects preview-managed rows', async () => {
+    const { service } = createService();
+
+    await expect(service.list(branchContext, 'attendanceImportRows')).rejects.toThrow('filtered by batchId');
+    await expect(
+      service.create(branchContext, 'attendanceImportRows', {
+        batch_id: uuidV7(),
+        status: 'VALID',
+      }),
+    ).rejects.toThrow('read-only');
+    await expect(
+      service.update(branchContext, 'attendanceImportRows', uuidV7(), {
+        status: 'VALID',
+      }),
+    ).rejects.toThrow('read-only');
+    await expect(service.remove(branchContext, 'attendanceImportRows', uuidV7())).rejects.toThrow('read-only');
+  });
+
   it('does not allow generic HR creation to target another branch', async () => {
     const { service } = createService();
 

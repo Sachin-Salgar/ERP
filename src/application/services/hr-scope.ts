@@ -9,6 +9,7 @@ export type HrResourceScope =
   | 'branch_nullable'
   | 'employee'
   | 'employee_nullable'
+  | 'attendance_import_batch'
   | 'employee_via_attendance'
   | 'employee_via_leave_request'
   | 'employee_via_enrollment'
@@ -622,11 +623,11 @@ export const HR_RESOURCE_REGISTRY: Record<string, HrResourceMetadata> = {
   attendanceImportRows: {
     table: 'hr_attendance_import_rows',
     resource: 'attendance_import_row',
-    scope: 'employee_nullable',
+    scope: 'attendance_import_batch',
     employeeSpecific: true,
-    sensitive: false,
+    sensitive: true,
+    readOnlyGeneric: true,
     searchColumns: ['t.status'],
-    parentFk: 'employee_id',
   },
   payrollValidationResults: {
     table: 'hr_payroll_validation_results',
@@ -885,6 +886,8 @@ export function buildHrScopePredicate(scope: HrResourceScope, branchParam: strin
       return `EXISTS (SELECT 1 FROM public.hr_employees e WHERE e.id = t.employee_id AND e.tenant_id = t.tenant_id AND e.branch_id = ${branchParam})`;
     case 'employee_nullable':
       return `(t.employee_id IS NULL OR EXISTS (SELECT 1 FROM public.hr_employees e WHERE e.id = t.employee_id AND e.tenant_id = t.tenant_id AND e.branch_id = ${branchParam}))`;
+    case 'attendance_import_batch':
+      return `EXISTS (SELECT 1 FROM public.hr_attendance_import_batches b WHERE b.id = t.batch_id AND b.tenant_id = t.tenant_id AND b.branch_id = ${branchParam})`;
     case 'employee_via_attendance':
       return `EXISTS (SELECT 1 FROM public.hr_attendance a JOIN public.hr_employees e ON e.id = a.employee_id AND e.tenant_id = a.tenant_id WHERE a.id = t.attendance_id AND a.tenant_id = t.tenant_id AND e.branch_id = ${branchParam})`;
     case 'employee_via_leave_request':

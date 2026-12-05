@@ -772,7 +772,7 @@ export class HrService {
     page = 1,
     pageSize = 20,
     search?: string,
-    filters?: { employeeId?: string; payrollRunId?: string },
+    filters?: { employeeId?: string; payrollRunId?: string; batchId?: string },
   ) {
     const meta = this.meta(kind);
     const caseKind = isHrCaseKind(kind) ? kind : null;
@@ -795,6 +795,15 @@ export class HrService {
     }
     if (filters?.payrollRunId && !isUuid(filters.payrollRunId)) {
       throw new ValidationError('Invalid payrollRunId filter.');
+    }
+    if (kind === 'attendanceImportRows' && !filters?.batchId) {
+      throw new ValidationError('Attendance import rows must be filtered by batchId.');
+    }
+    if (filters?.batchId && kind !== 'attendanceImportRows') {
+      throw new ValidationError('batchId filter is only supported for attendance import rows.');
+    }
+    if (filters?.batchId && !isUuid(filters.batchId)) {
+      throw new ValidationError('Invalid batchId filter.');
     }
     const employeeAccess = kind === 'employees' ? await this.employeeFieldAccess(c) : undefined;
     const result = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
@@ -866,6 +875,10 @@ export class HrService {
         params.push(filters.payrollRunId);
         where += ` AND t.payroll_run_id = $${params.length}`;
       }
+      if (filters?.batchId) {
+        params.push(filters.batchId);
+        where += ` AND t.batch_id = $${params.length}`;
+      }
       const searchColumns = caseKind
         ? caseKind === 'grievances'
           ? ['t.grievance_no', 't.status']
@@ -926,6 +939,15 @@ export class HrService {
         null,
         'screening_notes',
         'hr_candidate_screening',
+      );
+    }
+    if (kind === 'attendanceImportRows') {
+      await this.auditSensitiveRead(
+        c,
+        'hr.attendance_import_row.list.read',
+        null,
+        'attendance_import',
+        'hr_attendance_import_row',
       );
     }
     if (HR_CASE_RESOURCE_KINDS.has(kind)) {
@@ -1020,6 +1042,15 @@ export class HrService {
         id,
         'screening_notes',
         'hr_candidate_screening',
+      );
+    }
+    if (kind === 'attendanceImportRows') {
+      await this.auditSensitiveRead(
+        c,
+        'hr.attendance_import_row.detail.read',
+        id,
+        'attendance_import',
+        'hr_attendance_import_row',
       );
     }
     if (kind !== 'employees') return row;

@@ -19,7 +19,7 @@ const context = (request: FastifyRequest) => {
 
 const hrRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/hr/:resource', { preHandler: [requireAuth] }, async (request) => {
-    const query = request.query as { search?: string; employeeId?: string; payrollRunId?: string };
+    const query = request.query as { search?: string; employeeId?: string; payrollRunId?: string; batchId?: string };
     const pagination = parsePaginationQuery(request.query);
     const result = await fastify.hrService.list(
       context(request),
@@ -30,6 +30,7 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
       {
         employeeId: query.employeeId,
         payrollRunId: query.payrollRunId,
+        batchId: query.batchId,
       },
     );
     return {

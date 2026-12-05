@@ -940,6 +940,77 @@ void main() {
     },
   );
 
+  testWidgets('shows attendance import row outcomes for the selected batch', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    http.Request? rowRequest;
+    await _registerHr(
+      permissions: const [
+        'hr.attendance.read',
+        'hr.attendance_import_batch.read',
+        'hr.attendance_import_row.read',
+      ],
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/attendanceImportBatches')) {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 'batch-1',
+                  'source': 'DEVICE',
+                  'status': 'PREVIEW',
+                  'row_count': 1,
+                  'success_count': 0,
+                  'error_count': 1,
+                },
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/attendanceImportRows')) {
+          rowRequest = request;
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 'row-1',
+                  'status': 'INVALID',
+                  'error_message': 'Invalid attendance row',
+                },
+              ],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.attendance),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import Batches'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View rows'));
+    await tester.pumpAndSettle();
+
+    expect(rowRequest?.url.queryParameters['batchId'], 'batch-1');
+    expect(find.text('Attendance import rows'), findsOneWidget);
+    expect(find.text('INVALID'), findsOneWidget);
+    expect(find.textContaining('Invalid attendance row'), findsOneWidget);
+  });
+
   testWidgets('hides talent create action without resource permission', (
     tester,
   ) async {

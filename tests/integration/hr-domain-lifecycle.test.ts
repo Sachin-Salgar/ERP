@@ -582,6 +582,64 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       [tenant.tenantId, emp.id, new Date('2026-07-04T09:00:00Z')],
     );
     expect(previewPunchCount.rows[0].count).toBe(0);
+    const invalidRowBatch = await hrService.previewAttendanceImport(ctx, 'INVALID-ROW-PROOF', [
+      {
+        employeeId: '',
+        punchAt: 'not-a-timestamp',
+        direction: 'IN',
+      },
+    ]);
+    const invalidRows = await hrService.list(ctx, 'attendanceImportRows', 1, 100, undefined, {
+      batchId: String(invalidRowBatch.id),
+    });
+    expect(invalidRows.items).toHaveLength(1);
+    expect(invalidRows.items[0]).toMatchObject({
+      employee_id: null,
+      status: 'INVALID',
+    });
+    const invalidRowId = String(invalidRows.items[0].id);
+    const invalidRowListResponse = await value.app.inject({
+      method: 'GET',
+      url: `/api/v1/hr/attendanceImportRows?batchId=${invalidRowBatch.id}`,
+      headers: headers(token, tenant.tenantId),
+    });
+    expect(invalidRowListResponse.statusCode).toBe(200);
+    expect(invalidRowListResponse.json().items).toHaveLength(1);
+    expect(await hrService.get(ctx, 'attendanceImportRows', invalidRowId)).toMatchObject({
+      status: 'INVALID',
+    });
+    await expect(hrService.list(ctx, 'attendanceImportRows')).rejects.toThrow('filtered by batchId');
+
+    const otherBranchId = uuidV7();
+    await value.adminPool.query(
+      `INSERT INTO branches (id, tenant_id, code, name, status, is_head_office, is_default, city, country, timezone)
+       VALUES ($1, $2, $3, 'Attendance Import Branch 2', 'active', false, false, 'Pune', 'IN', 'Asia/Kolkata')`,
+      [otherBranchId, tenant.tenantId, `ATT2-${otherBranchId.slice(0, 8)}`],
+    );
+    await value.adminPool.query('INSERT INTO user_branch_access (tenant_id, user_id, branch_id) VALUES ($1, $2, $3)', [
+      tenant.tenantId,
+      tenant.userId,
+      otherBranchId,
+    ]);
+    const otherBranchContext = { ...ctx, branchId: otherBranchId };
+    expect(
+      (
+        await hrService.list(otherBranchContext, 'attendanceImportRows', 1, 100, undefined, {
+          batchId: String(invalidRowBatch.id),
+        })
+      ).items,
+    ).toHaveLength(0);
+    await expect(hrService.get(otherBranchContext, 'attendanceImportRows', invalidRowId)).rejects.toThrow('not found');
+    const importReadAudit = await value.adminPool.query<{ action: string; resource_type: string }>(
+      `SELECT action, resource_type FROM public.audit_events
+        WHERE tenant_id=$1 AND actor_user_id=$2
+          AND resource_type='hr_attendance_import_row'
+          AND action IN ('hr.attendance_import_row.list.read','hr.attendance_import_row.detail.read')`,
+      [tenant.tenantId, tenant.userId],
+    );
+    expect(importReadAudit.rows.map((row) => row.action)).toContain('hr.attendance_import_row.list.read');
+    expect(importReadAudit.rows.map((row) => row.action)).toContain('hr.attendance_import_row.detail.read');
+
     await expect(
       hrService.commitAttendanceImport({ ...ctx, branchId: uuidV7() }, String(previewBatch.id)),
     ).rejects.toThrow();

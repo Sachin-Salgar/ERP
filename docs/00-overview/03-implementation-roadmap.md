@@ -215,20 +215,26 @@ branch has been deleted; references to it below are historical provenance only.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK
 
-**Current continuation and resume point — 2026-12-05:** The older
-HR-ESS-01-first notes below are historical. The ESS profile summary and the
-bounded HR-REC-03/04/05 safeguards are recorded in the later entries; ESS
-document access remains blocked by the missing shared storage binding and
-publication lifecycle. Continue the Section 24.6 order by skipping that blocked
-boundary and proceeding with employee-master work. The current HR-EMP-02 slice
-adds address editing/display under the existing personal-field permission and
-PostgreSQL proof for field-level read/write denial and audit metadata. It
-remains partial: configurable field ownership/change requests and complete
-history are not implemented. Backend CI run
-[47499675441](https://github.com/Sachin-Salgar/ERP/actions/runs/47499675441)
-passed all configured jobs, including PostgreSQL integration and Browser E2E,
-on `77ad1dd9245a0220d3d05255f631949834d601ff`; that run predates the current
-worktree and does not validate these changes.
+**Current continuation and resume point — 2026-12-05 (HR-ATT-05 row inspection):**
+The prior HR-EMP-02 work and its field-level authorization proof are complete
+for this slice but remain partial overall: configurable field ownership,
+change requests, and complete history are unresolved. ESS document access
+remains blocked by the missing shared storage binding and publication
+lifecycle. The attendance-import row list previously used nullable-employee
+branch scope, which allowed invalid rows with `employee_id IS NULL` to appear
+in another authorized branch. Row access is now derived from the owning
+tenant/branch batch, row lists require a batch filter, and generic row
+mutations are blocked outside preview/commit. List/detail reads are audited;
+the Flutter attendance workspace displays batch-specific row status and
+validation outcomes behind the row-read permission. Verification on the
+canonical `newerp_test` harness passed the HR lifecycle integration test (1
+file / 1 test), HR service-security unit tests (1 file / 16 tests), Flutter HR
+screen/service tests (2 files / 41 tests), Flutter analysis, backend typecheck,
+build, targeted lint/format checks, and `git diff --check`. No migration or
+development-database write was required. HR-ATT-05 remains partial: row repair
+and rejection workflows, broader reconciliation, and optional provider
+adapters remain. Next, inspect the approved row repair/reject contract; do not
+invent one if the implementation specification does not define its lifecycle.
 
 **Current branch update — 2026-12-04 (D-03 fail-closed implementation and local PostgreSQL verification):**
 No approved tenant-scoped, versioned attendance/payroll policy schema or
