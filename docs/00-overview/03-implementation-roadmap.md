@@ -1897,9 +1897,10 @@ pg_control_system()` on the same administrative connection used for cleanup.
   step was skipped. After fixing requisition fields, the next run exposed
   stale job-opening form assumptions: job-opening requisitions are now
   selected from approved-only options. The Browser test now uses those
-  selectors, creates a draft opening from an approved requisition for the
-  application-denial check, and keeps the unapproved requisition out of the
-  selector. The creation POST returned HTTP 200, but the next run timed out
-  waiting for its success snackbar; the test now waits for the opening in the
-  list. Exact-HEAD Browser CI remains pending. No migration or
-  development-database write was performed.
+  selectors. A later run verified the draft-opening POST but found that the
+  second opening form did not close or persist. The Browser test now uses one
+  UI-created draft opening, verifies that the unapproved requisition is not
+  selectable and that applications are denied before approval, then submits
+  the opening and enables availability through its supported UI before
+  verifying a successful application. Exact-HEAD Browser CI remains pending.
+  No migration or development-database write was performed.

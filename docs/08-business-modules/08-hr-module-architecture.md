@@ -2156,15 +2156,16 @@ Browser E2E stopped in the earlier recruitment flow because its test used
 stale text-field indices after reference controls became dropdowns; the
 employee-lifecycle step was skipped. After fixing requisition fields, the next
 run exposed stale job-opening form assumptions: job-opening requisitions are
-selected from approved-only options. The Browser test now uses those
-selectors, creates a draft opening from an approved requisition for the
-application-denial check, and keeps the unapproved requisition out of the
-selector. The creation POST returned HTTP 200, but the next run timed out
-waiting for its success snackbar; the test now waits for the opening in the
-list. Exact-HEAD Browser CI remains pending. Vacancy/headcount semantics,
-configurable hierarchy, and effective-dated reorganization remain
-incomplete; this slice adds acceptance coverage only and does not resolve
-those business or operational gaps.
+selected from approved-only options. A later run verified the draft-opening
+POST but found that the second opening form did not close or persist. The
+Browser test now uses one UI-created draft opening, verifies that the
+unapproved requisition is not selectable and that applications are denied
+before approval, then submits the opening and enables availability through
+its supported UI before verifying a successful application. Exact-HEAD
+Browser CI remains pending. Vacancy/headcount semantics, configurable
+hierarchy, and effective-dated reorganization remain incomplete; this slice
+adds acceptance coverage only and does not resolve those business or
+operational gaps.
 
 **Employee-lifecycle Browser E2E verification — 2026-12-04:** The organization
 dropdown fix in commit `d9cdb329` was verified by exact-HEAD Backend CI
