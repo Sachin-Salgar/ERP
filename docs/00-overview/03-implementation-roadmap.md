@@ -1953,22 +1953,25 @@ pg_control_system()` on the same administrative connection used for cleanup.
 - **HR-ESS-03 assigned-shift and leave-history display — 2026-12-05:** The
   identity-scoped `/ess/me` response returns shift names/effective dates under
   `ess.attendance.read`, including configured start/end times and the
-  overnight flag, and leave request history under `ess.leave.read`. Effective
-  dates are returned as text to preserve PostgreSQL `date` values without
-  timezone shifting. The Flutter ESS screen renders shift hours/effective
-  periods and leave request dates/status/day count. The canonical PostgreSQL
-  `tests/integration/hr-ess-authorization.test.ts` passed (1 file / 1 test
-  against the verified `newerp_test` target), proving the assigned employee's
-  shift fields are returned and omitted without `ess.attendance.read`.
-  The focused Flutter HR screen suite passed (35 tests), Flutter analysis,
-  Dart formatting, backend typecheck, targeted ESLint, backend build and
-  `git diff --check` passed. No migration or development-database write was
-  performed. HR-ESS-03 remains PARTIAL: full published roster/calendar and
-  leave/attendance request/action coverage remain. HR-ATT-03 ESS correction
-  submission remains blocked because no authorized correction-window policy
-  is defined; no such window was invented. HR-SHF-03 published roster remains
-  blocked because the existing calendar rows do not establish a versioned
-  publication lifecycle. HR-ESS-01 employee document access remains blocked
-  by the shared document-storage contract. The HR-ORG-01/02 Browser
-  acceptance extension remains unverified on this exact worktree and must not
-  be reported as CI-verified until the isolated Backend CI step runs.
+  overnight flag, and attendance history under `ess.attendance.read`; leave
+  request history is returned under `ess.leave.read`. PostgreSQL calendar-date
+  fields (shift effective dates, leave start/end dates, and attendance dates)
+  are returned as text to prevent JavaScript timezone shifts. Leave history
+  uses the schema's `requested_at` field for ordering. The Flutter ESS screen
+  renders shift hours/effective periods and leave request dates/status/day
+  count. The canonical PostgreSQL `tests/integration/hr-ess-authorization.test.ts`
+  passed (1 file / 1 test against the verified `newerp_test` target), proving
+  own-record values and date fidelity, plus omission without the corresponding
+  ESS permissions. The focused Flutter HR screen suite passed (35 tests),
+  Flutter analysis, Dart formatting, backend typecheck, targeted ESLint,
+  Prettier check, backend build and `git diff --check` passed. No migration or
+  development-database write was performed. HR-ESS-03 remains PARTIAL: full
+  published roster/calendar and leave/attendance request/action coverage
+  remain. HR-ATT-03 ESS correction submission remains blocked because no
+  authorized correction-window policy is defined; no such window was invented.
+  HR-SHF-03 published roster remains blocked because the existing calendar
+  rows do not establish a versioned publication lifecycle. HR-ESS-01 employee
+  document access remains blocked by the shared document-storage contract.
+  The HR-ORG-01/02 Browser acceptance extension remains unverified on this
+  exact worktree and must not be reported as CI-verified until the isolated
+  Backend CI step runs.

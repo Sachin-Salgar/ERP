@@ -151,8 +151,9 @@ describe('HR ESS authorization proof', () => {
     }
     await value.adminPool.query(
       `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
-       SELECT $1,$2,id FROM permissions WHERE permission_key='ess.attendance.read'`,
-      [tenant.tenantId, userAId],
+       SELECT $1,$2,id FROM permissions
+        WHERE permission_key = ANY($3::text[])`,
+      [tenant.tenantId, userAId, ['ess.attendance.read', 'ess.leave.read']],
     );
     await value.adminPool.query(
       `INSERT INTO user_permissions (tenant_id,user_id,permission_id)
@@ -208,7 +209,23 @@ describe('HR ESS authorization proof', () => {
        ) VALUES ($1,$2,$3,$4,'2026-01-01',NULL)`,
       [uuidV7(), tenant.tenantId, employeeAId, assignedShiftId],
     );
-
+    const leaveTypeId = uuidV7();
+    await value.adminPool.query(
+      `INSERT INTO hr_leave_types (id,tenant_id,code,name)
+       VALUES ($1,$2,$3,'ESS Leave')`,
+      [leaveTypeId, tenant.tenantId, `ESS-LEAVE-${uuidV7().slice(0, 8)}`],
+    );
+    await value.adminPool.query(
+      `INSERT INTO hr_leave_requests (
+         id,tenant_id,employee_id,leave_type_id,start_date,end_date,days,status
+       ) VALUES ($1,$2,$3,$4,'2026-03-16','2026-03-17',2,'APPROVED')`,
+      [uuidV7(), tenant.tenantId, employeeAId, leaveTypeId],
+    );
+    await value.adminPool.query(
+      `INSERT INTO hr_attendance (id,tenant_id,employee_id,attendance_date,status)
+       VALUES ($1,$2,$3,'2026-03-16','PRESENT')`,
+      [uuidV7(), tenant.tenantId, employeeAId],
+    );
     const tokenForUser = async (username: string, password: string) =>
       login(
         value.app,
@@ -560,6 +577,7 @@ describe('HR ESS authorization proof', () => {
       url: '/api/v1/ess/me',
       headers: headers(tokenA, tenant.tenantId),
     });
+    expect(correctionBeforeRelease.statusCode, JSON.stringify(correctionBeforeRelease.json())).toBe(200);
     const oldEssPayslip = correctionBeforeRelease
       .json()
       .payslips.find((slip: { id: string }) => slip.id === initialPayslipA.payslipId);
@@ -1164,6 +1182,19 @@ describe('HR ESS authorization proof', () => {
         effective_to: null,
       }),
     ]);
+    expect(ownProfile.json().leaveHistory).toEqual([
+      expect.objectContaining({
+        start_date: '2026-03-16',
+        end_date: '2026-03-17',
+        status: 'APPROVED',
+      }),
+    ]);
+    expect(ownProfile.json().attendance).toEqual([
+      expect.objectContaining({
+        attendance_date: '2026-03-16',
+        status: 'PRESENT',
+      }),
+    ]);
     const profileWithoutAttendancePermission = await value.app.inject({
       method: 'GET',
       url: '/api/v1/ess/me',
@@ -1171,6 +1202,8 @@ describe('HR ESS authorization proof', () => {
     });
     expect(profileWithoutAttendancePermission.statusCode).toBe(200);
     expect(profileWithoutAttendancePermission.json()).not.toHaveProperty('shifts');
+    expect(profileWithoutAttendancePermission.json()).not.toHaveProperty('leaveHistory');
+    expect(profileWithoutAttendancePermission.json()).not.toHaveProperty('attendance');
     expect(
       (
         await value.adminPool.query<{ action: string }>(

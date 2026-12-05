@@ -2128,17 +2128,20 @@ record or its text reference.
 **HR-ESS-03 assigned-shift and leave-history display — 2026-12-05:** The
 identity-scoped `/ess/me` response returns assigned shift names, effective
 dates, configured start/end times and the overnight flag under
-`ess.attendance.read`, and leave history under `ess.leave.read`. The response
-casts effective dates to text so PostgreSQL `date` values do not shift through
-JavaScript timezone serialization. Flutter displays the shift times/effective
-periods and own leave-request dates, status and day count. The canonical
+`ess.attendance.read`, attendance history under the same permission, and leave
+history under `ess.leave.read`. PostgreSQL date-only fields for shift periods,
+leave dates and attendance dates are returned as text to prevent JavaScript
+timezone shifts; leave history is ordered by its schema-defined
+`requested_at`. Flutter displays shift times/effective periods and own leave
+request dates, status and day count. The canonical
 `tests/integration/hr-ess-authorization.test.ts` passed against verified
-`newerp_test` (1 file / 1 test), proving the fields are identity-scoped and
-permission-gated. The focused Flutter HR screen suite passed (35 tests),
-Flutter analysis, Dart formatting, backend typecheck, targeted ESLint, backend
-build and `git diff --check` passed. No migration or development-database
-write was performed. HR-ESS-03 remains partial: a published roster/calendar
-and employee leave/attendance actions are incomplete.
+`newerp_test` (1 file / 1 test), proving own-record date fidelity and permission
+gating for each projection. The focused Flutter HR screen suite passed (35
+tests), Flutter analysis, Dart formatting, backend typecheck, targeted ESLint,
+Prettier check, backend build and `git diff --check` passed. No migration or
+development-database write was performed. HR-ESS-03 remains partial: a
+published roster/calendar and employee leave/attendance actions are
+incomplete.
 
 **HR-ATT-03 ESS correction blocker — 2026-12-05:** The authoritative flow
 requires validating a correction window, but no correction-window policy or

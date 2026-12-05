@@ -5138,9 +5138,10 @@ export class HrService {
         ).rows;
         response.leaveHistory = (
           await client.query(
-            `SELECT id,leave_type_id,start_date,end_date,days,status,reason,created_at
+            `SELECT id,leave_type_id,start_date::text AS start_date,end_date::text AS end_date,
+                    days,status,reason,requested_at
                FROM public.hr_leave_requests
-              WHERE employee_id=$1 AND tenant_id=$2 ORDER BY created_at DESC LIMIT 50`,
+              WHERE employee_id=$1 AND tenant_id=$2 ORDER BY requested_at DESC LIMIT 50`,
             [employeeId, c.tenantId],
           )
         ).rows;
@@ -5148,7 +5149,7 @@ export class HrService {
       if (attendancePermission) {
         response.attendance = (
           await client.query(
-            `SELECT attendance_date,check_in,check_out,status
+            `SELECT attendance_date::text AS attendance_date,check_in,check_out,status
                FROM public.hr_attendance WHERE employee_id=$1 AND tenant_id=$2
               ORDER BY attendance_date DESC LIMIT 31`,
             [employeeId, c.tenantId],
