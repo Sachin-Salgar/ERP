@@ -1868,7 +1868,7 @@ Never mark a whole domain implemented because a table, generic CRUD endpoint, pe
 
 ### 24.3 Current repository baseline
 
-The current branch is `feat/hr-completion` at `7d1db856717b5ef8f4fff725c4707500aa4a3ba2`, including HR migrations `0015`–`0043`, `HrService`, `hr-scope.ts`, authenticated HR routes, Flutter HR workspaces, PostgreSQL integration tests, and Browser E2E. Migration `0043` adds tenant-wide sequential employee-number state while preserving supplied numbers.
+The current branch is `feat/hr-completion` at `0710d5ae82fe4bdc5881cca9f0dc1d9d8034f4f1`, including HR migrations `0015`–`0043`, `HrService`, `hr-scope.ts`, authenticated HR routes, Flutter HR workspaces, PostgreSQL integration tests, and Browser E2E. Migration `0043` adds tenant-wide sequential employee-number state while preserving supplied numbers.
 
 Current exact-HEAD evidence was expanded by Backend CI
 [47361043874](https://github.com/Sachin-Salgar/ERP/actions/runs/47361043874),
@@ -1877,6 +1877,14 @@ PostgreSQL integration and every configured Browser E2E step, including
 recruitment and employee lifecycle. This verification is bounded: it does not
 change the 102-requirement completion status of unrelated partial, defective
 or blocked capabilities.
+
+The employee-number Browser acceptance was extended on `0710d5ae`: the
+employee lifecycle flow omits the optional number, then verifies the generated
+value is present, unique in the loaded list, and shown in employee details.
+Backend CI [47492774697](https://github.com/Sachin-Salgar/ERP/actions/runs/47492774697)
+passed on this exact commit, including PostgreSQL integration and every
+configured Browser E2E step. This verifies only the UI-to-allocator path;
+HR-EMP-01 remains partial.
 
 Backend CI run [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627) validates that exact commit. Dependency audits, quality/typecheck/unit/build/container checks, and PostgreSQL integration passed. Recruitment Browser E2E failed when its corrected interview-score input remained `NaN` instead of `7.50`; employee-lifecycle Browser E2E was skipped. The current uncommitted follow-up scrolls/focuses the score and notes fields before editing, but has not yet been browser/CI verified.
 
@@ -2332,8 +2340,9 @@ supported UI, identifies the employee by a run-unique name, and verifies the
 returned number is non-empty, unique in the loaded employee set and rendered
 in employee details. This verifies UI-to-allocator integration only; the
 remaining HR-EMP-01 acceptance criteria stay open. Local Flutter analysis,
-the 34 focused HR screen tests, formatting and diff checks pass; exact-HEAD
-Backend Browser CI is pending.
+the 34 focused HR screen tests, formatting and diff checks pass. Backend CI
+run 47492774697 passed on exact commit `0710d5ae`, including PostgreSQL
+integration and all configured Browser E2E steps.
 
 **Recruitment Browser E2E follow-up — 2026-12-04:** Backend CI
 [47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/47304066627)

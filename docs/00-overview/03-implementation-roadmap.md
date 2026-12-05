@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle; Backend CI run 47484695648 passed all checks, PostgreSQL integration, and all Browser E2E steps on `99690159`, verifying the updated HR employee lifecycle selectors and hierarchy flow)
+**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle; Backend CI run 47484695648 passed all checks, PostgreSQL integration, and all Browser E2E steps on `99690159`, verifying the updated HR employee lifecycle selectors and hierarchy flow; Backend CI run 47492774697 passed all checks, PostgreSQL integration, and all Browser E2E steps on `0710d5ae`, including generated employee-number Browser acceptance)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -1831,8 +1831,9 @@ pg_control_system()` on the same administrative connection used for cleanup.
   employee set, and displayed in employee details. This covers the UI-to-
   allocator path only; duplicate-code, invalid-reference and broader
   employee-master acceptance remain separate. Flutter analysis, all 34
-  focused HR screen tests, formatting and `git diff --check` pass. Exact-HEAD
-  Backend Browser CI validation is pending.
+  focused HR screen tests, formatting and `git diff --check` pass. Backend CI
+  run 47492774697 passed on exact commit `0710d5ae`, including PostgreSQL
+  integration and all configured Browser E2E steps.
 - **HR employee, transfer, and requisition reference selectors — 2026-12-05:**
   Employee and requisition creation now use department and position selectors
   populated through the existing paginated service only when the corresponding
