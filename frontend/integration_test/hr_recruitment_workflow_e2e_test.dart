@@ -43,6 +43,15 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   fail('Timed out waiting for finder: $finder');
 }
 
+Future<void> _waitForGone(WidgetTester tester, Finder finder) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  while (DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (finder.evaluate().isEmpty) return;
+  }
+  fail('Timed out waiting for finder to disappear: $finder');
+}
+
 Future<void> _login(WidgetTester tester) async {
   await _waitFor(tester, find.byKey(const ValueKey('login_identifier_field')));
   await tester.enterText(
@@ -181,9 +190,13 @@ Future<void> _createJobOpening(
       await tester.pumpAndSettle();
     }
   }
-  await tester.tap(
-    find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')),
+  final saveButton = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.text('Save'),
   );
+  await tester.ensureVisible(saveButton);
+  await tester.tap(saveButton);
+  await _waitForGone(tester, find.text('Create Job Opening'));
   await _waitFor(tester, find.textContaining(openingCode));
 }
 
