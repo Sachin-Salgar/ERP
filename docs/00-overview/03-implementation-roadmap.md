@@ -1846,3 +1846,23 @@ pg_control_system()` on the same administrative connection used for cleanup.
   `flutter analyze --no-pub`, the 10-test
   `tests/unit/hr-domain-validation.test.ts`, TypeScript typecheck, targeted
   ESLint, and Dart format check. No database or migration change was required.
+- **Organization/employee-master boundary review — 2026-12-05:** HR-ORG-03
+  remains blocked from catalog-backed grade assignment: `hr_grades` has
+  separate IDs/codes while employee and position grade fields are free-text
+  values, with no documented mapping. HR-ORG-06 remains blocked from
+  occupied/vacant/requisitioned reporting: the plan schema stores planned,
+  approved and filled values, but does not define their authoritative update
+  source, fiscal-period interpretation, employee allocation, or requisition
+  linkage. HR-EMP-04 has no configured employment-category catalog or contract
+  date fields. These contracts were not inferred or added.
+- **HR-REC-02 approved-requisition creation gate — 2026-12-05:** Backend
+  creation now rejects non-approved requisitions and locks the tenant-scoped
+  parent row during the transaction. The Flutter form requires requisition
+  read permission and offers only approved records from the current authorized
+  scope. The authorized canonical `newerp_test` lifecycle test passed (1 file,
+  1 test); all 33 Flutter HR screen tests, Flutter analysis, Dart formatting,
+  backend typecheck, and targeted ESLint passed. No migration was required.
+  Opening publication/approval lifecycle and Browser/CI acceptance remain
+  incomplete. Continue with unblocked organization/employee-master work;
+  preserve the documented grade, headcount, future-effective transfer, and
+  shared document-storage blockers.

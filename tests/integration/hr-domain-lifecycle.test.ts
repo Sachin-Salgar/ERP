@@ -715,23 +715,19 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       title: 'QA Engineer',
       vacancies: 1,
     });
-    const opening = await hrService.create(ctx, 'jobOpenings', {
-      opening_code: 'OPEN-DOM-1',
-      title: 'QA Engineer',
-      requisition_id: draftReq.id,
-      vacancies: 1,
-    });
+    await expect(
+      hrService.create(ctx, 'jobOpenings', {
+        opening_code: 'OPEN-DOM-1',
+        title: 'QA Engineer',
+        requisition_id: draftReq.id,
+        vacancies: 1,
+      }),
+    ).rejects.toThrow('must be approved before creating a job opening');
     const cand = await hrService.create(ctx, 'candidates', {
       candidate_no: 'CAND-1',
       name: 'Jane Candidate',
       email: 'jane@example.com',
     });
-    await expect(
-      hrService.create(ctx, 'applications', {
-        candidate_id: cand.id,
-        job_opening_id: opening.id,
-      }),
-    ).rejects.toThrow('approved job opening');
 
     const recruitmentWorkflow = value.app.workflowService;
     const financialYearId = (
@@ -773,6 +769,18 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     expect(requisitionSubmission.json().workflow.result.status).toBe('APPROVED');
     expect((await hrService.get(ctx, 'requisitions', draftReq.id)).status).toBe('APPROVED');
 
+    const opening = await hrService.create(ctx, 'jobOpenings', {
+      opening_code: 'OPEN-DOM-1',
+      title: 'QA Engineer',
+      requisition_id: draftReq.id,
+      vacancies: 1,
+    });
+    await expect(
+      hrService.create(ctx, 'applications', {
+        candidate_id: cand.id,
+        job_opening_id: opening.id,
+      }),
+    ).rejects.toThrow('approved job opening');
     const openingDefinition = await recruitmentWorkflow.createDefinition(workflowContext, {
       documentType: 'HR_JOB_OPENING',
       name: 'Explicit no-approval job opening policy',

@@ -145,53 +145,108 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
     }
 
     if (_section == 'jobOpenings') {
+      if (!widget.auth.hasPermission('hr.recruitment_requisition.read')) {
+        showHrSnackBar(
+          context,
+          'Read permission for recruitment requisitions is required to select an approved requisition.',
+          isError: true,
+        );
+        return;
+      }
+
+      late final Map<String, List<HrSelectOption>> referenceOptions;
+      try {
+        referenceOptions = await loadHrReferenceOptions(
+          service: widget.service,
+          auth: widget.auth,
+          references: {
+            'requisition_id': {
+              'resource': 'requisitions',
+              'permission': 'hr.recruitment_requisition',
+            },
+          },
+        );
+      } catch (e) {
+        if (mounted) {
+          showHrSnackBar(
+            context,
+            e.toString().replaceFirst('Exception: ', ''),
+            isError: true,
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+
+      final approvedRequisitionIds = (widget.service.data['requisitions'] ?? [])
+          .where((row) => row['status']?.toString().toUpperCase() == 'APPROVED')
+          .map((row) => row['id']?.toString())
+          .whereType<String>()
+          .toSet();
+      final requisitionOptions =
+          (referenceOptions['requisition_id'] ?? const <HrSelectOption>[])
+              .where((option) => approvedRequisitionIds.contains(option.value))
+              .toList();
+      if (requisitionOptions.isEmpty) {
+        showHrSnackBar(
+          context,
+          'No approved recruitment requisitions are available in your current scope.',
+          isError: true,
+        );
+        return;
+      }
+
       final values = await showHrFormDialog(
         context,
         title: 'Create Job Opening',
-        fields: const [
-          HrFieldSpec(
+        fields: [
+          const HrFieldSpec(
             key: 'opening_code',
             label: 'Opening Code',
             required: true,
           ),
-          HrFieldSpec(key: 'title', label: 'Title', required: true),
+          const HrFieldSpec(key: 'title', label: 'Title', required: true),
           HrFieldSpec(
             key: 'requisition_id',
-            label: 'Requisition ID',
+            label: 'Approved Requisition',
             required: true,
+            options: requisitionOptions,
           ),
-          HrFieldSpec(
+          const HrFieldSpec(
             key: 'vacancies',
             label: 'Vacancies',
             required: true,
             initialValue: '1',
             numberKind: HrNumberFieldKind.integer,
           ),
-          HrFieldSpec(key: 'open_date', label: 'Open Date (YYYY-MM-DD)'),
-          HrFieldSpec(key: 'close_date', label: 'Close Date (YYYY-MM-DD)'),
-          HrFieldSpec(
+          const HrFieldSpec(key: 'open_date', label: 'Open Date (YYYY-MM-DD)'),
+          const HrFieldSpec(
+            key: 'close_date',
+            label: 'Close Date (YYYY-MM-DD)',
+          ),
+          const HrFieldSpec(
             key: 'application_starts_at',
             label: 'Application starts at (ISO 8601 with offset)',
             hint: '2026-08-01T09:00:00+05:30',
           ),
-          HrFieldSpec(
+          const HrFieldSpec(
             key: 'application_closes_at',
             label: 'Application closes at (ISO 8601 with offset)',
             hint: '2026-09-01T17:00:00+05:30',
           ),
-          HrFieldSpec(
+          const HrFieldSpec(
             key: 'is_published',
             label: 'Published',
             booleanField: true,
             initialValue: 'false',
           ),
-          HrFieldSpec(
+          const HrFieldSpec(
             key: 'is_active',
             label: 'Active',
             booleanField: true,
             initialValue: 'false',
           ),
-          HrFieldSpec(
+          const HrFieldSpec(
             key: 'accepting_applications',
             label: 'Accepting applications',
             booleanField: true,

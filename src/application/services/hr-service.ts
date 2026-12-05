@@ -1303,13 +1303,18 @@ export class HrService {
         throw new ValidationError('A job opening requires a recruitment requisition.');
       }
       const reqRow = (
-        await client.query('SELECT id FROM public.hr_recruitment_requisitions WHERE id=$1 AND tenant_id=$2', [
-          input.requisition_id,
-          c.tenantId,
-        ])
+        await client.query<{ id: string; status: string }>(
+          `SELECT id,status FROM public.hr_recruitment_requisitions
+            WHERE id=$1 AND tenant_id=$2
+            FOR SHARE`,
+          [input.requisition_id, c.tenantId],
+        )
       ).rows[0];
       if (!reqRow) {
         throw new ValidationError('The job opening requisition does not exist in the current tenant.');
+      }
+      if (reqRow.status !== 'APPROVED') {
+        throw new ValidationError('The recruitment requisition must be approved before creating a job opening.');
       }
       return;
     }

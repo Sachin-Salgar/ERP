@@ -186,7 +186,8 @@ Future<Map<String, List<HrSelectOption>>> loadHrReferenceOptions({
       if (id == null || id.isEmpty || id == record?['id']?.toString()) {
         continue;
       }
-      final code = row['code']?.toString();
+      final code = (row['code'] ?? row['requisition_no'] ?? row['opening_code'])
+          ?.toString();
       final name =
           (row['name'] ?? row['title'])?.toString() ??
           (resource == 'employees' ? hrDisplayName(row) : null);

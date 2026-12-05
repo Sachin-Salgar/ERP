@@ -2192,6 +2192,15 @@ tests pass. Address/emergency-contact JSON fields and dependants remain
 unimplemented because their data shape and supported lifecycle are not defined
 by the current contract; no migration was required.
 
+**HR-REC-02 approved-requisition creation gate — 2026-12-05:** Job-opening
+creation now requires an `APPROVED` requisition in the current tenant, checked
+inside the creation transaction while holding a shared row lock. The Flutter
+form loads requisitions only with read permission and offers approved records
+in the caller's authorized scope. The focused PostgreSQL lifecycle test
+verifies draft rejection and approved creation; the 33-test HR screen suite
+verifies the approved-only selector. This does not claim that opening
+publication, workflow approval, or Browser E2E acceptance is complete.
+
 **HR-SHF-05 / HR-ATT-02 overtime integrity — 2026-12-04:** The
 client-supplied overtime minutes/rate defect is removed. The backend derives
 worked minutes from attendance timestamps and resolves overtime eligibility

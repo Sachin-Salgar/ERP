@@ -1215,6 +1215,83 @@ void main() {
     expect(createdBody?['position_id'], 'position-1');
   });
 
+  testWidgets('job opening creation selects only approved requisitions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? createdBody;
+    await _registerHr(
+      permissions: const [
+        'hr.job_opening.create',
+        'hr.recruitment_requisition.read',
+      ],
+      client: MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/jobOpenings')) {
+          createdBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'record': {'id': 'opening-new'},
+            }),
+            201,
+          );
+        }
+        if (request.url.path.endsWith('/requisitions')) {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 'requisition-draft',
+                  'requisition_no': 'REQ-DRAFT',
+                  'title': 'Draft requisition',
+                  'status': 'DRAFT',
+                },
+                {
+                  'id': 'requisition-approved',
+                  'requisition_no': 'REQ-APPROVED',
+                  'title': 'Approved requisition',
+                  'status': 'APPROVED',
+                },
+              ],
+              'total': 2,
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.recruitment),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Job Openings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Record'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Approved requisition — REQ-APPROVED'), findsOneWidget);
+    expect(find.text('Draft requisition — REQ-DRAFT'), findsNothing);
+    await tester.tap(find.text('Approved requisition — REQ-APPROVED'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'OPEN-001');
+    await tester.enterText(find.byType(TextFormField).at(1), 'QA Engineer');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(createdBody?['requisition_id'], 'requisition-approved');
+  });
+
   testWidgets('corrected interview score submits after validation failure', (
     tester,
   ) async {
