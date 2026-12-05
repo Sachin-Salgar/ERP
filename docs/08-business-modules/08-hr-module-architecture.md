@@ -2164,7 +2164,16 @@ before approval, then submits the opening and enables availability through
 its supported UI before verifying a successful application. The latest run
 then reached candidate creation and found exact-text assertions that ignored
 the candidate-number prefix on list cards; those assertions now use
-partial-text matching. Exact-HEAD Browser CI remains pending.
+partial-text matching.
+Backend CI run
+[47483018064](https://github.com/Sachin-Salgar/ERP/actions/runs/47483018064)
+passed its non-browser jobs and recruitment E2E, then failed the
+employee-lifecycle E2E at a stale text-field index: employee department and
+position are now dropdown references. The follow-up test selects department
+and position through the supported UI for both employee creation and transfer
+and asserts the resulting IDs. Local analysis, all 34 focused Flutter HR
+tests, formatting, and diff checks pass; exact-HEAD Browser validation is
+still pending.
 Vacancy/headcount semantics, configurable hierarchy, and effective-dated
 reorganization remain incomplete; this slice adds acceptance coverage only
 and does not resolve those business or operational gaps.

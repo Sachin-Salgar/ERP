@@ -299,14 +299,28 @@ void main() {
       await tester.enterText(fields.at(5), _joiningDate);
       await tester.ensureVisible(fields.at(7));
       await tester.enterText(fields.at(7), 'ACTIVE');
-      await tester.ensureVisible(fields.at(8));
-      await tester.enterText(fields.at(8), sourceDepartmentId);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Create Employee'),
-        ),
+      final employeeDropdowns = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(DropdownButtonFormField<String>),
       );
+      await tester.tap(employeeDropdowns.at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('$sourceDepartmentName — $_sourceDepartmentCode').last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(employeeDropdowns.at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('$sourcePositionTitle — $sourcePositionCode').last,
+      );
+      await tester.pumpAndSettle();
+      final createEmployeeButton = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Create Employee'),
+      );
+      await tester.ensureVisible(createEmployeeButton);
+      await tester.tap(createEmployeeButton);
       await _waitFor(tester, find.text('Employee created'));
       await _waitFor(tester, find.textContaining(_employeeNo));
       _expectNoFlutterException(tester, 'creating the employee');
@@ -314,8 +328,9 @@ void main() {
         (row) => row['employee_no'] == _employeeNo,
       );
       final employeeId = employee['id'].toString();
-      expect(employee['branch_id'], equals(_branchId));
       expect(employee['department_id'], equals(sourceDepartmentId));
+      expect(employee['position_id'], equals(sourcePositionId));
+      expect(employee['branch_id'], equals(_branchId));
 
       final employeeTile = find
           .ancestor(
@@ -330,23 +345,47 @@ void main() {
 
       await tester.tap(find.text('Transfer'));
       await _waitFor(tester, find.text('Transfer Employee'));
-      fields = find.descendant(
+      final transferDropdowns = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(DropdownButtonFormField<String>),
+      );
+      await tester.tap(transferDropdowns.at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('$targetDepartmentName — $_targetDepartmentCode').last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(transferDropdowns.at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('$targetPositionTitle — $targetPositionCode').last,
+      );
+      await tester.pumpAndSettle();
+      final transferFields = find.descendant(
         of: find.byType(AlertDialog),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(fields.at(0), targetDepartmentId);
-      await tester.enterText(fields.at(3), 'E2E-GRADE-2');
-      await tester.enterText(fields.at(4), _transferDate);
-      await tester.enterText(fields.at(5), 'Browser lifecycle acceptance');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Transfer'),
-        ),
+      await tester.enterText(transferFields.at(0), 'E2E-GRADE-2');
+      await tester.enterText(transferFields.at(1), _transferDate);
+      await tester.enterText(
+        transferFields.at(2),
+        'Browser lifecycle acceptance',
       );
+      final transferButton = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Transfer'),
+      );
+      await tester.ensureVisible(transferButton);
+      await tester.tap(transferButton);
       await _waitFor(tester, find.text('Employee transferred'));
       await _waitFor(tester, find.text('Department: $targetDepartmentId'));
       _expectNoFlutterException(tester, 'transferring the employee');
+      final transferredEmployee = await hrService.getRecord(
+        'employees',
+        employeeId,
+      );
+      expect(transferredEmployee['department_id'], equals(targetDepartmentId));
+      expect(transferredEmployee['position_id'], equals(targetPositionId));
       await hrService.load('employmentHistory', employeeId: employeeId);
       expect(
         hrService.data['employmentHistory']!

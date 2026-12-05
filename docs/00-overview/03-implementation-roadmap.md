@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle)
+**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle; Backend CI run 47483018064 passed the non-browser jobs and recruitment E2E but exposed a stale employee-lifecycle field index after department and position became dropdowns; the E2E now uses those selectors and asserts the resulting relationships, with exact-HEAD Browser rerun pending)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -1905,5 +1905,13 @@ pg_control_system()` on the same administrative connection used for cleanup.
   verifying a successful application. The latest run then reached candidate
   creation and found exact-text assertions that ignored the candidate-number
   prefix on list cards; those assertions now use partial-text matching.
-  Exact-HEAD Browser CI remains pending. No migration or development-database
-  write was performed.
+  Backend CI run
+  [47483018064](https://github.com/Sachin-Salgar/ERP/actions/runs/47483018064)
+  passed the non-browser jobs and recruitment Browser E2E, then failed the
+  employee-lifecycle E2E at a stale `fields.at(8)` lookup. The employee form
+  now exposes department and position as dropdowns, not text fields. The
+  follow-up selects both references through the UI during employee creation
+  and transfer and verifies their persisted IDs. Local validation passes:
+  Flutter analysis, all 34 focused HR screen tests, Dart formatting, and
+  `git diff --check`. Exact-HEAD Browser CI remains pending. No migration or
+  development-database write was performed.
