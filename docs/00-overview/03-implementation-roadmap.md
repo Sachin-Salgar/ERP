@@ -1890,6 +1890,10 @@ pg_control_system()` on the same administrative connection used for cleanup.
   required by this flow. Validation passed: 34 Flutter HR screen tests,
   `flutter analyze --no-pub`, Dart formatting, `node --check
   scripts/ci/seed-e2e.js`, and `git diff --check`. The actual Browser E2E was
-  not run locally; Backend CI must verify it against its isolated PostgreSQL
-  fixture before this acceptance slice is marked verified. No migration or
-  development-database write was performed.
+  not run locally. Initial Backend CI passed audits, quality/typecheck/unit/
+  build/container checks and PostgreSQL integration, but Browser E2E stopped
+  in the earlier recruitment flow because its test used stale text-field
+  indices after reference controls became dropdowns; the employee-lifecycle
+  step was skipped. The recruitment test now targets the current vacancies
+  and justification fields; exact-HEAD Browser CI remains pending. No
+  migration or development-database write was performed.

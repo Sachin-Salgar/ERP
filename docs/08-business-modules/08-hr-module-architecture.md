@@ -2150,8 +2150,13 @@ the UI, verifies the persisted parent references, and checks hierarchy
 indentation for both resource types. The CI fixture grants the existing
 `hr.position.read` and `hr.position.create` permissions required by this
 scenario. Local Flutter screen tests, analysis, Dart formatting, and fixture
-syntax validation pass. PostgreSQL-backed Browser E2E remains pending Backend
-CI. Vacancy/headcount semantics, configurable hierarchy, and
+syntax validation pass. Initial Backend CI passed audits,
+quality/typecheck/unit/build/container checks and PostgreSQL integration, but
+Browser E2E stopped in the earlier recruitment flow because its test used
+stale text-field indices after reference controls became dropdowns; the
+employee-lifecycle step was skipped. The recruitment test now targets the
+current vacancies and justification fields; exact-HEAD Browser CI remains
+pending. Vacancy/headcount semantics, configurable hierarchy, and
 effective-dated reorganization remain incomplete; this slice adds acceptance
 coverage only and does not resolve those business or operational gaps.
 

@@ -132,8 +132,8 @@ Future<void> _createRequisition(
   );
   await tester.enterText(fields.at(0), number);
   await tester.enterText(fields.at(1), title);
-  await tester.enterText(fields.at(4), '1');
-  await tester.enterText(fields.at(5), 'Browser recruitment acceptance');
+  await tester.enterText(fields.at(2), '1');
+  await tester.enterText(fields.at(3), 'Browser recruitment acceptance');
   await tester.tap(
     find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')),
   );
