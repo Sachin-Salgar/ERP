@@ -1868,3 +1868,16 @@ pg_control_system()` on the same administrative connection used for cleanup.
   CI acceptance remain incomplete. Continue with unblocked organization/
   employee-master work; preserve the documented grade, headcount,
   future-effective transfer, and shared document-storage blockers.
+- **HR-REC-03 candidate profile slice — 2026-12-05:** The Flutter recruitment
+  workspace supports permission-gated candidate search, profile display, and
+  edits to existing name, email, phone, and source fields. Backend candidate
+  create/update mutations are transactionally audited, and candidate list and
+  detail reads are audited as sensitive access. Generic writes to
+  `resume_document_id` fail closed because the shared document-storage
+  workflow is not implemented. Skills and experience remain blocked: the
+  current candidate schema has no corresponding fields or data contract.
+  Focused validation passed: the canonical `newerp_test` HR lifecycle test
+  (1 file, 1 test), all 34 Flutter HR screen tests, Flutter analysis, Dart
+  format check, TypeScript typecheck, targeted ESLint, and `git diff --check`.
+  No migration was required; candidate-profile lifecycle completeness remains
+  partial.

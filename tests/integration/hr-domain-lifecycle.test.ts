@@ -728,6 +728,37 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       name: 'Jane Candidate',
       email: 'jane@example.com',
     });
+    await expect(
+      hrService.create(ctx, 'candidates', {
+        candidate_no: 'CAND-RESUME-1',
+        name: 'Unsupported Resume Reference',
+        resume_document_id: uuidV7(),
+      }),
+    ).rejects.toThrow('shared document-storage workflow');
+    await expect(
+      hrService.update(ctx, 'candidates', cand.id, {
+        resume_document_id: uuidV7(),
+      }),
+    ).rejects.toThrow('shared document-storage workflow');
+    await hrService.list(ctx, 'candidates', 1, 20, 'Jane');
+    await hrService.get(ctx, 'candidates', cand.id);
+    await hrService.update(ctx, 'candidates', cand.id, { phone: '+1-555-0100' });
+    const candidateAudit = await value.adminPool.query<{
+      action: string;
+      resource_id: string | null;
+    }>(
+      `SELECT action,resource_id FROM public.audit_events
+        WHERE tenant_id=$1 AND resource_type='hr_candidate'
+          AND (resource_id=$2 OR resource_id IS NULL)
+        ORDER BY action`,
+      [tenant.tenantId, cand.id],
+    );
+    expect(candidateAudit.rows).toEqual([
+      { action: 'hr.candidate.created', resource_id: cand.id },
+      { action: 'hr.candidate.detail.read', resource_id: cand.id },
+      { action: 'hr.candidate.list.read', resource_id: null },
+      { action: 'hr.candidate.updated', resource_id: cand.id },
+    ]);
 
     const recruitmentWorkflow = value.app.workflowService;
     const financialYearId = (

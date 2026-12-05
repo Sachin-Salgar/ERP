@@ -367,6 +367,9 @@ function genericHrFields(
   const keys = Object.keys(input);
   const invalidNames = keys.filter((k) => !/^[a-z_][a-z0-9_]*$/.test(k));
   if (invalidNames.length) throw new ValidationError('Invalid HR field name.');
+  if (kind === 'candidates' && keys.includes('resume_document_id')) {
+    throw new ValidationError('Candidate resume references require the shared document-storage workflow.');
+  }
   const protectedFields = keys.filter((k) => {
     const systemManaged =
       SYSTEM_MANAGED_HR_FIELDS.has(k) &&
@@ -900,6 +903,9 @@ export class HrService {
     if (kind === 'payslips') {
       await this.auditSensitiveRead(c, 'hr.payslip.list.read', null, 'payslip');
     }
+    if (kind === 'candidates') {
+      await this.auditSensitiveRead(c, 'hr.candidate.list.read', null, 'candidate_profile', 'hr_candidate');
+    }
     if (HR_CASE_RESOURCE_KINDS.has(kind)) {
       await this.auditSensitiveRead(c, `hr.${meta.resource}.list.read`, null, 'case', `hr_${meta.resource}`);
     }
@@ -978,6 +984,9 @@ export class HrService {
     }
     if (HR_CONFIDENTIAL_LEGACY_RESOURCE_KINDS.has(kind)) {
       await this.auditSensitiveRead(c, `hr.${meta.resource}.detail.read`, id, 'case', `hr_${meta.resource}`);
+    }
+    if (kind === 'candidates') {
+      await this.auditSensitiveRead(c, 'hr.candidate.detail.read', id, 'candidate_profile', 'hr_candidate');
     }
     if (kind !== 'employees') return row;
     const access = await this.employeeFieldAccess(c);
@@ -1128,6 +1137,20 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (kind === 'candidates') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.candidate.created',
+              resourceType: 'hr_candidate',
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
           await this.audit.record(
             {
@@ -1161,6 +1184,7 @@ export class HrService {
     const record =
       kind === 'employees' ||
       kind === 'jobOpenings' ||
+      kind === 'candidates' ||
       HR_ORGANIZATION_RESOURCE_KINDS.has(kind) ||
       HR_CASE_RESOURCE_KINDS.has(kind)
         ? await this.tx.runInTransaction(createRecord)
@@ -1561,6 +1585,20 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (kind === 'candidates') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.candidate.updated',
+              resourceType: 'hr_candidate',
+              resourceId: id,
+              outcome: 'success',
+              metadata: { fields: fields.join(',') },
+            },
+            { requireTransaction: true },
+          );
+        }
         if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
           await this.audit.record(
             {
@@ -1594,6 +1632,7 @@ export class HrService {
     const record =
       kind === 'employees' ||
       kind === 'jobOpenings' ||
+      kind === 'candidates' ||
       HR_ORGANIZATION_RESOURCE_KINDS.has(kind) ||
       HR_CASE_RESOURCE_KINDS.has(kind)
         ? await this.tx.runInTransaction(updateRecord)

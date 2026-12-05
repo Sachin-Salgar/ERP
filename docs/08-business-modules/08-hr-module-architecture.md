@@ -2205,6 +2205,19 @@ remain unimplemented pending an explicit data contract. This does not claim
 that opening publication, workflow approval, or Browser E2E acceptance is
 complete.
 
+**HR-REC-03 candidate profile — 2026-12-05:** The Flutter recruitment
+workspace adds permission-gated candidate search and profile display, with
+editing limited to the schema-backed name, email, phone, and source fields.
+Backend create/update mutations and list/detail reads are audited using the
+existing audit service. Generic writes to `resume_document_id` are rejected
+until the shared document-storage workflow is available. The candidate schema
+does not define skills or experience fields, so those operations remain
+unimplemented pending an approved data contract. The focused PostgreSQL
+lifecycle test verifies candidate create/search/detail/update audit events and
+rejects resume-reference writes on create and update; the Flutter suite
+verifies search and permission-gated profile editing. Candidate profile
+requirements remain partially implemented; no migration was required.
+
 **HR-SHF-05 / HR-ATT-02 overtime integrity — 2026-12-04:** The
 client-supplied overtime minutes/rate defect is removed. The backend derives
 worked minutes from attendance timestamps and resolves overtime eligibility

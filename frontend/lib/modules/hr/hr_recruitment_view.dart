@@ -19,6 +19,7 @@ class HrRecruitmentView extends StatefulWidget {
 }
 
 class _HrRecruitmentViewState extends State<HrRecruitmentView> {
+  final _candidateSearchController = TextEditingController();
   String _section = 'requisitions';
 
   static const _sections = <Map<String, String>>[
@@ -47,6 +48,17 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
       (_) => widget.service.load(_section),
     );
   }
+
+  @override
+  void dispose() {
+    _candidateSearchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _searchCandidates() => widget.service.load(
+    'candidates',
+    search: _candidateSearchController.text,
+  );
 
   Future<void> _run(Future<void> Function() fn, String ok) async {
     try {
@@ -443,6 +455,42 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
     }
   }
 
+  Future<void> _editCandidate(Map<String, dynamic> row) async {
+    final id = row['id']?.toString() ?? '';
+    final values = await showHrFormDialog(
+      context,
+      title: 'Update Candidate Profile',
+      fields: [
+        HrFieldSpec(
+          key: 'name',
+          label: 'Full Name',
+          required: true,
+          initialValue: row['name']?.toString(),
+        ),
+        HrFieldSpec(
+          key: 'email',
+          label: 'Email',
+          initialValue: row['email']?.toString(),
+        ),
+        HrFieldSpec(
+          key: 'phone',
+          label: 'Phone',
+          initialValue: row['phone']?.toString(),
+        ),
+        HrFieldSpec(
+          key: 'source',
+          label: 'Source',
+          initialValue: row['source']?.toString(),
+        ),
+      ],
+    );
+    if (values == null) return;
+    await _run(
+      () => widget.service.updateRecord('candidates', id, values),
+      'Candidate profile updated',
+    );
+  }
+
   Future<void> _evaluateInterview(String interviewId) async {
     final values = await showHrFormDialog(
       context,
@@ -566,7 +614,11 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
                 selected: _section == s['key'],
                 onSelected: (_) {
                   setState(() => _section = s['key']!);
-                  widget.service.load(_section);
+                  if (_section == 'candidates') {
+                    _searchCandidates();
+                  } else {
+                    widget.service.load(_section);
+                  }
                 },
               ),
             if (createPermission != null &&
@@ -577,11 +629,38 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
                 label: const Text('New Record'),
               ),
             IconButton(
-              onPressed: () => widget.service.load(_section),
+              onPressed: () => _section == 'candidates'
+                  ? _searchCandidates()
+                  : widget.service.load(_section),
               icon: const Icon(Icons.refresh),
             ),
           ],
         ),
+        if (_section == 'candidates' &&
+            widget.auth.hasPermission('hr.candidate.read')) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('hr-candidate-search'),
+                  controller: _candidateSearchController,
+                  onSubmitted: (_) => _searchCandidates(),
+                  decoration: const InputDecoration(
+                    labelText: 'Search candidates',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _searchCandidates,
+                child: const Text('Search'),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         HrEmptyOrErrorState(
           loading: widget.service.loading && rows.isEmpty,
@@ -711,6 +790,34 @@ class _HrRecruitmentViewState extends State<HrRecruitmentView> {
                     'Application moved to $next',
                   ),
                   child: Text('Move to $next'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_section == 'candidates') {
+      return Card(
+        child: ListTile(
+          title: Text('${row['candidate_no'] ?? ''} — ${row['name'] ?? ''}'),
+          subtitle: Text(
+            [
+              if (row['email'] != null) 'Email: ${row['email']}',
+              if (row['phone'] != null) 'Phone: ${row['phone']}',
+              if (row['source'] != null) 'Source: ${row['source']}',
+            ].join(' • '),
+          ),
+          trailing: Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              HrStatusBadge(status: status),
+              if (widget.auth.hasPermission('hr.candidate.update'))
+                IconButton(
+                  tooltip: 'Edit candidate profile',
+                  icon: const Icon(Icons.edit),
+                  onPressed: () => _editCandidate(row),
                 ),
             ],
           ),

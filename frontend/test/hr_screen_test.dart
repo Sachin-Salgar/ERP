@@ -1297,6 +1297,85 @@ void main() {
     expect(createdBody?['description'], 'Build quality automation.');
   });
 
+  testWidgets('candidate search and edit use permission-gated profile fields', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Map<String, dynamic>? updatedBody;
+    String? candidateSearch;
+    final candidate = <String, dynamic>{
+      'id': 'candidate-1',
+      'candidate_no': 'CAND-001',
+      'name': 'Jane Candidate',
+      'email': 'jane@example.com',
+      'phone': '+1-555-0100',
+      'source': 'Referral',
+      'status': 'NEW',
+    };
+    await _registerHr(
+      permissions: const [
+        'hr.recruitment_requisition.read',
+        'hr.candidate.read',
+        'hr.candidate.update',
+      ],
+      client: MockClient((request) async {
+        if (request.method == 'PATCH' &&
+            request.url.path.endsWith('/candidates/candidate-1')) {
+          updatedBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'record': candidate}), 200);
+        }
+        if (request.url.path.endsWith('/candidates')) {
+          candidateSearch = request.url.queryParameters['search'];
+          return http.Response(
+            jsonEncode({
+              'items': [candidate],
+              'total': 1,
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HrScreen(initialSection: HrWorkspaceSection.recruitment),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Candidates'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-candidate-search')),
+      'Jane',
+    );
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+
+    expect(candidateSearch, 'Jane');
+    expect(find.textContaining('Jane Candidate'), findsOneWidget);
+    expect(
+      find.text(
+        'Email: jane@example.com • Phone: +1-555-0100 • Source: Referral',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Edit candidate profile'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(2), '+1-555-0111');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(updatedBody?['phone'], '+1-555-0111');
+    expect(updatedBody?.containsKey('resume_document_id'), isFalse);
+  });
+
   testWidgets('corrected interview score submits after validation failure', (
     tester,
   ) async {
