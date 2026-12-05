@@ -1,5 +1,7 @@
+import console from 'node:console';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { fileURLToPath, URL } from 'node:url';
 
 const httpsRequiredEnvironments = new Set(['production', 'preview']);
 
