@@ -1171,6 +1171,7 @@ describe('HR ESS authorization proof', () => {
     });
     expect(ownProfile.statusCode).toBe(200);
     expect(ownProfile.json().employee.employee_no).toBe('ESS-A');
+    expect(ownProfile.json().employee.joining_date).toBe('2026-04-01');
     expect(ownProfile.json().employee.bank_details.account_number).toBe('********9012');
     expect(ownProfile.json().employee).not.toHaveProperty('statutory_details');
     expect(ownProfile.json().employee.government_identifiers.pan).toBe('******234F');

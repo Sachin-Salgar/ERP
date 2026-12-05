@@ -5107,7 +5107,8 @@ export class HrService {
           `SELECT e.employee_no,e.first_name,e.last_name,e.work_email,
                   b.name AS branch_name,d.name AS department_name,p.title AS designation,
                   concat_ws(' ',m.first_name,m.last_name) AS reporting_manager,
-                  e.joining_date,e.employment_type,e.employment_status${personalColumns}${sensitiveColumns}
+                  e.joining_date::text AS joining_date,e.employment_type,
+                  e.employment_status${personalColumns}${sensitiveColumns}
              FROM public.hr_employees e
              LEFT JOIN public.branches b ON b.id=e.branch_id AND b.tenant_id=e.tenant_id
              LEFT JOIN public.hr_departments d ON d.id=e.department_id AND d.tenant_id=e.tenant_id

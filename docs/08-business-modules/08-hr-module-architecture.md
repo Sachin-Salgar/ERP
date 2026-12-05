@@ -2130,11 +2130,11 @@ record or its text reference.
 identity-scoped `/ess/me` response returns assigned shift names, effective
 dates, configured start/end times and the overnight flag under
 `ess.attendance.read`, attendance history under the same permission, and leave
-history under `ess.leave.read`. PostgreSQL date-only fields for shift periods,
-leave dates and attendance dates are returned as text to prevent JavaScript
-timezone shifts; leave history is ordered by its schema-defined
-`requested_at`. Flutter displays shift times/effective periods and own leave
-request dates, status and day count. The canonical
+history under `ess.leave.read`. PostgreSQL date-only fields for the employee
+joining date, shift periods, leave dates and attendance dates are returned as
+text to prevent JavaScript timezone shifts; leave history is ordered by its
+schema-defined `requested_at`. Flutter displays shift times/effective periods
+and own leave request dates, status and day count. The canonical
 `tests/integration/hr-ess-authorization.test.ts` passed against verified
 `newerp_test` (1 file / 1 test), proving own-record date fidelity and permission
 gating for each projection. The focused Flutter HR screen suite passed (35
