@@ -190,6 +190,21 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
         branch_id: tenant.branchId,
       }),
     ).rejects.toThrow('Employee number already exists in this tenant.');
+    const duplicateEmployeeResponse = await value.app.inject({
+      method: 'POST',
+      url: '/api/v1/hr/employees',
+      headers: headers(token, tenant.tenantId),
+      payload: {
+        employee_no: emp.employee_no,
+        first_name: 'Duplicate',
+        joining_date: '2026-01-10',
+        employment_status: 'ACTIVE',
+        employment_type: 'PERMANENT',
+        branch_id: tenant.branchId,
+      },
+    });
+    expect(duplicateEmployeeResponse.statusCode).toBe(409);
+    expect(duplicateEmployeeResponse.json().error.message).toBe('Employee number already exists in this tenant.');
 
     const dayShift = await hrService.create(ctx, 'shifts', {
       code: `DAY-${suffix}`.slice(0, 50),

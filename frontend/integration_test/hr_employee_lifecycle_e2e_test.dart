@@ -339,6 +339,41 @@ void main() {
       expect(employee['position_id'], equals(sourcePositionId));
       expect(employee['branch_id'], equals(_branchId));
 
+      await tester.tap(find.text('Add Employee'));
+      await _waitFor(tester, find.text('Create Employee'));
+      fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(0), employeeNo);
+      await tester.enterText(fields.at(1), 'Duplicate$_runSuffix');
+      await tester.enterText(fields.at(5), _joiningDate);
+      final duplicateSubmit = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Create Employee'),
+      );
+      await tester.ensureVisible(duplicateSubmit);
+      await tester.tap(duplicateSubmit);
+      await _waitFor(
+        tester,
+        find.text('Employee number already exists in this tenant.'),
+      );
+      await hrService.loadAllEmployees();
+      expect(
+        hrService.employees.where((row) => row['employee_no'] == employeeNo),
+        hasLength(1),
+      );
+      expect(
+        hrService.employees.where(
+          (row) => row['first_name'] == 'Duplicate$_runSuffix',
+        ),
+        isEmpty,
+      );
+      _expectNoFlutterException(
+        tester,
+        'rejecting a duplicate employee number',
+      );
+
       final employeeTile = find
           .ancestor(
             of: find.textContaining(employeeNo),

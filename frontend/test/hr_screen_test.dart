@@ -1677,6 +1677,47 @@ void main() {
     expect(posted, isTrue);
   });
 
+  testWidgets('shows employee-number conflict from the server', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _registerHr(
+      client: MockClient((request) async {
+        if (request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'message': 'Employee number already exists in this tenant.',
+              },
+            }),
+            409,
+          );
+        }
+        return http.Response(jsonEncode({'items': [], 'total': 0}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: HrScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add Employee'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'EMP-001');
+    await tester.enterText(fields.at(1), 'Duplicate');
+    await tester.ensureVisible(find.text('Create Employee'));
+    await tester.tap(find.text('Create Employee'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Employee number already exists in this tenant.'),
+      findsOneWidget,
+    );
+    expect(find.text('Employee created'), findsNothing);
+  });
+
   testWidgets('employee creation selects readable department and position', (
     tester,
   ) async {
