@@ -1950,15 +1950,16 @@ pg_control_system()` on the same administrative connection used for cleanup.
   PostgreSQL integration, and all Browser E2E steps, including employee
   lifecycle, on commit `99690159`. No migration or development-database write
   was performed.
-- **HR-ESS-03 assigned-shift display — 2026-12-05:** The existing
-  identity-scoped `/ess/me` response returns shift names and effective dates
-  when the employee has `ess.attendance.read`. The Flutter ESS screen now
-  renders those assignments. The focused Flutter HR screen suite passed
-  (35 tests), `flutter analyze --no-pub` reported no issues, and Dart
-  formatting plus `git diff --check` passed. No backend or database behavior
-  changed, so no database integration test or migration was needed.
-  HR-ESS-03 remains PARTIAL; full roster/calendar and leave/attendance
-  request/action coverage remain. HR-ESS-01 employee document access remains
-  blocked by the shared document-storage contract. The HR-ORG-01/02 Browser
-  acceptance extension remains unverified on this exact worktree and must not
-  be reported as CI-verified until the isolated Backend CI step runs.
+- **HR-ESS-03 assigned-shift and leave-history display — 2026-12-05:** The
+  identity-scoped `/ess/me` response returns shift names/effective dates under
+  `ess.attendance.read` and leave request history under `ess.leave.read`. The
+  Flutter ESS screen now renders both from the existing payload. The focused
+  Flutter HR screen suite passed (35 tests), `flutter analyze --no-pub`
+  reported no issues, and Dart formatting plus `git diff --check` passed. No
+  backend or database behavior changed, so no database integration test or
+  migration was needed. HR-ESS-03 remains PARTIAL; full roster/calendar and
+  leave/attendance request/action coverage remain. HR-ESS-01 employee document
+  access remains blocked by the shared document-storage contract. The
+  HR-ORG-01/02 Browser acceptance extension remains unverified on this exact
+  worktree and must not be reported as CI-verified until the isolated Backend
+  CI step runs.

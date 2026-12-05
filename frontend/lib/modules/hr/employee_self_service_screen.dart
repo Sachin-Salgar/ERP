@@ -97,6 +97,7 @@ class _EmployeeSelfServiceScreenState extends State<EmployeeSelfServiceScreen> {
     final employee = profile?['employee'] as Map<String, dynamic>?;
     final requests = (profile?['requests'] as List?) ?? const [];
     final balances = (profile?['leaveBalances'] as List?) ?? const [];
+    final leaveHistory = (profile?['leaveHistory'] as List?) ?? const [];
     final attendance = (profile?['attendance'] as List?) ?? const [];
     final shifts = (profile?['shifts'] as List?) ?? const [];
     final payslips = (profile?['payslips'] as List?) ?? const [];
@@ -190,6 +191,15 @@ class _EmployeeSelfServiceScreenState extends State<EmployeeSelfServiceScreen> {
               subtitle: (item) =>
                   'Opening ${item['opening'] ?? 0} · Accrued ${item['accrued'] ?? 0} · '
                   'Used ${item['used'] ?? 0} · Encased ${item['encashed'] ?? 0}',
+            ),
+          if (leaveHistory.isNotEmpty)
+            _recordList(
+              'My leave requests',
+              leaveHistory,
+              titleFor: (item) =>
+                  '${item['start_date'] ?? ''} – ${item['end_date'] ?? ''}',
+              subtitle: (item) =>
+                  '${item['status'] ?? 'UNKNOWN'} · ${item['days'] ?? 0} days',
             ),
           if (attendance.isNotEmpty)
             _recordList(

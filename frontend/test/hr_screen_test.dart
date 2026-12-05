@@ -524,6 +524,7 @@ void main() {
     await _registerHr(
       permissions: const [
         'ess.profile.read',
+        'ess.leave.read',
         'ess.attendance.read',
         'ess.employee_request.create',
         'ess.employee_request.submit',
@@ -543,6 +544,14 @@ void main() {
               },
               'leaveBalances': [
                 {'name': 'Annual', 'year': 2026, 'opening': 10},
+              ],
+              'leaveHistory': [
+                {
+                  'start_date': '2026-03-16',
+                  'end_date': '2026-03-17',
+                  'days': 2,
+                  'status': 'APPROVED',
+                },
               ],
               'shifts': [
                 {
@@ -590,6 +599,12 @@ void main() {
     expect(find.text('Employee number: EMP-001'), findsOneWidget);
     expect(find.text('Payslip version 1 · 2026-01-31'), findsOneWidget);
     expect(find.textContaining('Original released details'), findsOneWidget);
+    expect(find.text('My leave requests (1)'), findsOneWidget);
+    await tester.ensureVisible(find.text('My leave requests (1)'));
+    await tester.tap(find.text('My leave requests (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('2026-03-16 – 2026-03-17'), findsOneWidget);
+    expect(find.text('APPROVED · 2 days'), findsOneWidget);
     expect(find.text('Assigned shifts (1)'), findsOneWidget);
     await tester.ensureVisible(find.text('Assigned shifts (1)'));
     await tester.tap(find.text('Assigned shifts (1)'));
