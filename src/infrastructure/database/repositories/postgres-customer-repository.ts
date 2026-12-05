@@ -42,11 +42,22 @@ export class PostgresCustomerRepository implements CustomerRepository {
     private readonly tenantContextKey = 'app.current_tenant_id',
   ) {}
 
-  async create(input: { tenantId: string; name: string; actorUserId: string; [key: string]: unknown }): Promise<CustomerRecord> {
-    return withTenantContext(this.pool, this.tenantContextKey, input.tenantId, async (client) => {
-      const persisted = await this.insertCustomer(client, input);
-      return this.loadFullCustomer(client, persisted.id);
-    }, { userId: input.actorUserId });
+  async create(input: {
+    tenantId: string;
+    name: string;
+    actorUserId: string;
+    [key: string]: unknown;
+  }): Promise<CustomerRecord> {
+    return withTenantContext(
+      this.pool,
+      this.tenantContextKey,
+      input.tenantId,
+      async (client) => {
+        const persisted = await this.insertCustomer(client, input);
+        return this.loadFullCustomer(client, persisted.id);
+      },
+      { userId: input.actorUserId },
+    );
   }
 
   async hasContactEmail(tenantId: string, email: string, excludeCustomerId?: string): Promise<boolean> {
@@ -75,99 +86,135 @@ export class PostgresCustomerRepository implements CustomerRepository {
       const values: unknown[] = [tenantId];
       const filters = ['tenant_id = $1', 'is_deleted = false'];
       if (query.search) {
-       values.push(`%${query.search}%`);
-       filters.push(`(name ILIKE $${values.length} OR code ILIKE $${values.length})`);
+        values.push(`%${query.search}%`);
+        filters.push(`(name ILIKE $${values.length} OR code ILIKE $${values.length})`);
       }
       const where = filters.join(' AND ');
       const count = await client.query(`SELECT COUNT(*)::int AS count FROM customers WHERE ${where}`, values);
       values.push((query.page - 1) * query.pageSize, query.pageSize);
       const order = query.order === 'desc' ? 'DESC' : 'ASC';
       const rows = await client.query(
-       `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE ${where}
+        `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE ${where}
          ORDER BY name ${order}, id ${order}
          OFFSET $${values.length - 1} LIMIT $${values.length}`,
-       values,
+        values,
       );
       const items = await Promise.all(rows.rows.map((row) => this.loadFullCustomer(client, row.id, tenantId)));
       return { items: items.filter(Boolean) as CustomerRecord[], total: Number(count.rows[0]?.count ?? 0) };
     });
   }
 
-  async update(input: { tenantId: string; customerId: string; name: string; actorUserId: string; [key: string]: unknown }) {
+  async update(input: {
+    tenantId: string;
+    customerId: string;
+    name: string;
+    actorUserId: string;
+    [key: string]: unknown;
+  }) {
     return this.mutateReturning(input.tenantId, input.actorUserId, input.customerId, input, 'update');
   }
 
-  async softDelete(input: { tenantId: string; customerId: string; actorUserId: string; expectedVersion?: number; [key: string]: unknown }) {
+  async softDelete(input: {
+    tenantId: string;
+    customerId: string;
+    actorUserId: string;
+    expectedVersion?: number;
+    [key: string]: unknown;
+  }) {
     return this.mutateReturning(input.tenantId, input.actorUserId, input.customerId, input, 'delete');
   }
 
-  private async mutateReturning(tenantId: string, actorUserId: string, customerId: string, input: Record<string, unknown>, mode: 'update' | 'delete') {
-    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
-      if (mode === 'update') {
-       const updateQuery = this.buildCustomerUpdateSql(input);
-       let customer: CustomerRecord | null;
-       if (updateQuery === null) {
-         const hasChildUpdate = ['contacts', 'officeDetails', 'taxPaymentTerms', 'otherDetails'].some((key) => key in input);
-         if (hasChildUpdate) {
-           const values = [actorUserId, tenantId, customerId];
-           let query = `UPDATE customers
+  private async mutateReturning(
+    tenantId: string,
+    actorUserId: string,
+    customerId: string,
+    input: Record<string, unknown>,
+    mode: 'update' | 'delete',
+  ) {
+    return withTenantContext(
+      this.pool,
+      this.tenantContextKey,
+      tenantId,
+      async (client) => {
+        if (mode === 'update') {
+          const updateQuery = this.buildCustomerUpdateSql(input);
+          let customer: CustomerRecord | null;
+          if (updateQuery === null) {
+            const hasChildUpdate = ['contacts', 'officeDetails', 'taxPaymentTerms', 'otherDetails'].some(
+              (key) => key in input,
+            );
+            if (hasChildUpdate) {
+              const values = [actorUserId, tenantId, customerId];
+              let query = `UPDATE customers
              SET updated_at = NOW(), updated_by = $1, version = version + 1
              WHERE tenant_id = $2 AND id = $3 AND is_deleted = false`;
-           if (input.expectedVersion !== undefined) {
-             query += ' AND version = $4';
-             values.push(Number(input.expectedVersion));
-           }
-           query += ` RETURNING ${CUSTOMER_COLUMNS}`;
-           const result = await client.query(query, values);
-           if (!result.rows[0]) return null;
-           customer = this.mapRow(result.rows[0]);
-         } else {
-           customer = await this.loadFullCustomer(client, customerId, tenantId);
-           if (!customer || (input.expectedVersion !== undefined && customer.version !== Number(input.expectedVersion))) return null;
-         }
-       } else {
-         const values = updateQuery.values;
-         const result = await client.query(
-           `UPDATE customers SET ${updateQuery.sql}, updated_at = NOW(), updated_by = $${values.length + 1}, version = version + 1
+              if (input.expectedVersion !== undefined) {
+                query += ' AND version = $4';
+                values.push(Number(input.expectedVersion));
+              }
+              query += ` RETURNING ${CUSTOMER_COLUMNS}`;
+              const result = await client.query(query, values);
+              if (!result.rows[0]) return null;
+              customer = this.mapRow(result.rows[0]);
+            } else {
+              customer = await this.loadFullCustomer(client, customerId, tenantId);
+              if (
+                !customer ||
+                (input.expectedVersion !== undefined && customer.version !== Number(input.expectedVersion))
+              )
+                return null;
+            }
+          } else {
+            const values = updateQuery.values;
+            const result = await client.query(
+              `UPDATE customers SET ${updateQuery.sql}, updated_at = NOW(), updated_by = $${values.length + 1}, version = version + 1
              WHERE tenant_id = $${values.length + 2} AND id = $${values.length + 3} AND is_deleted = false ${this.versionCondition(input, values.length + 4)}
              RETURNING ${CUSTOMER_COLUMNS}`,
-           [...values, actorUserId, tenantId, customerId, ...(input.expectedVersion !== undefined ? [Number(input.expectedVersion)] : [])],
-         );
-         if (!result.rows[0]) return null;
-         customer = this.mapRow(result.rows[0]);
-       }
-       if (!customer) return null;
-       await this.upsertChildData(client, customerId, input);
-       return { ...customer, ...(await this.loadDetailRecords(client, customerId)) };
-      }
+              [
+                ...values,
+                actorUserId,
+                tenantId,
+                customerId,
+                ...(input.expectedVersion !== undefined ? [Number(input.expectedVersion)] : []),
+              ],
+            );
+            if (!result.rows[0]) return null;
+            customer = this.mapRow(result.rows[0]);
+          }
+          if (!customer) return null;
+          await this.upsertChildData(client, customerId, input);
+          return { ...customer, ...(await this.loadDetailRecords(client, customerId)) };
+        }
 
-      const expectedVersion = input.expectedVersion !== undefined ? Number(input.expectedVersion) : undefined;
-      const values = [actorUserId, tenantId, customerId];
-      const clauses = [
-       'is_deleted = true',
-       'deleted_at = NOW()',
-       'deleted_by = $1',
-       'updated_at = NOW()',
-       'updated_by = $1',
-       'version = version + 1',
-      ];
-      let query = `UPDATE customers SET ${clauses.join(', ')} WHERE tenant_id = $2 AND id = $3 AND is_deleted = false`;
-      if (expectedVersion !== undefined) {
-       query += ' AND version = $4';
-       values.push(expectedVersion);
-      }
-      query += ` RETURNING ${CUSTOMER_COLUMNS}`;
-      const result = await client.query(query, values);
-      if (!result.rows[0]) return null;
-      const customer = this.mapRow(result.rows[0]);
-      return { ...customer, ...(await this.loadDetailRecords(client, customerId)) };
-    }, { userId: actorUserId });
+        const expectedVersion = input.expectedVersion !== undefined ? Number(input.expectedVersion) : undefined;
+        const values = [actorUserId, tenantId, customerId];
+        const clauses = [
+          'is_deleted = true',
+          'deleted_at = NOW()',
+          'deleted_by = $1',
+          'updated_at = NOW()',
+          'updated_by = $1',
+          'version = version + 1',
+        ];
+        let query = `UPDATE customers SET ${clauses.join(', ')} WHERE tenant_id = $2 AND id = $3 AND is_deleted = false`;
+        if (expectedVersion !== undefined) {
+          query += ' AND version = $4';
+          values.push(expectedVersion);
+        }
+        query += ` RETURNING ${CUSTOMER_COLUMNS}`;
+        const result = await client.query(query, values);
+        if (!result.rows[0]) return null;
+        const customer = this.mapRow(result.rows[0]);
+        return { ...customer, ...(await this.loadDetailRecords(client, customerId)) };
+      },
+      { userId: actorUserId },
+    );
   }
 
   private async insertCustomer(client: any, input: Record<string, unknown>) {
     const columns: string[] = ['tenant_id', 'name', 'created_by'];
     const values: unknown[] = [input.tenantId, input.name, input.actorUserId];
-    const handled = new Set(['tenantId','name','actorUserId','contacts','officeDetails','expectedVersion']);
+    const handled = new Set(['tenantId', 'name', 'actorUserId', 'contacts', 'officeDetails', 'expectedVersion']);
     for (const field of this.customerFieldOrder()) {
       if (handled.has(field) || !(field in input)) continue;
       const value = input[field];
@@ -188,7 +235,7 @@ export class PostgresCustomerRepository implements CustomerRepository {
   private buildCustomerUpdateSql(input: Record<string, unknown>) {
     const assignments: string[] = [];
     const values: unknown[] = [];
-    const handled = new Set(['tenantId','customerId','actorUserId','contacts','officeDetails','expectedVersion']);
+    const handled = new Set(['tenantId', 'customerId', 'actorUserId', 'contacts', 'officeDetails', 'expectedVersion']);
     for (const field of this.customerFieldOrder()) {
       if (handled.has(field) || !(field in input)) continue;
       const value = input[field];
@@ -205,31 +252,34 @@ export class PostgresCustomerRepository implements CustomerRepository {
       const contacts = Array.isArray(input.contacts) ? input.contacts : [];
       await client.query('DELETE FROM customer_contacts WHERE customer_id = $1', [customerId]);
       for (const [index, contact] of contacts.entries()) {
-       const item = contact && typeof contact === 'object' ? contact as Record<string, unknown> : {};
-       const contactPerson = this.toNullableString(item.contactPerson ?? item.name);
-       const designation = this.toNullableString(item.designation);
-       const mobile = this.toNullableString(item.mobile);
-       const email = this.toNullableString(item.email);
-       if (!contactPerson && !designation && !mobile && !email) continue;
-       try {
-         await client.query(
-           `INSERT INTO customer_contacts (customer_id, tenant_id, contact_person, designation, mobile, email, sort_order)
+        const item = contact && typeof contact === 'object' ? (contact as Record<string, unknown>) : {};
+        const contactPerson = this.toNullableString(item.contactPerson ?? item.name);
+        const designation = this.toNullableString(item.designation);
+        const mobile = this.toNullableString(item.mobile);
+        const email = this.toNullableString(item.email);
+        if (!contactPerson && !designation && !mobile && !email) continue;
+        try {
+          await client.query(
+            `INSERT INTO customer_contacts (customer_id, tenant_id, contact_person, designation, mobile, email, sort_order)
              VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-           [customerId, input.tenantId, contactPerson, designation, mobile, email, index + 1],
-         );
-       } catch (error: any) {
-         if (error?.code === '23505') {
-           throw new ConflictError('A contact with this email already exists for the tenant.');
-         }
-         throw error;
-       }
+            [customerId, input.tenantId, contactPerson, designation, mobile, email, index + 1],
+          );
+        } catch (error: any) {
+          if (error?.code === '23505') {
+            throw new ConflictError('A contact with this email already exists for the tenant.');
+          }
+          throw error;
+        }
       }
     }
     if ('officeDetails' in input) {
-      const office = input.officeDetails && typeof input.officeDetails === 'object' ? input.officeDetails as Record<string, unknown> : null;
+      const office =
+        input.officeDetails && typeof input.officeDetails === 'object'
+          ? (input.officeDetails as Record<string, unknown>)
+          : null;
       if (office) {
-       await client.query(
-         `INSERT INTO customer_offices (
+        await client.query(
+          `INSERT INTO customer_offices (
             customer_id, tenant_id, name, address, address_1, city, pincode, state, fax_no, phone,
             email, mobile, contact, designation, website, weekly_off, pan_no, gst_no
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
@@ -241,43 +291,49 @@ export class PostgresCustomerRepository implements CustomerRepository {
             designation = EXCLUDED.designation, website = EXCLUDED.website,
             weekly_off = EXCLUDED.weekly_off, pan_no = EXCLUDED.pan_no, gst_no = EXCLUDED.gst_no,
             updated_at = NOW()`,
-         [
-           customerId,
-           input.tenantId,
-           this.toNullableString(office.name),
-           this.toNullableString(office.address),
-           this.toNullableString(office.address1),
-           this.toNullableString(office.city),
-           this.toNullableString(office.pincode),
-           this.toNullableString(office.state),
-           this.toNullableString(office.faxNo),
-           this.toNullableString(office.phone),
-           this.toNullableString(office.email),
-           this.toNullableString(office.mobile),
-           this.toNullableString(office.contact),
-           this.toNullableString(office.designation),
-           this.toNullableString(office.website),
-           this.toNullableString(office.weeklyOff),
-           this.toNullableString(office.panNo),
-           this.toNullableString(office.gstNo),
-         ],
-       );
+          [
+            customerId,
+            input.tenantId,
+            this.toNullableString(office.name),
+            this.toNullableString(office.address),
+            this.toNullableString(office.address1),
+            this.toNullableString(office.city),
+            this.toNullableString(office.pincode),
+            this.toNullableString(office.state),
+            this.toNullableString(office.faxNo),
+            this.toNullableString(office.phone),
+            this.toNullableString(office.email),
+            this.toNullableString(office.mobile),
+            this.toNullableString(office.contact),
+            this.toNullableString(office.designation),
+            this.toNullableString(office.website),
+            this.toNullableString(office.weeklyOff),
+            this.toNullableString(office.panNo),
+            this.toNullableString(office.gstNo),
+          ],
+        );
       } else {
-       await client.query('DELETE FROM customer_offices WHERE customer_id = $1', [customerId]);
+        await client.query('DELETE FROM customer_offices WHERE customer_id = $1', [customerId]);
       }
     }
     for (const [key, table, fields] of [
-      ['taxPaymentTerms', 'customer_tax_payment_terms', ['taxCategory', 'paymentTerms', 'creditDays', 'taxRegistrationType']],
+      [
+        'taxPaymentTerms',
+        'customer_tax_payment_terms',
+        ['taxCategory', 'paymentTerms', 'creditDays', 'taxRegistrationType'],
+      ],
       ['otherDetails', 'customer_other_details', ['notes', 'reference', 'remarks']],
     ] as const) {
       if (!(key in input)) continue;
-      const detail = input[key] && typeof input[key] === 'object' ? input[key] as Record<string, unknown> : null;
+      const detail = input[key] && typeof input[key] === 'object' ? (input[key] as Record<string, unknown>) : null;
       if (!detail || Object.values(detail).every((value) => value === undefined || value === null || value === '')) {
         await client.query(`DELETE FROM ${table} WHERE customer_id = $1`, [customerId]);
         continue;
       }
       const columns = fields.map((field) => this.dbColumnFor(field));
-      const values = fields.map((field) => detail[field] === undefined || detail[field] === '' ? null : detail[field]);
+      const values = fields.map((field) =>
+        detail[field] === undefined || detail[field] === '' ? null : detail[field],
+      );
       await client.query(
         `INSERT INTO ${table} (customer_id, tenant_id, ${columns.join(', ')}) VALUES ($1, $2, ${values.map((_, valueIndex) => `$${valueIndex + 3}`).join(', ')})
          ON CONFLICT (customer_id) DO UPDATE SET ${columns.map((column) => `${column} = EXCLUDED.${column}`).join(', ')}, updated_at = NOW()`,
@@ -300,29 +356,29 @@ export class PostgresCustomerRepository implements CustomerRepository {
   private async loadDetailRecords(client: any, customerId: string) {
     const [contactsRows, officeRows, taxRows, otherRows] = await Promise.all([
       client.query(
-       `SELECT id, customer_id AS "customerId", contact_person AS "contactPerson", designation, mobile, email, created_at AS "createdAt", updated_at AS "updatedAt"
+        `SELECT id, customer_id AS "customerId", contact_person AS "contactPerson", designation, mobile, email, created_at AS "createdAt", updated_at AS "updatedAt"
          FROM customer_contacts WHERE customer_id = $1 ORDER BY sort_order, created_at`,
-       [customerId],
+        [customerId],
       ),
       client.query(
-       `SELECT id, customer_id AS "customerId", name, address, address_1 AS "address1", city, pincode, state,
+        `SELECT id, customer_id AS "customerId", name, address, address_1 AS "address1", city, pincode, state,
            fax_no AS "faxNo", phone, email, mobile, contact, designation, website, weekly_off AS "weeklyOff",
            pan_no AS "panNo", gst_no AS "gstNo", created_at AS "createdAt", updated_at AS "updatedAt"
         FROM customer_offices WHERE customer_id = $1`,
-       [customerId],
+        [customerId],
       ),
       client.query(
-       `SELECT id, customer_id AS "customerId", tax_category AS "taxCategory", payment_terms AS "paymentTerms",
+        `SELECT id, customer_id AS "customerId", tax_category AS "taxCategory", payment_terms AS "paymentTerms",
            credit_days AS "creditDays", tax_registration_type AS "taxRegistrationType",
            created_at AS "createdAt", updated_at AS "updatedAt"
         FROM customer_tax_payment_terms WHERE customer_id = $1`,
-       [customerId],
+        [customerId],
       ),
       client.query(
-       `SELECT id, customer_id AS "customerId", notes, reference, remarks,
+        `SELECT id, customer_id AS "customerId", notes, reference, remarks,
            created_at AS "createdAt", updated_at AS "updatedAt"
         FROM customer_other_details WHERE customer_id = $1`,
-       [customerId],
+        [customerId],
       ),
     ]);
     return {
@@ -335,24 +391,153 @@ export class PostgresCustomerRepository implements CustomerRepository {
 
   private customerFieldOrder() {
     return [
-      'code','name','shortName','customerType','customerCategory','zone','domesticExport','inUse','merchantExporter','insurance','nda',
-      'startDate','expiryDate','address','address1','city','pincode','country','state','district','panNo','gstNo','vatNo','cstNo',
-      'serviceTaxNo','eccCode','fax','phone','mobile','email','contactPerson','designation','website','interestPercent','outstandingLimit',
-      'agingLimit','cashDiscountPercent','supplierCode','industryType','discountApplicable','bankName','bankAddress','bankAddress1','bankAccountNo',
-      'range','commissionerate','division','referenceCustomer','documentThrough','dealerName','dealerAddress','dealerAddress1','weeklyOff',
-      'groupCustomer','distanceInKm','marketingBy','salesmanName'
+      'code',
+      'name',
+      'shortName',
+      'customerType',
+      'customerCategory',
+      'zone',
+      'domesticExport',
+      'inUse',
+      'merchantExporter',
+      'insurance',
+      'nda',
+      'startDate',
+      'expiryDate',
+      'address',
+      'address1',
+      'city',
+      'pincode',
+      'country',
+      'state',
+      'district',
+      'panNo',
+      'gstNo',
+      'vatNo',
+      'cstNo',
+      'serviceTaxNo',
+      'eccCode',
+      'fax',
+      'phone',
+      'mobile',
+      'email',
+      'contactPerson',
+      'designation',
+      'website',
+      'interestPercent',
+      'outstandingLimit',
+      'agingLimit',
+      'cashDiscountPercent',
+      'supplierCode',
+      'industryType',
+      'discountApplicable',
+      'bankName',
+      'bankAddress',
+      'bankAddress1',
+      'bankAccountNo',
+      'range',
+      'commissionerate',
+      'division',
+      'referenceCustomer',
+      'documentThrough',
+      'dealerName',
+      'dealerAddress',
+      'dealerAddress1',
+      'weeklyOff',
+      'groupCustomer',
+      'distanceInKm',
+      'marketingBy',
+      'salesmanName',
     ];
   }
 
   private dbColumnFor(field: string) {
     const map: Record<string, string> = {
-      code: 'code', name: 'name', shortName: 'short_name', customerType: 'customer_type', customerCategory: 'customer_category', zone: 'zone', domesticExport: 'domestic_export', inUse: 'in_use', merchantExporter: 'merchant_exporter', insurance: 'insurance', nda: 'nda', startDate: 'start_date', expiryDate: 'expiry_date', address: 'address', address1: 'address_1', city: 'city', pincode: 'pincode', country: 'country', state: 'state', district: 'district', panNo: 'pan_no', gstNo: 'gst_no', vatNo: 'vat_no', cstNo: 'cst_no', serviceTaxNo: 'service_tax_no', eccCode: 'ecc_code', fax: 'fax', phone: 'phone', mobile: 'mobile', email: 'email', contactPerson: 'contact_person', designation: 'designation', website: 'website', interestPercent: 'interest_percent', outstandingLimit: 'outstanding_limit', agingLimit: 'aging_limit', cashDiscountPercent: 'cash_discount_percent', supplierCode: 'supplier_code', industryType: 'industry_type', discountApplicable: 'discount_applicable', bankName: 'bank_name', bankAddress: 'bank_address', bankAddress1: 'bank_address_1', bankAccountNo: 'bank_account_no', range: 'range', commissionerate: 'commissionerate', division: 'division', referenceCustomer: 'reference_customer', documentThrough: 'document_through', dealerName: 'dealer_name', dealerAddress: 'dealer_address', dealerAddress1: 'dealer_address_1', weeklyOff: 'weekly_off', groupCustomer: 'group_customer', distanceInKm: 'distance_in_km', marketingBy: 'marketing_by', salesmanName: 'salesman_name', taxCategory: 'tax_category', paymentTerms: 'payment_terms', creditDays: 'credit_days', taxRegistrationType: 'tax_registration_type', notes: 'notes', reference: 'reference', remarks: 'remarks'};
+      code: 'code',
+      name: 'name',
+      shortName: 'short_name',
+      customerType: 'customer_type',
+      customerCategory: 'customer_category',
+      zone: 'zone',
+      domesticExport: 'domestic_export',
+      inUse: 'in_use',
+      merchantExporter: 'merchant_exporter',
+      insurance: 'insurance',
+      nda: 'nda',
+      startDate: 'start_date',
+      expiryDate: 'expiry_date',
+      address: 'address',
+      address1: 'address_1',
+      city: 'city',
+      pincode: 'pincode',
+      country: 'country',
+      state: 'state',
+      district: 'district',
+      panNo: 'pan_no',
+      gstNo: 'gst_no',
+      vatNo: 'vat_no',
+      cstNo: 'cst_no',
+      serviceTaxNo: 'service_tax_no',
+      eccCode: 'ecc_code',
+      fax: 'fax',
+      phone: 'phone',
+      mobile: 'mobile',
+      email: 'email',
+      contactPerson: 'contact_person',
+      designation: 'designation',
+      website: 'website',
+      interestPercent: 'interest_percent',
+      outstandingLimit: 'outstanding_limit',
+      agingLimit: 'aging_limit',
+      cashDiscountPercent: 'cash_discount_percent',
+      supplierCode: 'supplier_code',
+      industryType: 'industry_type',
+      discountApplicable: 'discount_applicable',
+      bankName: 'bank_name',
+      bankAddress: 'bank_address',
+      bankAddress1: 'bank_address_1',
+      bankAccountNo: 'bank_account_no',
+      range: 'range',
+      commissionerate: 'commissionerate',
+      division: 'division',
+      referenceCustomer: 'reference_customer',
+      documentThrough: 'document_through',
+      dealerName: 'dealer_name',
+      dealerAddress: 'dealer_address',
+      dealerAddress1: 'dealer_address_1',
+      weeklyOff: 'weekly_off',
+      groupCustomer: 'group_customer',
+      distanceInKm: 'distance_in_km',
+      marketingBy: 'marketing_by',
+      salesmanName: 'salesman_name',
+      taxCategory: 'tax_category',
+      paymentTerms: 'payment_terms',
+      creditDays: 'credit_days',
+      taxRegistrationType: 'tax_registration_type',
+      notes: 'notes',
+      reference: 'reference',
+      remarks: 'remarks',
+    };
     return map[field] ?? field;
   }
 
   private normalizeDbValue(field: string, value: unknown) {
-    if (field === 'inUse' || field === 'merchantExporter' || field === 'insurance' || field === 'nda' || field === 'discountApplicable') return Boolean(value);
-    if (field === 'interestPercent' || field === 'outstandingLimit' || field === 'agingLimit' || field === 'cashDiscountPercent' || field === 'distanceInKm') return Number(value);
+    if (
+      field === 'inUse' ||
+      field === 'merchantExporter' ||
+      field === 'insurance' ||
+      field === 'nda' ||
+      field === 'discountApplicable'
+    )
+      return Boolean(value);
+    if (
+      field === 'interestPercent' ||
+      field === 'outstandingLimit' ||
+      field === 'agingLimit' ||
+      field === 'cashDiscountPercent' ||
+      field === 'distanceInKm'
+    )
+      return Number(value);
     if (field === 'startDate' || field === 'expiryDate') return value instanceof Date ? value.toISOString() : value;
     return value;
   }
@@ -404,10 +589,15 @@ export class PostgresCustomerRepository implements CustomerRepository {
       contactPerson: row.contactPerson ? String(row.contactPerson) : null,
       designation: row.designation ? String(row.designation) : null,
       website: row.website ? String(row.website) : null,
-      interestPercent: row.interestPercent !== null && row.interestPercent !== undefined ? Number(row.interestPercent) : null,
-      outstandingLimit: row.outstandingLimit !== null && row.outstandingLimit !== undefined ? Number(row.outstandingLimit) : null,
+      interestPercent:
+        row.interestPercent !== null && row.interestPercent !== undefined ? Number(row.interestPercent) : null,
+      outstandingLimit:
+        row.outstandingLimit !== null && row.outstandingLimit !== undefined ? Number(row.outstandingLimit) : null,
       agingLimit: row.agingLimit !== null && row.agingLimit !== undefined ? Number(row.agingLimit) : null,
-      cashDiscountPercent: row.cashDiscountPercent !== null && row.cashDiscountPercent !== undefined ? Number(row.cashDiscountPercent) : null,
+      cashDiscountPercent:
+        row.cashDiscountPercent !== null && row.cashDiscountPercent !== undefined
+          ? Number(row.cashDiscountPercent)
+          : null,
       supplierCode: row.supplierCode ? String(row.supplierCode) : null,
       industryType: row.industryType ? String(row.industryType) : null,
       discountApplicable: row.discountApplicable !== undefined ? Boolean(row.discountApplicable) : null,

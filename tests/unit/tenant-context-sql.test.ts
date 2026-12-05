@@ -34,20 +34,26 @@ describe('tenant database settings', () => {
     const tenantId = uuidV7();
 
     await runInTransactionContext(client, async () => {
-      await withTenantContext(pool, 'app.current_tenant_id', tenantId, async () => {
-        expect(settings.get('app.current_tenant_id')).toBe(tenantId);
-        await withTenantContext(
-          pool,
-          'app.current_tenant_id',
-          tenantId,
-          async () => {
-            expect(settings.get('app.current_tenant_id_user_id')).toBe('nested-user');
-          },
-          { userId: 'nested-user' },
-        );
-        expect(settings.get('app.current_tenant_id')).toBe(tenantId);
-        expect(settings.get('app.current_tenant_id_user_id')).toBe('outer-user');
-      }, { userId: 'outer-user' });
+      await withTenantContext(
+        pool,
+        'app.current_tenant_id',
+        tenantId,
+        async () => {
+          expect(settings.get('app.current_tenant_id')).toBe(tenantId);
+          await withTenantContext(
+            pool,
+            'app.current_tenant_id',
+            tenantId,
+            async () => {
+              expect(settings.get('app.current_tenant_id_user_id')).toBe('nested-user');
+            },
+            { userId: 'nested-user' },
+          );
+          expect(settings.get('app.current_tenant_id')).toBe(tenantId);
+          expect(settings.get('app.current_tenant_id_user_id')).toBe('outer-user');
+        },
+        { userId: 'outer-user' },
+      );
       expect(settings.has('app.current_tenant_id')).toBe(false);
     });
   });
@@ -66,13 +72,9 @@ describe('tenant database settings', () => {
       connect: vi.fn(async () => client),
     } as unknown as Pool;
 
-    const result = await withTenantContext(
-      pool,
-      'app.current_tenant_id',
-      uuidV7(),
-      async () => 'completed',
-      { userId: maliciousUserId },
-    );
+    const result = await withTenantContext(pool, 'app.current_tenant_id', uuidV7(), async () => 'completed', {
+      userId: maliciousUserId,
+    });
 
     expect(result).toBe('completed');
     const settingCalls = calls.filter(([sql]) => sql.startsWith('SELECT set_config'));

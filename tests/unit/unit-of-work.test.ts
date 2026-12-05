@@ -86,4 +86,3 @@ describe('UnitOfWork', () => {
     expect(() => uow.getClient()).toThrow('no active transaction');
   });
 });
-

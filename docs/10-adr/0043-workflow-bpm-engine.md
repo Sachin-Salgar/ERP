@@ -12,7 +12,7 @@ The ERP contains multiple business documents and processes that may require appr
 
 ## Decision
 
-The ERP will provide a generic, configurable, branch-specific Workflow/BPM engine. It can be attached to supported ERP business document types. Individual modules determine which document types expose workflow configuration; the workflow platform remains generic. Workflow configuration is managed by the Global Administrator and is branch-specific.
+The ERP will provide a generic, configurable, branch-specific Workflow/BPM engine. It can be attached to supported ERP business document types. Individual modules determine which document types expose workflow configuration; the workflow platform remains generic. Workflow configuration is managed by tenant-authorized users with the `workflow.configuration.manage` permission and is branch-specific. The Tenant Administrator controls assignment and revocation of this permission through the existing tenant RBAC contract.
 
 The approved integrations are Purchase Order in Procurement, configured HR
 approval-bearing records, and configured Sales approval-bearing records.
@@ -56,8 +56,8 @@ versions use `DRAFT -> VALIDATED -> ACTIVE -> SUPERSEDED/RETIRED`; invalid
 versions cannot activate, only one active version applies to a branch/document
 combination, and existing instances remain pinned to their starting version.
 Activation and effective dating reuse the Enterprise Configuration Framework.
-The platform permission `workflow.configuration.manage` is required for
-configuration administration.
+The tenant permission `workflow.configuration.manage` is required for
+configuration administration and is managed through existing tenant RBAC.
 
 The bounded Purchase Order profile uses `approval_required`, parallel approval
 levels, and `ALL` or `ANY` completion policies. A submitted Purchase Order with
@@ -114,7 +114,14 @@ Workflow configurations are versioned. New documents use the newly active config
 
 ## Configuration Ownership
 
-Workflow configuration is controlled by the Global Administrator. Branch-specific configurations are centrally administered but apply specifically to their configured branch. Ordinary users cannot modify workflow definitions unless a future approved decision expands that authority.
+The Tenant Administrator controls which tenant users and roles receive
+`workflow.configuration.manage` through existing tenant RBAC grants and
+revocations. Assignment and revocation are audited. Workflow definition
+versions retain their existing effective dating and branch-specific scope;
+configuration changes do not alter in-flight workflow instances. A user may
+administer only the branch configuration available in their authenticated
+tenant and branch context. Ordinary users without the permission cannot modify
+workflow definitions.
 
 ## Branch Scope
 
@@ -203,8 +210,9 @@ Individual modules must define their document-specific workflow configuration an
 24. Purchase Order submission starts a branch-specific workflow, and every
     resubmission starts a new historical instance.
 25. Workflow does not directly mutate Procurement private tables.
-26. Configuration administration requires `workflow.configuration.manage` in a
-    platform-authenticated context.
+26. Configuration administration requires `workflow.configuration.manage` in
+    an authenticated tenant context and is scoped to the user's authorized
+    branch.
 27. Delegation, escalation, notification intents, audit, idempotency, and
     concurrency use the existing platform contracts.
 
@@ -220,9 +228,33 @@ Quality/Asset integrations require separate implementation evidence and, if they
 introduce a new document profile or business callback, an explicit ADR scope
 extension.
 
-## Current Implementation Status (reconciled 2026-12-01)
+**Approved amendment (2026-12-02):** The Project Owner approved the Tenant
+Administrator-controlled assignment and revocation of
+`workflow.configuration.manage`. This supersedes the former Global
+Administrator/platform-context configuration ownership rule; all other
+decisions in this ADR remain unchanged.
+
+## Current Implementation Status (reconciled 2026-12-02)
 
 The canonical Workflow/BPM foundation is implemented with bounded Purchase Order integration and registered callback paths for the approved HR and Sales document profiles. Sales callbacks must enforce the document version captured by the workflow instance; a Sales document edited after submission must not be approved against its newer state. HR callbacks currently use row locks and final-state guards for replay safety; universal optimistic-version enforcement is not claimed because not every HR workflow table has a version column. Unsupported document types fail closed even when no active policy exists or the policy disables approval. The foundation currently covers versioned definitions, publication, tenant/branch-scoped instances and tasks, role-based approval assignment, configurable required approval counts for the current sequential-level model, approve/reject/correction decisions, requester self-approval prevention, decision audit, delegation persistence/API foundation, escalation trigger/scheduling foundation, notification hooks, idempotency/concurrency controls, and a module callback/handler mechanism.
+
+Migration `0032_workflow_source_module.sql` persists source ownership for
+definitions, versions and instances. Ownership is derived from the approved
+Purchase, HR and Sales document profiles listed by this ADR; unsupported
+document types fail closed rather than receiving an inferred owner. Workflow
+reads and operations are gated by the tenant entitlement for the owning
+module. Disabling a source module suspends access and actions while retaining
+workflow/task/escalation state; re-enabling restores access. PostgreSQL
+integration coverage is in
+`tests/integration/workflow-source-module-entitlement.test.ts`, with related
+canonicalization and Purchase API fixture updates. Backend CI
+[run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789)
+passed PostgreSQL integration (32 files / 46 tests) and all eight configured
+Browser E2E steps,
+plus quality/typecheck/unit/build/Docker and dependency-audit jobs on commit
+`c006a51a97b319caa652ddfa41f69de13b0c615d`. This does not establish a durable
+cross-module transaction/recovery contract or expand the approved document
+profiles.
 
 For the bounded HR path, submissions require branch context, retries reuse a
 running instance, and a corrected resubmission receives a new operation key.
@@ -231,7 +263,31 @@ against the unique tenant/key constraint and rejects a key rebound to a
 different submission payload. HR frontend list state is observed through its
 service notifier.
 
-The following capabilities remain future or partial extensions and are not claimed as fully implemented by this ADR: parallel approval levels, general condition/rule evaluation beyond the current definition shape, dynamic approver resolution, complete delegation execution semantics, complete escalation/SLA processing, affected-level restart, cancellation policy execution, and fully atomic document/workflow state changes across independent module transaction boundaries.
+HR-INT-WF-01 is implemented for the bounded HR submission path using the
+existing shared PostgreSQL `UnitOfWork`: HR record reconciliation/state,
+canonical Workflow instance/task creation, submission audit, and scheduled
+escalation persistence commit or roll back together. Workflow decision state,
+decision audit, and the HR callback use the same transaction. A stable
+tenant-scoped operation key and pinned definition version support duplicate
+submission/restart reconciliation; idempotent decision replay avoids repeating
+the HR callback and notification side effects. The PostgreSQL regression suite
+is `tests/integration/hr-workflow-transaction.test.ts` (8 cases). Backend CI
+[run 46834288060](https://github.com/Sachin-Salgar/ERP/actions/runs/46834288060)
+passed on implementation commit
+`a6f4cbf947a3e79b7bac4b07668623c383d6d244`, including PostgreSQL integration
+(33 files / 54 tests), all eight configured Browser E2E steps, and the
+quality/typecheck/unit/build/container and dependency-audit jobs. No migration
+was required. This is a shared-database transaction/replay contract, not
+distributed atomicity or a separate recovery worker; it depends on HR and
+Workflow continuing to share the same pool and ambient tenant-scoped
+UnitOfWork.
+
+The following capabilities remain future or partial extensions and are not
+claimed as fully implemented by this ADR: parallel approval levels, general
+condition/rule evaluation beyond the current definition shape, dynamic
+approver resolution, complete delegation execution semantics, complete
+escalation/SLA processing, affected-level restart, cancellation policy
+execution, and atomicity across independent module transaction boundaries.
 
 Manufacturing Work Order Scheduling is not an approved integration under this ADR. The previous unregistered scheduling call into Workflow/BPM has been removed; Manufacturing scheduling currently uses its domain service without a configurable workflow gate. Any future Manufacturing workflow integration requires an explicit ADR scope extension and a registered, verified domain callback. Sales Return and the other Sales profiles listed above now use the canonical workflow callbacks.
 

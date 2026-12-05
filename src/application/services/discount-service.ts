@@ -116,8 +116,7 @@ export class DiscountService {
   private async auth(c: DiscountContext, p: string) {
     if (!c.userId) throw new UnauthorizedError();
     for (const v of [c.tenantId, c.userId]) this.id(v);
-    if (!(await this.m.isModuleEnabled(c.tenantId, 'sales')))
-      throw new ForbiddenError('Sales module is not enabled.');
+    if (!(await this.m.isModuleEnabled(c.tenantId, 'sales'))) throw new ForbiddenError('Sales module is not enabled.');
     if (!(await this.a.hasPermission(c.tenantId, c.userId, p)))
       throw new ForbiddenError('Insufficient discount permission.');
   }

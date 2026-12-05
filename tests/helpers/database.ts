@@ -1,13 +1,9 @@
 ﻿import { Pool, type PoolClient } from 'pg';
 
-import { resolveDatabaseUrl } from '../../src/config/schema.js';
+import { resolveIntegrationTarget } from './integration-target.js';
 
 export function resolveTestDatabaseUrl(): string {
-  const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
-  if (!databaseUrl) {
-    throw new Error('TEST_DATABASE_URL or DATABASE_URL is required for integration tests.');
-  }
-  return databaseUrl;
+  return resolveIntegrationTarget().testUrl.toString();
 }
 
 export function createIntegrationPool(): Pool {
@@ -44,4 +40,3 @@ export async function withRollbackTransaction<T>(
 export async function closeIntegrationPool(pool: Pool | undefined): Promise<void> {
   if (pool) await pool.end();
 }
-

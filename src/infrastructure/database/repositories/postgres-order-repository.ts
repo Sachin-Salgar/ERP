@@ -101,15 +101,7 @@ export class PostgresOrderRepository implements OrderRepository {
       async (c) => {
         const r = await c.query(
           `UPDATE sales_orders SET notes=$1,updated_at=now(),updated_by=$2,version_number=version_number+1 WHERE tenant_id=$3 AND branch_id=$4 AND financial_year_id=$5 AND id=$6 AND status='DRAFT' AND is_deleted=false AND version_number=$7 RETURNING ${C}`,
-          [
-            i.notes,
-            i.actorUserId,
-            i.tenantId,
-            i.branchId,
-            i.financialYearId,
-            i.orderId,
-            i.expectedVersion,
-          ],
+          [i.notes, i.actorUserId, i.tenantId, i.branchId, i.financialYearId, i.orderId, i.expectedVersion],
         );
         return r.rows[0] ? this.map(c, r.rows[0]) : null;
       },
@@ -120,15 +112,7 @@ export class PostgresOrderRepository implements OrderRepository {
     return this.mutate(
       i,
       `UPDATE sales_orders SET status=$1,updated_at=now(),updated_by=$2,version_number=version_number+1 WHERE tenant_id=$3 AND branch_id=$4 AND financial_year_id=$5 AND id=$6 AND is_deleted=false AND version_number=$7 RETURNING ${C}`,
-      [
-        i.status,
-        i.actorUserId,
-        i.tenantId,
-        i.branchId,
-        i.financialYearId,
-        i.orderId,
-        i.expectedVersion,
-      ],
+      [i.status, i.actorUserId, i.tenantId, i.branchId, i.financialYearId, i.orderId, i.expectedVersion],
     );
   }
   async updateReservationStatus(i: any) {

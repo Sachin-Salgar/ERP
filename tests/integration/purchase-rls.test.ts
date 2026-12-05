@@ -54,10 +54,11 @@ describe('Purchase v1 tenant RLS proof', () => {
       payload: { name: 'Revoked Branch Supplier', code: 'REVOKED-BRANCH' },
     });
     expect(revokedBranch.statusCode).toBe(403);
-    await value.adminPool.query(
-      `INSERT INTO user_branch_access (tenant_id, user_id, branch_id) VALUES ($1, $2, $3)`,
-      [value.tenantA.tenantId, value.tenantA.userId, value.tenantA.branchId],
-    );
+    await value.adminPool.query(`INSERT INTO user_branch_access (tenant_id, user_id, branch_id) VALUES ($1, $2, $3)`, [
+      value.tenantA.tenantId,
+      value.tenantA.userId,
+      value.tenantA.branchId,
+    ]);
     const foreignFinancialYear = (
       await value.adminPool.query<{ id: string }>(
         `SELECT id FROM financial_years WHERE tenant_id = $1 AND is_active = true LIMIT 1`,

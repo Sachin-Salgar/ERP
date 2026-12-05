@@ -1,0 +1,22 @@
+services:
+  integration-postgres:
+    image: postgres:18
+    container_name: newerp-integration-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${INTEGRATION_POSTGRES_DB:?Set INTEGRATION_POSTGRES_DB in .env.local}
+      POSTGRES_USER: ${INTEGRATION_POSTGRES_USER:?Set INTEGRATION_POSTGRES_USER in .env.local}
+      POSTGRES_PASSWORD: ${INTEGRATION_POSTGRES_PASSWORD:?Set INTEGRATION_POSTGRES_PASSWORD in .env.local}
+    ports:
+      - '127.0.0.1:5433:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "${INTEGRATION_POSTGRES_USER}" -d "${INTEGRATION_POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - newerp_integration_postgres_data:/var/lib/postgresql
+
+volumes:
+  newerp_integration_postgres_data:
+    name: newerp_integration_postgres_data

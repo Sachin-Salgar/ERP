@@ -65,7 +65,7 @@ export class PostgresDiscountRepository implements DiscountRuleRepository {
         const result = await client.query(
           `SELECT ${C} FROM sales_discount_rules
         WHERE tenant_id=$1 ORDER BY code`,
-        [tenantId],
+          [tenantId],
         );
         return result.rows.map(mapRule);
       },
@@ -79,10 +79,10 @@ export class PostgresDiscountRepository implements DiscountRuleRepository {
       this.tenantContextKey,
       tenantId,
       async (client) => {
-        const result = await client.query(
-          `SELECT ${C} FROM sales_discount_rules WHERE tenant_id=$1 AND id=$2`,
-          [tenantId, id],
-        );
+        const result = await client.query(`SELECT ${C} FROM sales_discount_rules WHERE tenant_id=$1 AND id=$2`, [
+          tenantId,
+          id,
+        ]);
         return result.rows[0] ? mapRule(result.rows[0]) : null;
       },
       {},

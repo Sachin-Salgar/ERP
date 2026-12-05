@@ -286,6 +286,27 @@ The repository treats Workflow/BPM as a single canonical platform capability for
 
 HR and Sales retain their domain lifecycles; Workflow coordinates approval decisions and each module applies outcomes through registered application-service callbacks. Manufacturing Work Order Scheduling is not currently an authorized Workflow/BPM integration: its prior unregistered call was removed. Adding it requires an explicit ADR scope extension and a verified callback.
 
+Workflow permission enforcement and permission grouping are separate concerns. Route authorization derives the tenant module gate from the `workflow.*` permission key, while the stored permission `module_code` groups permissions in management views. Because `workflow` is a separately catalogued, non-core module, its tenant permissions are grouped under `workflow`; migration `0029_workflow_permission_module_group` corrects existing rows. This metadata correction does not change the module gate.
+
+Newly bootstrapped tenants receive only catalog modules marked `is_core=true`.
+Non-core modules require explicit tenant-level enablement; catalog presence and
+subscription-plan data do not imply an entitlement, and no plan-to-module
+mapping is defined. The application bootstrap, tenant-insert database trigger,
+and custom-tenant seed path follow this selected policy. Workflow is a separate
+non-core catalog module and is therefore not enabled by default. HR is
+non-core under migration `0031_hr_optional_module`, which corrects the
+classification introduced by `0016` without rewriting existing tenant grants.
+Migration `0030_core_only_tenant_module_defaults` continues to determine
+future bootstrap behavior from the catalog's core flag. ADR-0010 defines this
+core-only default and requires review when a module's `is_core`
+classification changes. Backend CI
+[run 46820029261](https://github.com/Sachin-Salgar/ERP/actions/runs/46820029261)
+passed PostgreSQL integration (31 files/45 tests) and all configured Browser
+E2E steps on commit `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`, including the
+new HR optional-entitlement proof. Local PostgreSQL validation remains
+unavailable because `TEST_DATABASE_URL` is not configured. Workflow and HR
+are both optional for new tenants.
+
 Module-local lifecycle/state transitions are not themselves considered separate workflow engines. A module may retain domain invariants and state transition logic, but configurable approval routing, human approval tasks, decision history, and approval policy must use the canonical Workflow/BPM capability.
 
 New modules must integrate with the canonical workflow contracts rather than introducing module-specific approval engines or approval endpoints. Where a domain needs a lifecycle state that the generic workflow outcome model does not yet represent, the domain state must be extended explicitly rather than mapping an unrelated workflow outcome such as RETURN to an incorrect business status.

@@ -103,7 +103,9 @@ it('submits a Sales Return to the canonical workflow and applies approved decisi
     workflowRef,
   );
 
-  await expect(service.submitForApproval(context, repository.value.id, 1)).resolves.toMatchObject({ status: 'RUNNING' });
+  await expect(service.submitForApproval(context, repository.value.id, 1)).resolves.toMatchObject({
+    status: 'RUNNING',
+  });
   await expect(service.applyWorkflowDecision(context, repository.value.id, 'APPROVED')).resolves.toMatchObject({
     status: 'APPROVED',
   });
@@ -114,9 +116,9 @@ it('rejects a workflow decision when the Sales Return changed after submission',
   const { service, repository } = createService();
   repository.value = { ...record('INSPECTED'), versionNumber: 2 };
 
-  await expect(
-    service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1),
-  ).rejects.toBeInstanceOf(ConflictError);
+  await expect(service.applyWorkflowDecision(context, repository.value.id, 'APPROVED', 1)).rejects.toBeInstanceOf(
+    ConflictError,
+  );
   expect(repository.transitionCalls).toBe(0);
 });
 
@@ -247,4 +249,3 @@ describe('SalesReturnService', () => {
     expect(audit.actions).toContain('sales_return.processed');
   });
 });
-

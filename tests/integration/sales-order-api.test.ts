@@ -7,6 +7,7 @@ import { TenantBootstrapService } from '../../src/application/services/tenant-bo
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { createIntegrationAdminPool, createIntegrationFixturePool, createIntegrationApplication } from './database.js';
+import { enableTenantModulesForFixture } from './authorization-proof-fixtures.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -58,21 +59,37 @@ function buildSeed(name: string, suffix: string, permissions: string[]) {
       currency: 'USD',
       locale: 'en_US',
     },
-    Tenant: { code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10)}${suffix}`.slice(0, 18), name: `${name} ${suffix}`, fiscalCalendar: 'standard' },
-    branch: { code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)}${suffix}`.slice(0, 15), name: `${name} Branch ${suffix}`, city: 'Bengaluru', country: 'IN' },
+    Tenant: {
+      code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10)}${suffix}`.slice(0, 18),
+      name: `${name} ${suffix}`,
+      fiscalCalendar: 'standard',
+    },
+    branch: {
+      code: `${name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)}${suffix}`.slice(0, 15),
+      name: `${name} Branch ${suffix}`,
+      city: 'Bengaluru',
+      country: 'IN',
+    },
     administrator: {
       username: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}`.slice(0, 50),
       email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}@example.com`,
       password: 'Password123!',
     },
-    role: { code: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}`.slice(0, 20), name: `${name} Admin ${suffix}` },
+    role: {
+      code: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}`.slice(0, 20),
+      name: `${name} Admin ${suffix}`,
+    },
     permissions,
     subscriptionPlanName: 'Starter',
     initialFinancialYear: { name: `FY-${suffix}`, startDate: '2026-04-01', endDate: '2027-03-31' },
   };
 }
 
-async function login(app: Awaited<ReturnType<typeof createIntegrationApplication>>, seed: ReturnType<typeof buildSeed>, tenantId: string) {
+async function login(
+  app: Awaited<ReturnType<typeof createIntegrationApplication>>,
+  seed: ReturnType<typeof buildSeed>,
+  tenantId: string,
+) {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',
@@ -106,6 +123,7 @@ describe('Sales order API integration', () => {
     const suffix = `${Date.now()}-${uuidV7()}`;
     const seed = buildSeed('Sales Order', suffix, salesPermissions);
     const tenant = await tenantBootstrapService.bootstrapTenant(seed);
+    await enableTenantModulesForFixture(pool, tenant.tenantId, ['crm', 'inventory', 'sales']);
     const config = parseAppConfig({
       ...process.env,
       NODE_ENV: 'test',

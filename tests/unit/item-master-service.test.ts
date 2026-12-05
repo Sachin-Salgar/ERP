@@ -118,4 +118,3 @@ describe('ItemMasterService', () => {
     await expect(createService({ permission: false }).service.list(context, {})).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
-

@@ -78,4 +78,3 @@ describe('MfaService', () => {
     expect(repository.disableMfa).toHaveBeenCalledWith('tenant-1', 'user-1');
   });
 });
-

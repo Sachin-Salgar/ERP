@@ -2,21 +2,20 @@ import { Pool } from 'pg';
 import type { FastifyInstance } from 'fastify';
 
 import type { AppConfig } from '../../src/config/schema.js';
-import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { createApplication } from '../../src/presentation/http/app.js';
+import {
+  connectVerifiedIntegrationAdmin,
+  resolveIntegrationTarget,
+  verifyIntegrationRoleConnection as verifyTargetRoleConnection,
+} from '../helpers/integration-target.js';
+
+type ClusterIdentity = {
+  serverAddress: string;
+  serverPort: number;
+};
 
 export function resolveIntegrationAdminDatabaseUrl(): string {
-  const testUrl = new URL(resolveDatabaseUrl(process.env, { forTest: true }));
-  const configuredAdminUrl = process.env.INTEGRATION_ADMIN_DATABASE_URL?.trim();
-  const adminUrl = configuredAdminUrl
-    ? new URL(configuredAdminUrl)
-    : process.env.PGUSER && process.env.PGPASSWORD
-      ? new URL(
-          `postgresql://${encodeURIComponent(process.env.PGUSER)}:${encodeURIComponent(process.env.PGPASSWORD)}@${process.env.PGHOST ?? 'localhost'}:${process.env.PGPORT ?? '5432'}/postgres`,
-        )
-      : new URL(resolveDatabaseUrl(process.env));
-  adminUrl.pathname = testUrl.pathname;
-  return adminUrl.toString();
+  return resolveIntegrationTarget().adminUrl.toString();
 }
 
 export function resolveIntegrationApplicationDatabaseUrl(): string {
@@ -25,6 +24,28 @@ export function resolveIntegrationApplicationDatabaseUrl(): string {
     throw new Error('Integration application database URL was not initialized by tests/integration/setup.ts.');
   }
   return configured;
+}
+
+export async function verifyIntegrationClusterIdentity(): Promise<ClusterIdentity> {
+  const target = resolveIntegrationTarget();
+  const { client, identity } = await connectVerifiedIntegrationAdmin(target);
+  try {
+    if (!identity.serverAddress || !identity.serverPort) {
+      throw new Error('Configured integration PostgreSQL identity does not match the pinned PostgreSQL 18 target.');
+    }
+    return { serverAddress: identity.serverAddress, serverPort: identity.serverPort };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function verifyIntegrationRoleConnection(
+  connectionUrl: string,
+  expectedRole: 'erp_app' | 'erp_platform_executor',
+  clusterIdentity: ClusterIdentity,
+): Promise<void> {
+  const target = resolveIntegrationTarget();
+  await verifyTargetRoleConnection(target, new URL(connectionUrl), expectedRole, clusterIdentity);
 }
 
 export function resolveIntegrationPlatformDatabaseUrl(): string {

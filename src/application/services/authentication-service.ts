@@ -150,7 +150,7 @@ export class AuthenticationService {
         ? await this.authenticationRepository.validateBranchAccess(resolvedTenantId, user.id, user.defaultBranchId)
         : false
       : false;
-    const branchId = branchAuthorized ? user.defaultBranchId ?? null : null;
+    const branchId = branchAuthorized ? (user.defaultBranchId ?? null) : null;
     const session = await this.authenticationRepository.createSession({
       id: sessionId,
       tenantId: resolvedTenantId,
@@ -223,7 +223,7 @@ export class AuthenticationService {
       tenantMembershipId: context.tenantMembershipId,
       contextType: 'tenant',
       securityVersion: context.membershipSecurityVersion,
-      branchId: branchAuthorized ? user.defaultBranchId ?? null : null,
+      branchId: branchAuthorized ? (user.defaultBranchId ?? null) : null,
       accessTokenId: null,
       expiresAt: sessionExpiresAt,
       userAgent: 'erp-client',
@@ -272,8 +272,10 @@ export class AuthenticationService {
     branchId: string,
     financialYearId: string,
   ): Promise<SessionRecord | null> {
-    if (!this.authenticationRepository.validateBranchAccess ||
-        !(await this.authenticationRepository.validateBranchAccess(tenantId, userId, branchId))) {
+    if (
+      !this.authenticationRepository.validateBranchAccess ||
+      !(await this.authenticationRepository.validateBranchAccess(tenantId, userId, branchId))
+    ) {
       return null;
     }
     return this.authenticationRepository.updateSessionContext(sessionId, tenantId, userId, branchId, financialYearId);

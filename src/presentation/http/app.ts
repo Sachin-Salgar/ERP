@@ -121,14 +121,7 @@ const rotatedRefreshResponseSchema = {
     contextType: { type: 'string', enum: ['tenant', 'platform'] },
     user: {
       type: 'object',
-      required: [
-        'id',
-        'tenantId',
-        'defaultBranchId',
-        'username',
-        'email',
-        'status',
-      ],
+      required: ['id', 'tenantId', 'defaultBranchId', 'username', 'email', 'status'],
       properties: {
         id: { type: 'string', format: 'uuid' },
         tenantId: { type: ['string', 'null'], format: 'uuid' },
@@ -207,9 +200,32 @@ export async function createApplication(
       'provider',
       'tokenPurpose',
       'operation',
+      'fieldCategories',
+      'employeeId',
+      'payrollRunId',
+      'periodId',
+      'releaseVersion',
+      'documentVersion',
+      'originalDocumentVersion',
+      'replacementDocumentVersion',
+      'fromStatus',
+      'toStatus',
+      'changedFields',
+      'policyVersion',
+      'authorizationContext',
+      'separationOfDutiesEnabled',
+      'permissionKeys',
+      'permissionCount',
+      'roleId',
+      'userId',
+      'branchId',
     ],
   });
-  const repository = new IdentityAwarePostgresPlatformRepository(pool, config.TENANT_CONTEXT_KEY, platformAuthorizationPool);
+  const repository = new IdentityAwarePostgresPlatformRepository(
+    pool,
+    config.TENANT_CONTEXT_KEY,
+    platformAuthorizationPool,
+  );
   const platformAuthorizationService = new PlatformAuthorizationService(
     new PostgresPlatformAuthorizationRepository(platformAuthorizationPool),
   );
@@ -231,7 +247,7 @@ export async function createApplication(
   );
   const authorizationService = new AuthorizationService(repository as any);
   const branchService = new BranchService(repository as any);
-  const moduleAccessService = new ModuleAccessService(pool);
+  const moduleAccessService = new ModuleAccessService(pool, config.TENANT_CONTEXT_KEY, platformAuthorizationPool);
   const transactionRunner = new UnitOfWork(pool);
   const customerService = new CustomerService(
     new PostgresCustomerRepository(pool, config.TENANT_CONTEXT_KEY),
@@ -307,7 +323,11 @@ export async function createApplication(
       onDocumentSubmitted: (...args) => workflowServiceRef.current!.onDocumentSubmitted(...args),
       onPurchaseOrderSubmitted: (...args) => workflowServiceRef.current!.onPurchaseOrderSubmitted(...args),
       transitionPurchaseOrder: (context, purchaseOrderId, status, expectedVersion): Promise<unknown> =>
-        procurementServiceRef.current!.transitionPurchaseOrder(context, { id: purchaseOrderId, status, expectedVersion }),
+        procurementServiceRef.current!.transitionPurchaseOrder(context, {
+          id: purchaseOrderId,
+          status,
+          expectedVersion,
+        }),
     },
   );
   procurementServiceRef.current = procurementService;
@@ -497,6 +517,7 @@ export async function createApplication(
       transitionPurchaseOrderFromWorkflow: (context, input) =>
         procurementService.transitionPurchaseOrderFromWorkflow(context, input),
     },
+    moduleAccessService,
     notificationService,
     schedulerService,
   );
@@ -505,11 +526,23 @@ export async function createApplication(
     config.TENANT_CONTEXT_KEY,
     authorizationService,
     moduleAccessService,
+    transactionRunner,
+    auditLogger,
     workflowService,
   );
-  for (const documentType of ['HR_LEAVE_REQUEST','HR_RECRUITMENT_REQUISITION','HR_PAYROLL_RUN','HR_ATTENDANCE_CORRECTION','HR_EMPLOYEE_REQUEST','HR_PAYROLL_REIMBURSEMENT','HR_PAYROLL_LOAN']) {
-    workflowService.registerDocumentHandler(documentType, (context, documentId, status) =>
-      hrService.applyWorkflowDecision(context, documentType, documentId, status),
+  for (const documentType of [
+    'HR_LEAVE_REQUEST',
+    'HR_RECRUITMENT_REQUISITION',
+    'HR_JOB_OPENING',
+    'HR_PAYROLL_RUN',
+    'HR_ATTENDANCE_CORRECTION',
+    'HR_EMPLOYEE_REQUEST',
+    'HR_PAYROLL_REIMBURSEMENT',
+    'HR_PAYROLL_LOAN',
+    'HR_PAYSLIP_RELEASE',
+  ]) {
+    workflowService.registerDocumentHandler(documentType, (context, documentId, status, expectedVersion) =>
+      hrService.applyWorkflowDecision(context, documentType, documentId, status, expectedVersion),
     );
   }
   salesReturnWorkflowRef.current = workflowService;
@@ -624,15 +657,16 @@ export async function createApplication(
     } catch (error) {
       if (error instanceof Error && error.message.includes('reuse detected')) {
         const claims = jwtTokenService.verifyRefreshToken(refreshToken);
-        if (claims.tenantId) await recordSecurityEvent(request, {
-          tenantId: claims.tenantId,
-          actorUserId: undefined,
-          action: 'auth.refresh.replay',
-          resourceType: 'session',
-          resourceId: claims.sessionId,
-          outcome: 'failure',
-          metadata: { reason: 'refresh_token_reuse', sessionId: claims.sessionId },
-        });
+        if (claims.tenantId)
+          await recordSecurityEvent(request, {
+            tenantId: claims.tenantId,
+            actorUserId: undefined,
+            action: 'auth.refresh.replay',
+            resourceType: 'session',
+            resourceId: claims.sessionId,
+            outcome: 'failure',
+            metadata: { reason: 'refresh_token_reuse', sessionId: claims.sessionId },
+          });
       }
       throw error;
     }

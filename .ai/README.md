@@ -82,7 +82,7 @@ AI workflow files in `.ai/` explain **how an AI coding assistant should navigate
 
 ### Local database workflow
 
-Local PostgreSQL credentials live in the uncommitted `.env.local` and must never be committed or copied into `.ai`. Agents must inspect the loader in `src/config/schema.ts` and integration setup before diagnosing access. `DATABASE_URL` is the application database; `TEST_DATABASE_URL` is the explicit integration-test database. Integration setup uses local `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD` administrative variables when present, while CI provides separate workflow credentials. Use `npm run db:diagnose` for sanitized source, endpoint, role, password-presence, and connectivity diagnostics. Never print passwords or full URLs, invent credentials, weaken PostgreSQL authentication, or make production depend on local credentials.
+Local PostgreSQL development and integration credentials live in distinct variables in the single uncommitted `.env.local`. Agents must not display or copy secret values. Development tools and integration setup load `.env.local` without overriding inherited process variables; CI and production do not load local environment files. Integration setup requires explicit integration URLs, rejects fallback to the development `DATABASE_URL` or generic `PG*` variables, and validates the pinned PostgreSQL 18 endpoint/system identifier before mutations. Use `npm run db:diagnose` only for sanitized development-database diagnostics. Never print passwords or full URLs, invent credentials, weaken PostgreSQL authentication, or make production depend on local credentials.
 
 Required order: read this contract; inspect configuration loading; confirm `.env.local` exists without exposing contents; determine sanitized effective configuration; verify connectivity; run migrations and security/bootstrap; run the targeted integration test; only then report a database authentication failure.
 
@@ -158,10 +158,18 @@ preflight
   → database ready
 ```
 
-The three credential boundaries are explicit:
+The four credential boundaries are explicit:
 - `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security connection.
 - `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`.
 - `DATABASE_URL`: runtime application connection, normally `erp_app`.
+- `PLATFORM_DATABASE_URL`: dedicated platform executor connection,
+  normally `erp_platform_executor`.
+
+Local provisioning permits only `127.0.0.1:5432/newerp` when `CI` and
+`DB_PROVISIONING_PROFILE` are unset. Browser E2E provisioning must explicitly
+set `CI=true` and `DB_PROVISIONING_PROFILE=ci-e2e` and permits only
+`127.0.0.1:5432/newerp_test`. All other combinations fail before database
+operations.
 
 The privileged provisioning credential must never be exposed to the normal backend runtime.
 

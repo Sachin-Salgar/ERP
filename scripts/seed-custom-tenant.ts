@@ -1,6 +1,7 @@
 import { v7 as uuidV7 } from 'uuid';
 
 import { resolveDatabaseSslMode, resolveDatabaseUrl } from '../src/config/schema.ts';
+import { loadLocalEnvironment } from '../src/config/environment.ts';
 import { PlatformBootstrapService } from '../src/application/services/platform-bootstrap-service.ts';
 import { BcryptPasswordHasher } from '../src/infrastructure/security/bcrypt-password-hasher.ts';
 import { createDatabasePoolFromUrl } from '../src/infrastructure/database/connection.ts';
@@ -15,6 +16,7 @@ import { withTenantContext } from '../src/infrastructure/database/tenant-context
  * through the environment.
  */
 async function main() {
+  loadLocalEnvironment('development');
   const enabled = process.env.CUSTOM_TENANT_SEED_ENABLED === 'true';
   const isProduction = process.env.NODE_ENV === 'production';
   if (!enabled) {
@@ -77,6 +79,7 @@ async function main() {
         `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
          SELECT $1, id, true, NOW()
            FROM modules
+          WHERE is_core = true
           ON CONFLICT (tenant_id, module_id) DO UPDATE
             SET enabled = true, enabled_at = NOW(), disabled_at = NULL, disabled_by = NULL`,
         [tenantId],

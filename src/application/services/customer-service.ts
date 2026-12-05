@@ -9,7 +9,13 @@ import {
   type CustomerPermission,
 } from '../../domain/contracts/customer.js';
 import type { CustomerListQuery, CustomerRecord, CustomerRepository } from '../../domain/contracts/repositories.js';
-import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../domain/errors.js';
 
 export interface CustomerContext {
   tenantId: string;
@@ -210,10 +216,7 @@ export class CustomerService {
 
   private async authorize(context: CustomerContext, permission: CustomerPermission): Promise<void> {
     this.validateContext(context);
-    const moduleEnabled = await this.moduleAccessService.isModuleEnabled(
-      context.tenantId,
-      CUSTOMER_MODULE_CODE,
-    );
+    const moduleEnabled = await this.moduleAccessService.isModuleEnabled(context.tenantId, CUSTOMER_MODULE_CODE);
     if (!moduleEnabled) throw new ForbiddenError('Customer module is not enabled for this tenant.');
     if (!(await this.authorizationService.hasPermission(context.tenantId, context.userId, permission))) {
       throw new ForbiddenError('Insufficient permission for Customer operation.');
@@ -254,12 +257,61 @@ export class CustomerService {
     if (code !== undefined) normalized.code = this.validateCode(code);
 
     const supported = [
-      'shortName','customerType','customerCategory','zone','domesticExport','inUse','merchantExporter','insurance','nda',
-      'startDate','expiryDate','address','address1','city','pincode','country','state','district','panNo','gstNo','vatNo',
-      'cstNo','serviceTaxNo','eccCode','fax','phone','mobile','email','contactPerson','designation','website',
-      'interestPercent','outstandingLimit','agingLimit','cashDiscountPercent','supplierCode','industryType','discountApplicable',
-      'bankName','bankAddress','bankAddress1','bankAccountNo','range','commissionerate','division','referenceCustomer',
-      'documentThrough','dealerName','dealerAddress','dealerAddress1','weeklyOff','groupCustomer','distanceInKm','marketingBy','salesmanName'
+      'shortName',
+      'customerType',
+      'customerCategory',
+      'zone',
+      'domesticExport',
+      'inUse',
+      'merchantExporter',
+      'insurance',
+      'nda',
+      'startDate',
+      'expiryDate',
+      'address',
+      'address1',
+      'city',
+      'pincode',
+      'country',
+      'state',
+      'district',
+      'panNo',
+      'gstNo',
+      'vatNo',
+      'cstNo',
+      'serviceTaxNo',
+      'eccCode',
+      'fax',
+      'phone',
+      'mobile',
+      'email',
+      'contactPerson',
+      'designation',
+      'website',
+      'interestPercent',
+      'outstandingLimit',
+      'agingLimit',
+      'cashDiscountPercent',
+      'supplierCode',
+      'industryType',
+      'discountApplicable',
+      'bankName',
+      'bankAddress',
+      'bankAddress1',
+      'bankAccountNo',
+      'range',
+      'commissionerate',
+      'division',
+      'referenceCustomer',
+      'documentThrough',
+      'dealerName',
+      'dealerAddress',
+      'dealerAddress1',
+      'weeklyOff',
+      'groupCustomer',
+      'distanceInKm',
+      'marketingBy',
+      'salesmanName',
     ] as const;
 
     for (const field of supported) {
@@ -281,8 +333,14 @@ export class CustomerService {
         'creditDays',
         'taxRegistrationType',
       ]);
-      if (normalized.taxPaymentTerms && Object.prototype.hasOwnProperty.call(normalized.taxPaymentTerms, 'creditDays')) {
-        const creditDays = this.coerceNumber((normalized.taxPaymentTerms as Record<string, unknown>).creditDays, 'creditDays');
+      if (
+        normalized.taxPaymentTerms &&
+        Object.prototype.hasOwnProperty.call(normalized.taxPaymentTerms, 'creditDays')
+      ) {
+        const creditDays = this.coerceNumber(
+          (normalized.taxPaymentTerms as Record<string, unknown>).creditDays,
+          'creditDays',
+        );
         if (!Number.isInteger(creditDays) || creditDays < 0 || creditDays > 365) {
           throw new ValidationError('creditDays must be an integer from 0 through 365.');
         }
@@ -364,42 +422,61 @@ export class CustomerService {
     const list = Array.isArray(value) ? value : [value];
     if (list.length > 4) throw new ValidationError('Customer contacts must have at most four entries.');
     const emails = new Set<string>();
-    return list.map((item, index) => {
-      const block = item && typeof item === 'object' ? item as Record<string, unknown> : {};
-      const contactPerson = this.asString(block.contactPerson ?? block.name);
-      const designation = this.asString(block.designation);
-      const mobile = this.asString(block.mobile);
-      const email = this.validateEmail(this.asString(block.email));
-      if (!contactPerson && !designation && !mobile && !email) {
-        return {} as Record<string, unknown>;
-      }
-      if (!contactPerson) {
-        throw new ValidationError(`Contact ${index + 1} name is required.`);
-      }
-      if ((contactPerson ?? '').length > 255) {
-        throw new ValidationError(`Contact ${index + 1} person name must be 255 characters or fewer.`);
-      }
-      if (email) {
-        const normalizedEmail = email.toLowerCase();
-        if (emails.has(normalizedEmail)) {
-          throw new ValidationError(`Contact email ${email} is duplicated in this customer.`);
+    return list
+      .map((item, index) => {
+        const block = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        const contactPerson = this.asString(block.contactPerson ?? block.name);
+        const designation = this.asString(block.designation);
+        const mobile = this.asString(block.mobile);
+        const email = this.validateEmail(this.asString(block.email));
+        if (!contactPerson && !designation && !mobile && !email) {
+          return {} as Record<string, unknown>;
         }
-        emails.add(normalizedEmail);
-      }
-      return {
-        ...(contactPerson !== undefined ? { contactPerson } : {}),
-        ...(designation !== undefined ? { designation } : {}),
-        ...(mobile !== undefined ? { mobile } : {}),
-        ...(email !== undefined ? { email } : {}),
-      };
-    }).filter((entry) => Object.keys(entry).length > 0);
+        if (!contactPerson) {
+          throw new ValidationError(`Contact ${index + 1} name is required.`);
+        }
+        if ((contactPerson ?? '').length > 255) {
+          throw new ValidationError(`Contact ${index + 1} person name must be 255 characters or fewer.`);
+        }
+        if (email) {
+          const normalizedEmail = email.toLowerCase();
+          if (emails.has(normalizedEmail)) {
+            throw new ValidationError(`Contact email ${email} is duplicated in this customer.`);
+          }
+          emails.add(normalizedEmail);
+        }
+        return {
+          ...(contactPerson !== undefined ? { contactPerson } : {}),
+          ...(designation !== undefined ? { designation } : {}),
+          ...(mobile !== undefined ? { mobile } : {}),
+          ...(email !== undefined ? { email } : {}),
+        };
+      })
+      .filter((entry) => Object.keys(entry).length > 0);
   }
 
   private validateOfficeDetails(value: unknown): Record<string, unknown> | undefined {
     if (value === undefined || value === null) return undefined;
     const office = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
     const created: Record<string, unknown> = {};
-    for (const field of ['name','address','address1','city','pincode','state','faxNo','phone','email','mobile','contact','designation','website','weeklyOff','panNo','gstNo'] as const) {
+    for (const field of [
+      'name',
+      'address',
+      'address1',
+      'city',
+      'pincode',
+      'state',
+      'faxNo',
+      'phone',
+      'email',
+      'mobile',
+      'contact',
+      'designation',
+      'website',
+      'weeklyOff',
+      'panNo',
+      'gstNo',
+    ] as const) {
       const normalized = this.normalizeField(field, office[field]);
       if (normalized !== undefined) created[field] = normalized;
     }
@@ -409,7 +486,8 @@ export class CustomerService {
 
   private validateDetailObject(value: unknown, fields: readonly string[]): Record<string, unknown> | undefined {
     if (value === undefined || value === null) return undefined;
-    if (typeof value !== 'object' || Array.isArray(value)) throw new ValidationError('Customer detail sections must be objects.');
+    if (typeof value !== 'object' || Array.isArray(value))
+      throw new ValidationError('Customer detail sections must be objects.');
     const result: Record<string, unknown> = {};
     for (const field of fields) {
       const normalized = this.normalizeField(field, (value as Record<string, unknown>)[field]);

@@ -183,4 +183,3 @@ describe('operational worker and outbox database boundaries', () => {
     expect(forceRls.rows.every((row) => row.relforcerowsecurity)).toBe(true);
   });
 });
-

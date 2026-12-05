@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:new_erp_final_frontend/core/auth/auth_service.dart';
 import 'package:new_erp_final_frontend/core/auth/authz_service.dart';
 import 'package:new_erp_final_frontend/core/network/api_client.dart';
+import 'package:new_erp_final_frontend/modules/hr/hr_service.dart';
 import 'package:new_erp_final_frontend/modules/user/user_service.dart';
 import 'package:new_erp_final_frontend/presentation/ui/components/navigation_sidebar.dart';
 import 'package:new_erp_final_frontend/routing/router.dart';
@@ -32,6 +33,17 @@ class _MemorySecureStorage implements SecureStorageLike {
 
 Future<AuthService> _setupAuthenticatedAuth({
   List<String> permissions = const [],
+  List<String> moduleCodes = const [
+    'core',
+    'security',
+    'branch',
+    'user-management',
+    'tenant-configuration',
+    'crm',
+    'inventory',
+    'sales',
+    'manufacturing',
+  ],
 }) async {
   final mockClient = MockClient((request) async {
     if (request.url.path == '/api/v1/bootstrap') {
@@ -70,15 +82,7 @@ Future<AuthService> _setupAuthenticatedAuth({
       return http.Response(
         jsonEncode({
           'modules': [
-            {'code': 'core'},
-            {'code': 'security'},
-            {'code': 'branch'},
-            {'code': 'user-management'},
-            {'code': 'tenant-configuration'},
-            {'code': 'crm'},
-            {'code': 'inventory'},
-            {'code': 'sales'},
-            {'code': 'manufacturing'},
+            for (final code in moduleCodes) {'code': code},
           ],
         }),
         200,
@@ -162,6 +166,73 @@ void main() {
 
     expect(find.text('Users'), findsWidgets);
     expect(find.text('No users found'), findsOneWidget);
+  });
+
+  testWidgets('ESS route denies users without its own permission', (
+    tester,
+  ) async {
+    await _setupAuthenticatedAuth(
+      permissions: const [],
+      moduleCodes: const ['core', 'hr'],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        onGenerateRoute: AppRouter.generateRoute,
+        initialRoute: '/ess',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Access denied'), findsOneWidget);
+    expect(
+      find.textContaining('Required permission: ess.profile.read'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('ESS route denies access when the HR module is disabled', (
+    tester,
+  ) async {
+    await _setupAuthenticatedAuth(
+      permissions: const ['ess.profile.read'],
+      moduleCodes: const ['core', 'security', 'branch', 'user-management'],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        onGenerateRoute: AppRouter.generateRoute,
+        initialRoute: '/ess',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('This module is not enabled for the current tenant.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('ESS route opens for an employee with its own permission', (
+    tester,
+  ) async {
+    final auth = await _setupAuthenticatedAuth(
+      permissions: const ['ess.profile.read'],
+      moduleCodes: const ['core', 'hr'],
+    );
+    GetIt.instance.registerSingleton<HrService>(
+      HrService(apiClient: GetIt.instance<ApiClient>(), auth: auth),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        onGenerateRoute: AppRouter.generateRoute,
+        initialRoute: '/ess',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Employee Self-Service'), findsOneWidget);
   });
 
   testWidgets(

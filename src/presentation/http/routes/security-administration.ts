@@ -17,8 +17,16 @@ const auditQuery = z.object({
   action: z.string().trim().min(1).max(160).optional(),
   resourceType: z.string().trim().min(1).max(120).optional(),
   resourceId: z.string().trim().min(1).max(255).optional(),
-  from: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
-  to: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+  from: z
+    .string()
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .optional(),
+  to: z
+    .string()
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .optional(),
   correlationId: z.string().trim().min(1).max(255).optional(),
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
@@ -176,8 +184,18 @@ const securityAdministrationRoutes: FastifyPluginAsync = async (fastify) => {
     { preHandler: [requireAuth, requirePermission('security.audit_log.export')] },
     async (request, reply) => {
       if (!request.tenantId) throw new ValidationError('Tenant context is required.');
-      const query = listQuery.parse(request.query);
-      const csv = await request.server.securityAdministrationService.exportAuditLogs(request.tenantId, query.limit);
+      const query = auditQuery.parse(request.query);
+      const csv = await request.server.securityAdministrationService.exportAuditLogs(request.tenantId, {
+        actorUserId: query.actorUserId,
+        action: query.action,
+        resourceType: query.resourceType,
+        resourceId: query.resourceId,
+        from: query.from,
+        to: query.to,
+        correlationId: query.correlationId,
+        limit: query.page_size,
+        order: query.order,
+      });
       reply.type('text/csv; charset=utf-8');
       return csv;
     },

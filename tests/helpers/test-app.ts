@@ -9,10 +9,14 @@ export function createTestPool(): Pool {
 }
 
 export async function createTestApp(pool: Pool) {
+  const applicationUrl = process.env.INTEGRATION_APPLICATION_DATABASE_URL;
+  if (!applicationUrl) {
+    throw new Error('Integration application database URL was not initialized by tests/integration/setup.ts.');
+  }
   const config = parseAppConfig({
     ...process.env,
     NODE_ENV: 'test',
-    DATABASE_URL: process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL,
+    DATABASE_URL: applicationUrl,
     DATABASE_SSL_MODE: process.env.DATABASE_SSL_MODE ?? 'disable',
     JWT_SECRET: process.env.JWT_SECRET ?? 'test-only-jwt-secret-change-me-123456789',
     MFA_ENCRYPTION_KEY: process.env.MFA_ENCRYPTION_KEY ?? 'test-only-mfa-encryption-key-change-me-123456',
@@ -20,4 +24,3 @@ export async function createTestApp(pool: Pool) {
 
   return createApplication(config, pool);
 }
-

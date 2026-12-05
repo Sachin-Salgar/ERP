@@ -30,8 +30,13 @@ Module access is evaluated as:
 - Role and effective-permission records are the user authorization boundary.
 - A protected route must satisfy both module enablement and permission authorization.
 
-Core modules are enabled for a tenant according to the tenant provisioning rules.
-Core modules cannot be disabled through the module management API.
+Tenant bootstrap enables only modules whose catalog entry has `is_core = true`.
+Non-core modules require explicit tenant-level enablement; subscription plans
+do not currently map to module entitlements. This bootstrap default does not
+rewrite existing tenant grants. Core modules cannot be disabled through the
+ordinary module-management API. Changing `is_core` changes the default
+entitlement policy for future tenants and requires review of existing-tenant
+consequences before any migration is considered.
 
 ## API surface
 
@@ -39,6 +44,10 @@ Core modules cannot be disabled through the module management API.
 - `POST /api/v1/auth/modules/:code/enable` enables a tenant module when authorized.
 - `POST /api/v1/auth/modules/:code/disable` disables a non-core tenant module when
   authorized.
+
+Module mutations require `tenant.update` and use the dedicated database executor
+for write privileges while retaining the authenticated tenant context, so
+PostgreSQL RLS continues to scope the entitlement change to that tenant.
 
 Protected permission checks enforce the module boundary before evaluating the
 permission itself.

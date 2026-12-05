@@ -172,7 +172,7 @@ The platform shall satisfy these quality attributes:
 | Backup RPO | TBD | Production | DBA (TBD) | See docs/03-database/17-backup-recovery.md
 | Backup RTO | TBD | Production | DBA (TBD) | See docs/03-database/17-backup-recovery.md
 
-**Guidance**: Owners must replace TBD values and publish per-deployment tier SLOs. SLOs must be reviewed by the Architecture Review Board prior to becoming contractual.
+**Guidance**: Owners must replace TBD values and publish per-deployment tier SLOs. SLOs must receive relevant technical review and Project Owner approval prior to becoming contractual.
 
 ### Scalability
 
@@ -291,7 +291,7 @@ The project shall be considered architecturally successful when:
 
 A release is architecturally acceptable when:
 
-1. **Architecture Review Passed**: Architecture Review Board approves design
+1. **Architecture Review Passed**: Relevant technical findings are recorded and the Project Owner approves the design
 2. **ADR Compliance**: All architectural decisions documented in ADRs if applicable
 3. **Code Quality**: Passes static analysis, security scanning, dependency checks
 4. **Testing**: Unit tests, integration tests, end-to-end tests meet coverage targets

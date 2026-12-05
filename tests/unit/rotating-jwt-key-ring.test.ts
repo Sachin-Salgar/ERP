@@ -105,4 +105,3 @@ describe('RotatingJwtTokenService', () => {
     ).toThrow('private key');
   });
 });
-

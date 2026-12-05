@@ -45,7 +45,7 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
       branch: { code: `B${unique}`.slice(0, 15), name: `Branch ${unique}`, city: 'City', country: 'IN' },
       administrator: { username: `admin${unique}`, email: `admin${unique}@example.com`, password: 'Password123!' },
       role: { code: `admin${unique}`.slice(0, 20), name: `Admin ${unique}` },
-      permissions: ['role.manage', 'permission.read', 'role.read'],
+      permissions: ['role.manage', 'permission.read', 'role.read', 'role_permission.grant', 'role_permission.revoke'],
       subscriptionPlanName: 'Starter',
       initialFinancialYear: { name: `FY-${unique}`, startDate: '2026-04-01', endDate: '2027-03-31' },
     };
@@ -109,6 +109,64 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
     expect(getResp.statusCode).toBe(200);
     const perms = getResp.json().permissions as Array<any>;
     expect(perms.some((p) => p.permissionKey === 'permission.read')).toBe(true);
+
+    const adminUserId = (
+      await pool.query<{ id: string }>('SELECT id FROM users WHERE tenant_id=$1 AND username=$2', [
+        tenantResult.tenantId,
+        tenantInput.administrator.username,
+      ])
+    ).rows[0].id;
+    const directGrant = await app.inject({
+      method: 'POST',
+      url: `/api/v1/rbac/users/${adminUserId}/permissions`,
+      headers: { authorization: `Bearer ${adminToken}`, 'x-tenant-id': tenantResult.tenantId },
+      payload: { permissionKeys: ['workflow.configuration.manage'] },
+    });
+    expect(directGrant.statusCode).toBe(200);
+    const effectivePermissions = await app.inject({
+      method: 'GET',
+      url: `/api/v1/rbac/users/${adminUserId}/effective-permissions`,
+      headers: { authorization: `Bearer ${adminToken}`, 'x-tenant-id': tenantResult.tenantId },
+    });
+    expect(effectivePermissions.statusCode).toBe(200);
+    expect(
+      effectivePermissions
+        .json()
+        .permissions.some(
+          (permission: { permissionKey: string }) => permission.permissionKey === 'workflow.configuration.manage',
+        ),
+    ).toBe(true);
+    expect(
+      (
+        await pool.query(
+          `SELECT 1 FROM audit_events
+            WHERE tenant_id=$1 AND action='user_permission.grant'
+              AND resource_id=$2
+              AND metadata->>'permissionKeys' = 'workflow.configuration.manage'`,
+          [tenantResult.tenantId, adminUserId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    const directRevoke = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/rbac/users/${adminUserId}/permissions`,
+      headers: { authorization: `Bearer ${adminToken}`, 'x-tenant-id': tenantResult.tenantId },
+      payload: { permissionKeys: ['workflow.configuration.manage'] },
+    });
+    expect(directRevoke.statusCode).toBe(200);
+    const afterRevoke = await app.inject({
+      method: 'GET',
+      url: `/api/v1/rbac/users/${adminUserId}/effective-permissions`,
+      headers: { authorization: `Bearer ${adminToken}`, 'x-tenant-id': tenantResult.tenantId },
+    });
+    expect(afterRevoke.statusCode).toBe(200);
+    expect(
+      afterRevoke
+        .json()
+        .permissions.some(
+          (permission: { permissionKey: string }) => permission.permissionKey === 'workflow.configuration.manage',
+        ),
+    ).toBe(false);
   });
 
   runIfDatabase('rejects unauthenticated requests with 401', async () => {
@@ -511,4 +569,3 @@ describe('GET /rbac/roles/:roleId/permissions', () => {
     expect(resp.json().permissions.length).toBe(0);
   });
 });
-

@@ -2,9 +2,11 @@
 
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
-import pg from 'pg';
-
-const { Client } = pg;
+import {
+  connectVerifiedIntegrationAdmin,
+  resolveIntegrationTarget,
+  verifyIntegrationRoleConnection,
+} from '../../tests/helpers/integration-target.ts';
 
 const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const BRANCH_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -14,32 +16,33 @@ const ADMIN_USER_ID = '55555555-5555-4555-8555-555555555555';
 const LIMITED_USER_ID = '66666666-6666-4666-8666-666666666666';
 const ADMIN_IDENTITY_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab';
 const LIMITED_IDENTITY_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const E2E_FINANCIAL_YEAR_ID = '77777777-7777-4777-8777-777777777777';
 
 const ADMIN_EMAIL = 'e2e@example.com';
 const LIMITED_EMAIL = 'e2e-limited@example.com';
 const PASSWORD = 'Password123!';
 
-const CORE_MODULES = [
+const E2E_MODULES = [
   ['core', 'Core Platform', 'Administration', true, 1],
   ['security', 'Security', 'Administration', true, 2],
   ['branch', 'Branches', 'Administration', true, 3],
   ['user-management', 'User Management', 'Administration', true, 4],
   ['tenant-configuration', 'Tenant Configuration', 'Administration', true, 5],
   ['crm', 'CRM', 'Business', false, 6],
+  ['hr', 'Human Resources', 'Business', false, 7],
+  ['workflow', 'Workflow', 'Business', false, 8],
 ];
 
 async function main() {
-  const databaseUrl = process.env.INTEGRATION_ADMIN_DATABASE_URL?.trim();
-  if (!databaseUrl) {
-    throw new Error('INTEGRATION_ADMIN_DATABASE_URL is required to seed E2E fixtures.');
-  }
-  const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
+  const target = resolveIntegrationTarget();
+  const { client, identity } = await connectVerifiedIntegrationAdmin(target);
   try {
+    await verifyIntegrationRoleConnection(target, target.testUrl, 'erp_app', identity);
+    await verifyIntegrationRoleConnection(target, target.platformUrl, 'erp_platform_executor', identity);
     await client.query('BEGIN');
     await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [TENANT_ID]);
 
-    for (const [code, name, moduleGroup, isCore, sortOrder] of CORE_MODULES) {
+    for (const [code, name, moduleGroup, isCore, sortOrder] of E2E_MODULES) {
       await client.query(
         `INSERT INTO modules (id, code, name, module_group, is_core, sort_order)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -61,7 +64,7 @@ async function main() {
       `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
        SELECT $1, m.id, true, NOW() FROM modules m WHERE m.code = ANY($2)
        ON CONFLICT (tenant_id, module_id) DO UPDATE SET enabled = true, disabled_at = NULL`,
-      [TENANT_ID, CORE_MODULES.map(([code]) => code)],
+      [TENANT_ID, E2E_MODULES.map(([code]) => code)],
     );
 
     await client.query(
@@ -76,6 +79,25 @@ async function main() {
        ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, name = EXCLUDED.name,
         status = EXCLUDED.status, is_head_office = EXCLUDED.is_head_office, is_default = EXCLUDED.is_default`,
       [BRANCH_ID, TENANT_ID],
+    );
+
+    await client.query(
+      `INSERT INTO financial_years (
+         id, tenant_id, branch_id, name, start_date, end_date, status, is_active
+       )
+       VALUES ($1, $2, $3, 'E2E Calendar Year', '2026-01-01', '2027-01-01', 'open', true)
+       ON CONFLICT (id) DO UPDATE SET
+         tenant_id = EXCLUDED.tenant_id,
+         branch_id = EXCLUDED.branch_id,
+         name = EXCLUDED.name,
+         start_date = EXCLUDED.start_date,
+         end_date = EXCLUDED.end_date,
+         status = EXCLUDED.status,
+         is_active = EXCLUDED.is_active,
+         is_locked = false,
+         is_deleted = false,
+         deleted_at = NULL`,
+      [E2E_FINANCIAL_YEAR_ID, TENANT_ID, BRANCH_ID],
     );
 
     const passwordHash = await bcrypt.hash(PASSWORD, 10);
@@ -149,21 +171,108 @@ async function main() {
     );
 
     const adminPermissions = [
-      'tenant.read', 'branch.read', 'branch.create', 'branch.update', 'branch.activate', 'branch.deactivate',
-      'user.read', 'user.create', 'user.update', 'user.activate', 'user.deactivate',
-      'role.read', 'role.create', 'role.update', 'role.activate', 'role.deactivate',
-      'role_permission.read', 'role_permission.grant', 'role_permission.revoke', 'permission.read',
-      'security.session.read', 'security.session.revoke', 'security.session.revoke_all',
-      'customer.read', 'customer.create', 'customer.update', 'customer.delete',
+      'tenant.read',
+      'branch.read',
+      'branch.create',
+      'branch.update',
+      'branch.activate',
+      'branch.deactivate',
+      'user.read',
+      'user.create',
+      'user.update',
+      'user.activate',
+      'user.deactivate',
+      'role.read',
+      'role.create',
+      'role.update',
+      'role.activate',
+      'role.deactivate',
+      'role_permission.read',
+      'role_permission.grant',
+      'role_permission.revoke',
+      'permission.read',
+      'workflow.configuration.manage',
+      'security.session.read',
+      'security.session.revoke',
+      'security.session.revoke_all',
+      'customer.read',
+      'customer.create',
+      'customer.update',
+      'customer.delete',
+      'hr.employee.read',
+      'hr.employee.create',
+      'hr.employee.update',
+      'hr.employee_document.read',
+      'hr.employee_document.create',
+      'hr.compliance_task.read',
+      'hr.compliance.update',
+      'hr.department.read',
+      'hr.department.create',
+      'hr.position.read',
+      'hr.position.create',
+      'hr.employment_history.read',
+      'hr.attendance.read',
+      'hr.attendance.create',
+      'hr.attendance.update',
+      'hr.leave_type.read',
+      'hr.leave_type.create',
+      'hr.leave_balance.read',
+      'hr.leave_balance.create',
+      'hr.leave_request.read',
+      'hr.leave_request.create',
+      'hr.recruitment_requisition.read',
+      'hr.recruitment_requisition.create',
+      'hr.recruitment_requisition.update',
+      'hr.job_opening.read',
+      'hr.job_opening.create',
+      'hr.job_opening.update',
+      'hr.candidate.read',
+      'hr.candidate.create',
+      'hr.application.read',
+      'hr.application.create',
+      'hr.candidate_screening.read',
+      'hr.candidate_screening.create',
+      'hr.interview.read',
+      'hr.interview.create',
+      'hr.interview_evaluation.read',
+      'hr.interview_evaluation.create',
+      'hr.job_offer.read',
+      'hr.job_offer.create',
+      'hr.job_offer.update',
+      'hr.onboarding.read',
+      'hr.onboarding.create',
+      'hr.salary_structure.read',
+      'hr.salary_structure.create',
+      'hr.employee_salary.read',
+      'hr.employee_salary.create',
+      'hr.payroll_period.read',
+      'hr.payroll_period.create',
+      'hr.payroll_run.read',
+      'hr.payroll_run.create',
+      'hr.payroll_run.update',
+      'hr.payslip.read',
+      'hr.payslip.update',
+      'hr.payroll.calculate',
+      'hr.payroll.close',
+      'hr.payroll.payslip.release',
+      'hr.payroll.payslip.release_policy.update',
     ];
     const limitedPermissions = ['branch.read', 'user.read'];
     for (const permissionKey of [...new Set([...adminPermissions, ...limitedPermissions])]) {
       const [resource, action] = permissionKey.split('.');
-      const moduleCode =
-        resource === 'tenant' ? 'tenant-configuration' :
-        resource === 'user' ? 'user-management' :
-        resource === 'branch' ? 'branch' :
-        resource === 'customer' ? 'crm' : 'security';
+      const moduleCode = permissionKey.startsWith('hr.')
+        ? 'hr'
+        : permissionKey.startsWith('workflow.')
+          ? 'workflow'
+          : resource === 'tenant'
+            ? 'tenant-configuration'
+            : resource === 'user'
+              ? 'user-management'
+              : resource === 'branch'
+                ? 'branch'
+                : resource === 'customer'
+                  ? 'crm'
+                  : 'security';
       await client.query(
         `INSERT INTO permissions (id, module_code, resource, action, scope, permission_key, display_name, description, is_system)
          VALUES ($1, $2, $3, $4, 'tenant', $5, $5, $6, false)

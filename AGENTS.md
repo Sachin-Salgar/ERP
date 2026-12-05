@@ -19,6 +19,13 @@ For every non-trivial engineering request:
 11. Review the result against the authoritative documentation before declaring completion.
 12. Report evidence, files changed, validation results, and unresolved risks.
 
+Before creating, modifying, or executing database-backed tests, read and follow
+the repository's [Testing and Database Safety Standard](docs/04-backend/24-testing-and-database-safety-standard.md).
+Use the canonical integration target validation and cleanup helpers. Never
+bypass database identity checks or destructive cleanup safeguards.
+Local database-backed integration tests require explicit user authorization;
+implementing a feature alone does not grant that authorization.
+
 ## Authority
 
 Use this order when sources overlap:

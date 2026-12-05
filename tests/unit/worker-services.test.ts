@@ -71,4 +71,3 @@ describe('tenant-scoped workers', () => {
     );
   });
 });
-

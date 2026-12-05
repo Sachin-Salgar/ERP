@@ -4,11 +4,14 @@ import type { AuthorizationService } from './authorization-service.js';
 import type { ModuleAccessService } from './module-access-service.js';
 import type { InvoiceRecord, InvoiceRepository } from '../../domain/contracts/repositories.js';
 import { INVOICE_PERMISSIONS, type InvoicePermission, type InvoiceStatus } from '../../domain/contracts/invoice.js';
-import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
-import type {
-  CustomerInvoicePaymentTermsPort,
-  TaxCalculationPort,
-} from '../../domain/contracts/sales-dependencies.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../domain/errors.js';
+import type { CustomerInvoicePaymentTermsPort, TaxCalculationPort } from '../../domain/contracts/sales-dependencies.js';
 import type { FinancePostingPort } from '../../domain/contracts/sales-dependencies.js';
 import type { WorkflowService } from './workflow-service.js';
 
@@ -44,20 +47,13 @@ export class InvoiceService {
     await this.authorize(context, INVOICE_PERMISSIONS.issue);
     this.validateId(id, 'Invoice ID');
     this.validateVersion(expectedVersion);
-    if (!this.workflowRef?.current)
-      throw new ValidationError('Workflow service is not configured.');
+    if (!this.workflowRef?.current) throw new ValidationError('Workflow service is not configured.');
     return this.transactionRunner.runInTransaction(async () => {
-      const current = await this.repository.getById(
-        context.tenantId,
-        context.branchId,
-        context.financialYearId,
-        id,
-      );
+      const current = await this.repository.getById(context.tenantId, context.branchId, context.financialYearId, id);
       if (!current) throw new NotFoundError('Invoice not found.');
       if (current.versionNumber !== expectedVersion)
         throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
-      if (current.status !== 'DRAFT')
-        throw new ValidationError('Only draft invoices can be submitted.');
+      if (current.status !== 'DRAFT') throw new ValidationError('Only draft invoices can be submitted.');
       return this.workflowRef!.current!.onDocumentSubmitted(
         context as any,
         'SALES_INVOICE',
@@ -127,12 +123,7 @@ export class InvoiceService {
   async get(context: InvoiceContext, id: string) {
     await this.authorize(context, INVOICE_PERMISSIONS.read);
     this.validateId(id, 'Invoice ID');
-    const invoice = await this.repository.getById(
-      context.tenantId,
-      context.branchId,
-      context.financialYearId,
-      id,
-    );
+    const invoice = await this.repository.getById(context.tenantId, context.branchId, context.financialYearId, id);
     if (!invoice) throw new NotFoundError('Invoice not found.');
     return invoice;
   }
@@ -269,9 +260,19 @@ export class InvoiceService {
       this.validateId(value, label);
     if (!(await this.moduleAccessService.isModuleEnabled(context.tenantId, 'sales')))
       throw new ForbiddenError('Sales module is not enabled.');
-    if (this.authorizationService.hasBranchAccess && !(await this.authorizationService.hasBranchAccess(context.tenantId, context.userId, context.branchId)))
+    if (
+      this.authorizationService.hasBranchAccess &&
+      !(await this.authorizationService.hasBranchAccess(context.tenantId, context.userId, context.branchId))
+    )
       throw new ForbiddenError('User is not authorized for this branch.');
-    if (this.authorizationService.hasFinancialYearAccess && !(await this.authorizationService.hasFinancialYearAccess(context.tenantId, context.financialYearId, context.branchId)))
+    if (
+      this.authorizationService.hasFinancialYearAccess &&
+      !(await this.authorizationService.hasFinancialYearAccess(
+        context.tenantId,
+        context.financialYearId,
+        context.branchId,
+      ))
+    )
       throw new ForbiddenError('Financial Year is not valid for this branch.');
     if (!(await this.authorizationService.hasPermission(context.tenantId, context.userId, permission)))
       throw new ForbiddenError('Insufficient invoice permission.');

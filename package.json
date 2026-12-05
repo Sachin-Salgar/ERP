@@ -21,8 +21,10 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/infrastructure/database/migrate.ts",
     "db:push": "drizzle-kit push",
-    "docker:up": "docker compose up -d postgres",
-    "docker:down": "docker compose down",
+    "docker:up": "docker compose --env-file .env.local up -d postgres",
+    "docker:down": "docker compose --env-file .env.local down",
+    "docker:integration:up": "docker compose --env-file .env.local -f docker-compose.integration.yml up -d integration-postgres",
+    "docker:integration:down": "docker compose --env-file .env.local -f docker-compose.integration.yml down",
     "db:seed-platform": "node dist/infrastructure/database/platform-admin-seed.js",
     "db:provision": "tsx src/infrastructure/database/provision.ts",
     "db:provision:compiled": "node dist/infrastructure/database/provision.js"

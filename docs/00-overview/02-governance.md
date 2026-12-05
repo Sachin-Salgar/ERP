@@ -2,7 +2,7 @@
 
 **Document Purpose**: Define document ownership, approval authority, decision-making process, and architectural governance for the ERP platform.
 
-**Audience**: Architecture Board, Technical Leads, Project Management
+**Audience**: Project Owner, Technical Leads, Project Management
 
 ---
 
@@ -21,22 +21,17 @@
 
 ### Approval Authority
 
-The Software Architecture Document and all Architecture Decision Records require approval from the Architecture Review Board before implementation.
-
-**Architecture Review Board Members**:
-- Chief Architect
-- Backend Architecture Lead
-- Frontend Architecture Lead
-- Database Architecture Lead
-- Security Architect
-- DevOps Lead
+The Project Owner is the final approval authority for the Software Architecture
+Document and Architecture Decision Records. Technical and security reviews may
+be requested to inform a decision, but there is no Architecture Review Board
+and no separate or unanimous Board approval requirement.
 
 ### Document Governance
 
 | Aspect | Standard |
 |------|----------|
-| Document Owner | Architecture Review Board |
-| Approval Authority | Architecture Review Board (unanimous) |
+| Document Owner | Project Owner |
+| Approval Authority | Project Owner (final) |
 | Change Process | Architecture Decision Record (ADR) |
 | Review Cycle | Annual or upon significant change |
 | Binding Status | Binding on all teams unless superseded by approved ADR |
@@ -52,7 +47,7 @@ All changes to architectural decisions must be recorded in an Architecture Decis
 - Alternatives considered
 - Consequences
 - Date of decision
-- Approval by Architecture Review Board
+- Approval by the Project Owner
 
 ---
 
@@ -60,7 +55,9 @@ All changes to architectural decisions must be recorded in an Architecture Decis
 
 ### Governance Scope
 
-The following architectural changes require formal Architecture Review Board review and an approved Architecture Decision Record:
+The following architectural changes require documented technical review as
+appropriate to the affected domain and an approved Architecture Decision
+Record. The Project Owner makes the final approval decision:
 
 #### Database Changes
 - Database platform changes (e.g., PostgreSQL → MongoDB)
@@ -122,15 +119,18 @@ The following architectural changes require formal Architecture Review Board rev
    - Consequences (positive and negative)
    - Implementation strategy
    - Rollback strategy (if applicable)
-3. **Architecture Review**: Architecture Review Board meets to evaluate ADR
-4. **Approval/Rejection**: Board votes; unanimous approval required
-5. **Implementation**: Approved ADR becomes binding
-6. **Documentation Update**: Architecture documentation updated to reflect decision
-7. **Communication**: Teams notified of new ADR and compliance deadline
+3. **Technical Review**: Relevant domain owners review the ADR and record material findings.
+4. **Approval/Rejection**: The Project Owner records the final decision and approval date.
+5. **Implementation**: An approved ADR becomes binding within its stated scope.
+6. **Documentation Update**: Architecture documentation is updated to reflect the decision.
+7. **Communication**: Affected teams are notified of the ADR and any compliance deadline.
 
 ### Urgent/Emergency Changes
 
-Emergency changes that bypass normal governance may be approved by the Chief Architect, but must be reviewed by full Architecture Review Board within 10 business days and converted to formal ADR.
+Emergency changes that cannot follow the normal review sequence require
+Project Owner approval and must be documented in an ADR as soon as practicable.
+The ADR records the emergency rationale, scope, safeguards, and follow-up
+validation.
 
 ---
 
@@ -206,7 +206,7 @@ Core technology replacement requires:
 1. **Proof of Concept** — Demonstrate new technology solves problem better than current
 2. **Performance Evaluation** — Benchmarks showing improvement in relevant
 3. **Migration Strategy** — Detailed plan for existing code transition
-4. **Architecture Review Board Approval** — Required before committing to change
+4. **Project Owner Approval** — Required before committing to the change
 5. **Architecture Decision Record** — Documents decision and rationale
 6. **Gradual Migration** — New code uses new technology; old code migrates over time
 
@@ -230,7 +230,7 @@ Each ADR has:
 - Title
 - Status (proposed, approved, superseded, deprecated)
 - Decision date
-- Architecture Review Board approval record
+- Project Owner approval record
 - Reference to affected architecture section (if applicable)
 
 ---
@@ -259,7 +259,8 @@ Database changes affecting backend services (migrations, major schema changes, p
 - Backup verification and test restores.
 - Testing in non-production environments before production rollout.
 
-Manual production database changes are prohibited except for documented emergency procedures approved by the Architecture Review Board.
+Manual production database changes are prohibited except for documented
+emergency procedures approved by the Project Owner.
 
 ### Backend API Governance
 
@@ -294,9 +295,10 @@ The architecture documentation or its ADRs are reviewed when:
 
 ### Review Output
 
-Architecture Review Board meeting produces:
+Architecture review records technical findings and recommendations; the
+Project Owner records the final decision:
 
-- **Decision**: Architecture documentation is accurate and complete
+- **Decision**: The Project Owner confirms whether architecture documentation is accurate and complete
 - **Clarifications**: Updates needed
 - **ADR Actions**: New ADRs required
 - **Implementation Impact**: Teams notified of changes
@@ -307,7 +309,7 @@ Architecture Review Board meeting produces:
 
 **Binding Documents**:
 - Current authoritative architecture documentation under `docs/` — binding within stated scope
-- Approved Architecture Decision Records — binding within affected scope
+- Approved Architecture Decision Records — approved by the Project Owner and binding within affected scope
 
 **Advisory / Non-binding Documents**:
 - Proposed, superseded, and deprecated ADRs
@@ -315,6 +317,10 @@ Architecture Review Board meeting produces:
 - External best practices until adopted through the architecture process
 
 There is no legacy architecture archive in this repository. Current modular documents are the maintained source of truth.
+
+Historical approval metadata is not reattributed by this governance update.
+It does not establish a current Architecture Review Board or change the
+Project Owner's final approval authority.
 
 ### Open Decisions
 
@@ -340,18 +346,18 @@ When a requested feature depends materially on one of these unresolved decisions
 ## Contact & Escalation
 
 **Architecture Questions**:
-- Contact: Chief Architect
-- Process: Submit via ticket system
+- Contact: Project Owner or relevant technical lead
+- Process: Submit the question with supporting repository evidence
 - SLA: Response within 2 business days
 
 **ADR Approval Request**:
 - Submit: Complete ADR template
-- Review: Architecture Review Board meeting within 2 weeks
-- Approval: Decision within 1 week of meeting
+- Review: Relevant technical owners provide findings as appropriate
+- Approval: Project Owner records the final decision
 
 **Governance Issues**:
-- Report to: Chief Architect or Program Manager
-- Escalation: Executive Steering Committee (if needed)
+- Report to: Project Owner
+- Escalation: Project Owner determines the resolution path
 
 ---
 

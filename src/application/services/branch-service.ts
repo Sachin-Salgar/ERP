@@ -10,10 +10,7 @@ export class BranchService {
     }
   }
 
-  async listAccessibleBranchesForUser(
-    tenantId: string,
-    userId: string,
-  ): Promise<BranchRecord[]> {
+  async listAccessibleBranchesForUser(tenantId: string, userId: string): Promise<BranchRecord[]> {
     this.requireTenant(tenantId);
     const normalizedUserId = (userId ?? '').trim();
     if (!normalizedUserId) {
@@ -50,11 +47,7 @@ export class BranchService {
     return this.getAccessibleBranchByIdForUser(tenantId, userId, branchId);
   }
 
-  async validateBranchAccess(
-    tenantId: string,
-    userId: string,
-    branchId: string,
-  ): Promise<boolean> {
+  async validateBranchAccess(tenantId: string, userId: string, branchId: string): Promise<boolean> {
     this.requireTenant(tenantId);
     const normalizedUserId = (userId ?? '').trim();
     const normalizedBranchId = (branchId ?? '').trim();

@@ -4,7 +4,9 @@
 **Branch audited:** feat/complete-hr-module-2026-09-21  
 **Commit audited:** feaa8c5e6b4573fb0846561b472892c2fd623390
 
-The matrix below records evidence inspected at the audited commit above. Re-check the current source, tests, and CI before relying on any status as current.
+The matrix below retains evidence inspected at the audited commit above. The
+HR and Workflow rows include a separate 2026-12-02 `feat/hr-completion`
+validation update; this is not a broader re-audit of unaffected modules.
 
 ## Main branch documentation reference (2026-12-01)
 
@@ -15,6 +17,112 @@ branch's roadmap row and
 **PARTIAL**. This dependency and CI audit did not reassess HR/Sales module
 completion; rely on those module documents and their cited evidence for that
 scope.
+
+The `feat/hr-completion` branch adds PostgreSQL-backed employee/attendance,
+leave request/balance, bounded recruitment/onboarding, employee lifecycle,
+payroll calculation/review, interview scheduling/evaluation, and candidate
+screening browser flows. Candidate screening passed Backend CI
+[run 46745523034](https://github.com/Sachin-Salgar/ERP/actions/runs/46745523034)
+on `c2adb3c09208283b2e83b13f7d7366e06e5623de`; it verifies date/notes and
+candidate/application linkage and rejects a mismatched candidate/application
+pair. The test retains the existing `PENDING` default and does not define a
+score scale, outcome, or status transition. Interview acceptance passed Backend
+CI [run 46730502499](https://github.com/Sachin-Salgar/ERP/actions/runs/46730502499)
+on `96741f3331bd76411526e32931030b7cfd25052d`; it verifies interview and
+evaluation linkage and rejects malformed score input without persistence. The
+payroll evidence verifies a configured-salary run, not statutory behavior,
+payroll close, Finance posting, or the unresolved no-effective-salary policy.
+This branch evidence does not change the current `main` baseline or HR's
+overall **PARTIAL** state. Approval-required recruitment remains open; the ESS
+authorization decision is now approved, with implementation and verification
+tracked in the current `feat/hr-completion` worktree below.
+
+On `feat/hr-completion`, HR-INT-WF-01 now uses the existing shared PostgreSQL
+`UnitOfWork` for HR submission, Workflow state, audit and escalation scheduling,
+with restart/replay recovery and idempotent callbacks. The focused PostgreSQL
+proof is `tests/integration/hr-workflow-transaction.test.ts` (8 cases). Backend
+CI [run 46834288060](https://github.com/Sachin-Salgar/ERP/actions/runs/46834288060)
+passed on the exact implementation commit
+`a6f4cbf947a3e79b7bac4b07668623c383d6d244`: 33 PostgreSQL integration files /
+54 tests, all eight configured Browser E2E steps, quality/typecheck/unit/build/
+container checks and dependency audits. No migration was required. This is a
+single shared-database transaction/replay contract, not distributed
+atomicity or an outbox worker. HR remains PARTIAL overall; HR-ESS-01
+implementation/acceptance, Finance posting and the other documented policy
+gaps remain open.
+
+**HR-ESS-01 decision and implementation update:** The employee-vs-HR route and
+permission boundary, identity-derived own-employee scope, profile allowlist,
+masked bank/government identifiers, manager-specific reporting access, and
+sensitive-read audit requirements are approved in Section 21.12 of
+`08-hr-module-architecture.md`. Separate ESS endpoints and Flutter navigation,
+permission migration `0033_hr_ess_authorization`, and the PostgreSQL/API proof
+are implemented. Migration `0034_hr_payslip_release` adds explicit
+individual/batch release and withdrawal, tenant separation-of-duties policy,
+immutable release snapshots, payroll actor tracking, and ESS visibility
+filtering. Approved ADR-0044's optional `HR_PAYSLIP_RELEASE` Workflow profile,
+validation-only callback, pending-release gate, and tenant-authorized
+configuration are implemented; migration `0035_workflow_config_tenant_authorization`
+adds the configuration permission. Backend CI
+[run 46872589509](https://github.com/Sachin-Salgar/ERP/actions/runs/46872589509)
+passed PostgreSQL integration (34 files/55 tests) and all configured Browser
+E2E steps on exact commit `738d61b2a1885eba341861c9249ef13efd39035f`.
+The approved manager scope is direct reports only through an explicit current
+employee-manager relationship; department/team and indirect reports remain
+denied. The approved employee document policy is recorded in the HR
+architecture, but no employee document category is currently enabled for ESS
+file view/download because HR records contain only text references, lack an
+explicit publication/revocation lifecycle, and have no registered File Storage
+route/access-policy binding. The generic HR employee-document route remains
+permission-protected and is not an ESS publication path.
+
+The focused HR ESS integration test was attempted against the isolated
+`127.0.0.1:5433/newerp_test` target with migration setup skipped to avoid
+PostgreSQL-role changes; fixture initialization stopped because the catalog
+lacked the HR module. The standard integration setup, which changes PostgreSQL
+role passwords, was not run. No migrations or PostgreSQL roles were changed;
+the new direct/indirect-report and document-denial assertions remain
+unverified locally and no new GitHub Actions run covers them. The Project
+Owner has approved immutable payslip replacement under Q29. Migrations `0037`
+and `0038` and the backend display-only correction routes passed the
+PostgreSQL integration suite in Backend CI
+[run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825)
+on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f` (34 files/55 tests,
+including migration-role fidelity); all eight configured Browser E2E steps,
+quality/typecheck/unit/build/container checks and dependency audits passed on
+that commit. Frontend CI
+[run 46944841717](https://github.com/Sachin-Salgar/ERP/actions/runs/46944841717)
+on the same commit passed formatting, analysis, 107 Flutter tests, and the Web
+release build. Backend CI
+[run 47030179930](https://github.com/Sachin-Salgar/ERP/actions/runs/47030179930)
+passed on exact commit `d087f009237e85131658fdc7143a8382aa980ac8`,
+including PostgreSQL integration, migration-role fidelity and all eight
+Browser E2E steps. The HR payroll browser flow verifies original release,
+display-only version creation, pending-state visibility, unchanged amounts,
+explicit replacement release and retained version/release history. Local
+Flutter analysis and 14 HR screen tests pass; Frontend CI was not run on this
+new commit.
+The CI migration recovery-manifest check passed; a separate rollback/recovery
+rehearsal was not run.
+Amount-changing corrections remain blocked because `hr_payroll_adjustments`
+is only consumed by payroll calculation and has no authorized create/approval
+path.
+Employee document policy is approved but file-access implementation remains
+blocked on a stored-file binding, publication/revocation lifecycle,
+category-level authorization and audit integration. Cross-branch release grant/revocation auditing, PostgreSQL
+integration coverage and migration `0036_user_branch_access_multi_branch`
+passed Backend CI
+[46885375306](https://github.com/Sachin-Salgar/ERP/actions/runs/46885375306)
+on exact commit `4b6cd72764fde2b601b6ca3ee4fb901974009212`. Sachin
+Salgar approved ADR-0044 as Project Owner on 2026-12-02; no
+Architecture Review Board approval or unanimity is claimed. Tenant
+Administrators control workflow-configuration permission assignments through
+tenant RBAC, as amended in ADR-0043. Shared Workflow cancellation and
+platform-default configuration remain unimplemented; their authorization and
+configuration contracts require completion. Review remains open in
+[#65](https://github.com/Sachin-Salgar/ERP/issues/65). Do not treat this
+feature as complete overall: HR-ESS-01 has remaining acceptance work and HR
+remains PARTIAL.
 
 Backend CI run
 [46492624561](https://github.com/Sachin-Salgar/ERP/actions/runs/46492624561)
@@ -99,12 +207,36 @@ A feature appearing in an architecture document is not treated as proof that it 
 | Inventory | Warehouse, stock, reservations, fulfillment/return, item master | Implemented bounded operational slice | inventory-service and item-master-service plus routes/repositories/migrations |
 | Manufacturing | Machine/capability, process/routing, work order, task sheet, material requisition/issue, readiness, production, quality output, return, variance | Implemented execution slice | manufacturing-machine-service and manufacturing-execution-service plus routes/repositories/migrations |
 | Finance | Accounting, receivables/payables, posting, financial controls | Architecture-defined; no full Finance application-service surface identified in this audit | Finance architecture + bounded integration contracts/ADRs |
-| HR | Employee, organization, ERP access, recruitment, attendance, leave, payroll, statutory configuration, ESS, performance, training, compliance/ER, reporting | Bounded / Partial | hr-service, identity-provisioning-service, HR routes/repositories/migrations/frontend; see the current HR implementation-status audit for domain evidence and residual boundaries |
+| HR | Employee, organization, ERP access, recruitment, attendance, leave, payroll, statutory configuration, ESS, performance, training, compliance/ER, reporting | Bounded / Partial | `hr-service`, identity-provisioning-service, HR routes/repositories/migrations/frontend. Migration `0031_hr_optional_module` classifies HR as non-core for future tenant bootstrap without rewriting existing tenant grants; explicit tenant entitlement is required. No plan-to-module mapping is inferred. Backend CI [run 46820029261](https://github.com/Sachin-Salgar/ERP/actions/runs/46820029261) passed the entitlement/disable/re-enable PostgreSQL proof and all eight configured Browser E2E steps on `cd6cf4837083344d1c83ef83bc78f26ca728e5f3`. Migration `0032_workflow_source_module` gates HR-originated Workflow reads/actions while disabled and resumes access to retained state after re-enablement; Backend CI [run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789) passed 32 PostgreSQL integration files / 46 tests and all eight Browser E2E steps on `c006a51a97b319caa652ddfa41f69de13b0c615d`. HR-INT-WF-01 is now verified on implementation commit `a6f4cbf947a3e79b7bac4b07668623c383d6d244`; Backend CI [run 46834288060](https://github.com/Sachin-Salgar/ERP/actions/runs/46834288060) passed 33 PostgreSQL integration files / 54 tests and all eight Browser E2E steps. No migration was required; the shared UnitOfWork contract does not claim distributed atomicity. HR remains PARTIAL: Finance posting, ESS authorization, Projects/Assets application surfaces, approval-required recruitment, appraisal/training policies, compliance recurrence/resolution, HR-PAY-01, and statutory coverage remain open. |
 | CRM | CRM/customer relationship and customer-facing sales support | Architecture-only in current backend service surface | CRM architecture |
 | Quality Management | Specifications, inspections, sampling, NCR, CAPA, audits, supplier/customer quality, analytics | Architecture-only in current backend service surface | Quality architecture |
 | Asset Maintenance | Asset registry, hierarchy, lifecycle, warranty/contracts, condition, maintenance, spares, resources, cost/KPIs | Architecture-only in current backend service surface | Asset Maintenance architecture |
 | BI & Analytics | Reporting, dashboards, KPIs, analytical storage, self-service, forecasting, enterprise reporting, AI-assisted analytics | Architecture-only; operational reporting foundations exist elsewhere | BI architecture + module reporting services |
-| Workflow/BPM | Canonical workflow definitions, versions, instances, tasks, decisions, delegation/escalation foundations | Implemented foundation; bounded integration | workflow-service, workflow routes/repository/migration, ADR-0043 |
+| Workflow/BPM | Canonical workflow definitions, versions, instances, tasks, decisions, delegation/escalation foundations | Implemented foundation; bounded integration | workflow-service, Workflow routes/repository, migrations, ADR-0043; Workflow is non-core and opt-in for new tenants. Application bootstrap and the database trigger enable only `is_core=true` modules; migration 0030 affects future tenants only. Workflow permissions are grouped under `workflow` by migration `0029_workflow_permission_module_group`. Migration `0032_workflow_source_module` derives and persists source-module ownership for approved Purchase, HR and Sales document types; reads/actions are filtered by the owning module's tenant entitlement, with retained state suspended during disablement and accessible again after re-enablement. Unknown legacy document types fail migration closed. Backend CI [run 46825928789](https://github.com/Sachin-Salgar/ERP/actions/runs/46825928789) passed 32 PostgreSQL integration files / 46 tests and all eight configured Browser E2E steps on `c006a51a97b319caa652ddfa41f69de13b0c615d`. |
+
+**HR-PAY-SAL-01 update (2026-12-02):** Payroll calculation fails closed for
+missing, partial-period, or overlapping salary assignments before payslip
+replacement; payroll validation records blocking employee-specific issues and
+payroll close rechecks assignment validity. Backend CI
+[run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825)
+passed PostgreSQL integration (34 files / 55 tests), including the assignment
+validity, no-partial-write, validation, recalculation, and stale-close
+assertions, plus all eight configured Browser E2E steps on exact commit
+`56f634ecfa33ec432efc9627852fa295f5798c8f`. This bounded safeguard is verified;
+HR remains PARTIAL overall.
+
+**HR-REC-APP-01 update (2026-12-02):** HR requisition submission fails closed
+without an active branch-specific Workflow definition; approval-disabled
+behavior requires an explicit active definition. Flutter hides submission
+without update permission and reports missing configuration. Backend CI
+[run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825)
+passed PostgreSQL integration (34 files / 55 tests) and all eight configured
+Browser E2E steps on exact commit
+`56f634ecfa33ec432efc9627852fa295f5798c8f`. The recruitment browser flow uses
+an explicit no-approval policy; approval-required recruitment remains
+unverified. Recruitment-specific approver task discovery/decision UX, and
+rejection/cancellation policy, remain unresolved. No approval hierarchy is
+inferred.
 
 ## Core Enterprise / Identity and Access
 

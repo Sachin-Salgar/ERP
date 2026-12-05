@@ -11,4 +11,3 @@ describe('UuidV7Generator', () => {
     expect(id).toMatch(/^[0-9a-f-]{36}$/i);
   });
 });
-

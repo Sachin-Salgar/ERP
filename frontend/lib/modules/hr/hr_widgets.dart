@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/auth/auth_service.dart';
+import 'hr_service.dart';
+
 class HrStatusBadge extends StatelessWidget {
   final String status;
 
@@ -126,22 +129,91 @@ class HrEmptyOrErrorState extends StatelessWidget {
   }
 }
 
+enum HrNumberFieldKind { integer, decimal }
+
+class HrSelectOption {
+  final String value;
+  final String label;
+
+  const HrSelectOption({required this.value, required this.label});
+}
+
 class HrFieldSpec {
   final String key;
   final String label;
   final bool required;
   final bool multiline;
+  final bool booleanField;
   final String? initialValue;
   final String? hint;
+  final HrNumberFieldKind? numberKind;
+  final List<HrSelectOption>? options;
 
   const HrFieldSpec({
     required this.key,
     required this.label,
     this.required = false,
     this.multiline = false,
+    this.booleanField = false,
     this.initialValue,
     this.hint,
+    this.numberKind,
+    this.options,
   });
+}
+
+Future<Map<String, List<HrSelectOption>>> loadHrReferenceOptions({
+  required AuthService auth,
+  required HrService service,
+  required Map<String, Map<String, String>> references,
+  Map<String, dynamic>? record,
+}) async {
+  final options = <String, List<HrSelectOption>>{};
+  for (final entry in references.entries) {
+    final resource = entry.value['resource']!;
+    final permission = entry.value['permission']!;
+    if (!auth.hasPermission('$permission.read')) continue;
+
+    await service.loadAllRecords(resource);
+    if (service.error case final error?) {
+      throw StateError(error);
+    }
+
+    final rows = service.data[resource] ?? const [];
+    final resourceOptions = <HrSelectOption>[];
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty || id == record?['id']?.toString()) {
+        continue;
+      }
+      final code = (row['code'] ?? row['requisition_no'] ?? row['opening_code'])
+          ?.toString();
+      final name =
+          (row['name'] ?? row['title'])?.toString() ??
+          (resource == 'employees' ? hrDisplayName(row) : null);
+      final label = [
+        name,
+        if (code != null && code.isNotEmpty) code,
+      ].whereType<String>().where((value) => value.isNotEmpty).join(' — ');
+      resourceOptions.add(
+        HrSelectOption(value: id, label: label.isEmpty ? id : label),
+      );
+    }
+
+    final currentValue = record?[entry.key]?.toString();
+    if (currentValue != null &&
+        currentValue.isNotEmpty &&
+        !resourceOptions.any((option) => option.value == currentValue)) {
+      resourceOptions.add(
+        HrSelectOption(
+          value: currentValue,
+          label: 'Current value ($currentValue)',
+        ),
+      );
+    }
+    options[entry.key] = resourceOptions;
+  }
+  return options;
 }
 
 Future<Map<String, String>?> showHrFormDialog(
@@ -208,20 +280,91 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                 for (final f in widget.fields)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: TextFormField(
-                      controller: _controllers[f.key],
-                      maxLines: f.multiline ? 3 : 1,
-                      decoration: InputDecoration(
-                        labelText: f.required ? '${f.label} *' : f.label,
-                        hintText: f.hint,
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: f.required
-                          ? (v) => (v == null || v.trim().isEmpty)
+                    child: f.booleanField
+                        ? DropdownButtonFormField<String>(
+                            initialValue: _controllers[f.key]!.text.isEmpty
+                                ? 'false'
+                                : _controllers[f.key]!.text,
+                            decoration: InputDecoration(
+                              labelText: f.required ? '${f.label} *' : f.label,
+                              border: const OutlineInputBorder(),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'true',
+                                child: Text('Yes'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'false',
+                                child: Text('No'),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              _controllers[f.key]!.text = value ?? 'false';
+                            },
+                          )
+                        : f.options != null
+                        ? DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: _controllers[f.key]!.text.isEmpty
+                                ? (f.required ? null : '')
+                                : _controllers[f.key]!.text,
+                            decoration: InputDecoration(
+                              labelText: f.required ? '${f.label} *' : f.label,
+                              border: const OutlineInputBorder(),
+                            ),
+                            items: [
+                              if (!f.required)
+                                const DropdownMenuItem(
+                                  value: '',
+                                  child: Text('None'),
+                                ),
+                              for (final option in f.options!)
+                                DropdownMenuItem(
+                                  value: option.value,
+                                  child: Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            validator: (value) =>
+                                f.required && (value == null || value.isEmpty)
                                 ? '${f.label} is required'
-                                : null
-                          : null,
-                    ),
+                                : null,
+                            onChanged: (value) {
+                              _controllers[f.key]!.text = value ?? '';
+                            },
+                          )
+                        : TextFormField(
+                            controller: _controllers[f.key],
+                            maxLines: f.multiline ? 3 : 1,
+                            decoration: InputDecoration(
+                              labelText: f.required ? '${f.label} *' : f.label,
+                              hintText: f.hint,
+                              border: const OutlineInputBorder(),
+                            ),
+                            validator: (value) {
+                              final text = value?.trim() ?? '';
+                              if (text.isEmpty) {
+                                return f.required
+                                    ? '${f.label} is required'
+                                    : null;
+                              }
+                              if (f.numberKind == HrNumberFieldKind.integer &&
+                                  int.tryParse(text) == null) {
+                                return '${f.label} must be a whole number.';
+                              }
+                              if (f.numberKind == HrNumberFieldKind.decimal) {
+                                final parsed = double.tryParse(text);
+                                if (parsed == null || !parsed.isFinite) {
+                                  return '${f.label} must be a valid number.';
+                                }
+                              }
+                              return null;
+                            },
+                          ),
                   ),
               ],
             ),
@@ -239,7 +382,12 @@ class _HrFormDialogState extends State<_HrFormDialog> {
             final out = <String, String>{};
             for (final entry in _controllers.entries) {
               final val = entry.value.text.trim();
-              if (val.isNotEmpty) out[entry.key] = val;
+              final field = widget.fields.firstWhere(
+                (candidate) => candidate.key == entry.key,
+              );
+              if (val.isNotEmpty || field.options != null) {
+                out[entry.key] = val;
+              }
             }
             Navigator.of(context).pop(out);
           },

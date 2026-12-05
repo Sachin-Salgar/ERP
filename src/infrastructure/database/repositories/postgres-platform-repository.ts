@@ -174,21 +174,17 @@ export class PostgresPlatformRepository
 
     const contexts: Array<TenantLoginContext | PlatformLoginContext> = [];
     for (const row of membershipResult.rows) {
-      const userResult = await withTenantContext(
-        this.pool,
-        this.tenantContextKey,
-        row.tenantId,
-        (client) =>
-          client.query(
-            `SELECT id AS "userId", version AS "userSecurityVersion"
+      const userResult = await withTenantContext(this.pool, this.tenantContextKey, row.tenantId, (client) =>
+        client.query(
+          `SELECT id AS "userId", version AS "userSecurityVersion"
                FROM users
               WHERE tenant_id = $1
                 AND identity_id = $2
                 AND status = 'active'
                 AND is_deleted = false
               LIMIT 1`,
-            [row.tenantId, identityId],
-          ),
+          [row.tenantId, identityId],
+        ),
       );
       const user = userResult.rows[0];
       if (!user) continue;
@@ -297,7 +293,10 @@ export class PostgresPlatformRepository
     });
   }
 
-  async authorizePlatformLoginContext(identityId: string, platformMembershipId: string): Promise<PlatformLoginContext | null> {
+  async authorizePlatformLoginContext(
+    identityId: string,
+    platformMembershipId: string,
+  ): Promise<PlatformLoginContext | null> {
     const [result, credential] = await Promise.all([
       this.platformPool.query(
         `SELECT m.id AS "platformMembershipId",
@@ -608,7 +607,6 @@ export class PostgresPlatformRepository
       ['platform', 'security', '*', 'platform.security.manage', 'Manage platform security'],
       ['platform', 'audit', 'read', 'platform.audit.read', 'Read platform audit'],
       ['platform', 'audit', 'export', 'platform.audit.export', 'Export platform audit'],
-      ['workflow', 'configuration', 'manage', 'workflow.configuration.manage', 'Manage workflow configuration'],
     ] as const;
     for (const [moduleCode, resource, action, permissionKey, displayName] of permissions) {
       await this.pool.query(
@@ -629,6 +627,7 @@ export class PostgresPlatformRepository
        SELECT r.id, p.id
        FROM platform_roles r CROSS JOIN platform_permissions p
        WHERE r.code = 'platform_owner' AND r.is_system = true
+         AND p.permission_key <> 'workflow.configuration.manage'
        ON CONFLICT DO NOTHING`,
     );
   }
@@ -1250,6 +1249,78 @@ export class PostgresPlatformRepository
     return result.count;
   }
 
+  async assignPermissionsToUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number> {
+    const normalized = Array.from(new Set(permissionKeys.filter(Boolean))).map((key) => key.trim());
+    if (normalized.length === 0) return 0;
+
+    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+      const user = await client.query('SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1', [
+        tenantId,
+        userId,
+      ]);
+      if (!user.rowCount) throw new NotFoundError('User not found.');
+
+      const permissions = await client.query(
+        `SELECT id,permission_key AS "permissionKey",scope
+           FROM permissions
+          WHERE permission_key = ANY($1)`,
+        [normalized],
+      );
+      const unknownKeys = normalized.filter(
+        (key) => !permissions.rows.some((permission: { permissionKey: string }) => permission.permissionKey === key),
+      );
+      if (unknownKeys.length > 0) throw new ValidationError(`Unknown permission key(s): ${unknownKeys.join(', ')}`);
+      const globalKeys = permissions.rows
+        .filter((permission: { scope: string }) => permission.scope === 'global')
+        .map((permission: { permissionKey: string }) => permission.permissionKey);
+      if (globalKeys.length > 0) {
+        throw new ForbiddenError(`Global permissions cannot be assigned to tenant users: ${globalKeys.join(', ')}`);
+      }
+
+      let assigned = 0;
+      for (const permission of permissions.rows) {
+        const result = await client.query(
+          `INSERT INTO user_permissions(tenant_id,user_id,permission_id,allow)
+           VALUES($1,$2,$3,true)
+           ON CONFLICT(user_id,permission_id,tenant_id)
+           DO UPDATE SET allow=true WHERE user_permissions.allow=false`,
+          [tenantId, userId, permission.id],
+        );
+        assigned += result.rowCount ?? 0;
+      }
+      return assigned;
+    });
+  }
+
+  async removePermissionsFromUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number> {
+    const normalized = Array.from(new Set(permissionKeys.filter(Boolean))).map((key) => key.trim());
+    if (normalized.length === 0) return 0;
+
+    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+      const user = await client.query('SELECT 1 FROM users WHERE tenant_id=$1 AND id=$2 AND is_deleted=false LIMIT 1', [
+        tenantId,
+        userId,
+      ]);
+      if (!user.rowCount) throw new NotFoundError('User not found.');
+
+      const permissions = await client.query(
+        `SELECT id,permission_key AS "permissionKey" FROM permissions WHERE permission_key = ANY($1)`,
+        [normalized],
+      );
+      const unknownKeys = normalized.filter(
+        (key) => !permissions.rows.some((permission: { permissionKey: string }) => permission.permissionKey === key),
+      );
+      if (unknownKeys.length > 0) throw new ValidationError(`Unknown permission key(s): ${unknownKeys.join(', ')}`);
+
+      const result = await client.query(
+        `DELETE FROM user_permissions
+          WHERE tenant_id=$1 AND user_id=$2 AND permission_id=ANY($3::uuid[])`,
+        [tenantId, userId, permissions.rows.map((permission: { id: string }) => permission.id)],
+      );
+      return result.rowCount ?? 0;
+    });
+  }
+
   async getPermissionsForRole(tenantId: string, roleId: string): Promise<PermissionDescriptor[]> {
     const result = await withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
       const rows = await client.query(
@@ -1552,10 +1623,17 @@ export class PostgresPlatformRepository
     if (result.rows.length === 0) return null;
     const row = result.rows[0];
     return {
-      id: row.id, tenantId: row.tenantId, userId: row.userId, branchId: row.branchId ?? null,
-      financialYearId: row.financialYearId ?? null, accessTokenId: row.accessTokenId,
-      isActive: row.isActive, expiresAt: new Date(row.expiresAt), loginAt: new Date(row.loginAt),
-      lastActivityAt: new Date(row.lastActivityAt), revokedAt: row.revokedAt ? new Date(row.revokedAt) : null,
+      id: row.id,
+      tenantId: row.tenantId,
+      userId: row.userId,
+      branchId: row.branchId ?? null,
+      financialYearId: row.financialYearId ?? null,
+      accessTokenId: row.accessTokenId,
+      isActive: row.isActive,
+      expiresAt: new Date(row.expiresAt),
+      loginAt: new Date(row.loginAt),
+      lastActivityAt: new Date(row.lastActivityAt),
+      revokedAt: row.revokedAt ? new Date(row.revokedAt) : null,
       logoutAt: row.logoutAt ? new Date(row.logoutAt) : null,
     };
   }
@@ -1712,7 +1790,8 @@ export class PostgresPlatformRepository
             LIMIT 1`,
           [input.tenantId, input.defaultBranchId],
         );
-        if (access.rows.length === 0) throw new ValidationError('Default branch must be active and belong to the tenant.');
+        if (access.rows.length === 0)
+          throw new ValidationError('Default branch must be active and belong to the tenant.');
       }
       const userResult = await client.query(
         `INSERT INTO users (id, tenant_id, default_branch_id, username, email, password_hash, status, created_at, version)
@@ -1806,6 +1885,7 @@ export class PostgresPlatformRepository
           `INSERT INTO tenant_modules (tenant_id, module_id, enabled, enabled_at)
            SELECT $1, id, true, NOW()
              FROM modules
+            WHERE is_core = true
             ON CONFLICT (tenant_id, module_id) DO UPDATE
               SET enabled = true,
                   enabled_at = NOW(),
@@ -2557,7 +2637,7 @@ export class PostgresPlatformRepository
   async assignUserToBranch(tenantId: string, userId: string, branchId: string): Promise<boolean> {
     const result = await withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
       const userRow = await client.query(
-        `SELECT default_branch_id FROM users WHERE tenant_id = $1 AND id = $2 AND is_deleted = false LIMIT 1`,
+        `SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2 AND is_deleted = false LIMIT 1`,
         [tenantId, userId],
       );
       if (userRow.rows.length === 0) {
@@ -2572,17 +2652,12 @@ export class PostgresPlatformRepository
         return false;
       }
 
-      const userBranchId = userRow.rows[0].branchId;
-      if (userBranchId && userBranchId !== branchRow.rows[0].branchId) {
-        return false;
-      }
-
       const targetBranchId = branchRow.rows[0].branchId;
       await client.query(
         `UPDATE users
          SET default_branch_id = COALESCE($1, default_branch_id), updated_at = NOW()
-         WHERE tenant_id = $3 AND id = $4`,
-        [targetBranchId, branchId, tenantId, userId],
+         WHERE tenant_id = $2 AND id = $3`,
+        [targetBranchId, tenantId, userId],
       );
 
       await client.query(

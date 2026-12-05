@@ -62,7 +62,8 @@ node dist/main.js
 
 The backend uses:
 - `DATABASE_URL`: `erp_app`, normal application/RLS access.
-- `PLATFORM_DATABASE_URL`: `erp_platform_executor`, approved platform procedures only.
+- `PLATFORM_DATABASE_URL`: restricted `erp_platform_executor` for platform
+  administration using the explicit grants in the database security architecture.
 
 Normal startup performs runtime initialization and health checks only. It
 does not create databases or roles, run migrations, or perform privileged
@@ -86,12 +87,21 @@ the canonical operation deliberately:
 npm run db:provision
 ```
 
-The operation uses:
+Local invocations select the development profile only when `CI` and
+`DB_PROVISIONING_PROFILE` are unset, and accept only
+`127.0.0.1:5432/newerp`. Browser E2E must explicitly use `CI=true` and
+`DB_PROVISIONING_PROFILE=ci-e2e`, which accepts only
+`127.0.0.1:5432/newerp_test`. All other combinations and endpoints fail before
+database operations.
+
+The operation uses four URLs:
 - `DB_PROVISIONING_DATABASE_URL`: privileged operator connection.
 - `DB_MIGRATION_DATABASE_URL`: migration/object-creating role.
 - `DATABASE_URL`: runtime application connection.
+- `PLATFORM_DATABASE_URL`: dedicated platform executor connection.
 
-All three must target the same database. Provisioning is not part of normal
+All four must use the exact profile endpoint and expected usernames, with
+nonempty, pairwise-distinct passwords. Provisioning is not part of normal
 backend startup and privileged credentials must not be exposed to the running
 backend.
 
@@ -100,11 +110,12 @@ backend.
 Backend CI defines separate disposable PostgreSQL 18 jobs for backend
 integration tests and browser E2E. Each job has isolated database state, and
 the integration suite is not repeated in the E2E job. The E2E job provisions
-its database through the canonical provisioning command; migration and
-bootstrap/fixture access are separate from API runtime access. Tenant API
-traffic uses `erp_app`, while platform API traffic uses
-`erp_platform_executor`. CI credentials are independent from developer
-credentials.
+its database through the canonical sequence with the explicit CI E2E profile;
+migration and bootstrap/fixture access are separate from API runtime access.
+The workflow supplies the operator password through GitHub Actions secrets and
+generates fresh distinct role passwords for the job. Tenant API traffic uses
+`erp_app`, while platform API traffic uses `erp_platform_executor`. CI
+credentials are independent from developer credentials.
 
 ## 7. Production status
 

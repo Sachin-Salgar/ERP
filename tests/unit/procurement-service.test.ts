@@ -84,4 +84,3 @@ describe('ProcurementService receipt completion', () => {
 function receiptId() {
   return randomUUID();
 }
-

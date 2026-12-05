@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
@@ -27,8 +29,16 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
     {'key': 'attendanceRegularizations', 'label': 'Regularizations'},
     {'key': 'missingPunchCases', 'label': 'Missing Punches'},
     {'key': 'overtimeRecords', 'label': 'Overtime'},
+    {'key': 'attendanceImportBatches', 'label': 'Import Batches'},
     {'key': 'shifts', 'label': 'Shifts'},
   ];
+  static const _createPermissions = <String, String>{
+    'attendanceCorrections': 'hr.attendance_correction.create',
+    'attendanceRegularizations': 'hr.attendance_regularization.create',
+    'overtimeRecords': 'hr.overtime_record.create',
+    'attendanceImportBatches': 'hr.attendance_import_batch.create',
+    'shifts': 'hr.shift.create',
+  };
 
   @override
   void initState() {
@@ -51,6 +61,64 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
         );
       }
     }
+  }
+
+  Future<void> _showImportRows(String batchId) async {
+    await widget.service.loadAllRecords(
+      'attendanceImportRows',
+      batchId: batchId,
+    );
+    if (!mounted) return;
+    if (widget.service.error != null) {
+      showHrSnackBar(context, widget.service.error!, isError: true);
+      return;
+    }
+    final rows = widget.service.data['attendanceImportRows'] ?? const [];
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Attendance import rows'),
+        content: SizedBox(
+          width: 720,
+          height: 480,
+          child: rows.isEmpty
+              ? const Center(child: Text('No rows in this import batch.'))
+              : ListView.separated(
+                  itemCount: rows.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final row = rows[index];
+                    final details = <String>[
+                      if (row['employee_id'] != null)
+                        'Employee ID: ${row['employee_id']}',
+                      if (row['punch_at'] != null) 'Punch: ${row['punch_at']}',
+                      if (row['direction'] != null)
+                        'Direction: ${row['direction']}',
+                      if (row['external_reference'] != null)
+                        'Reference: ${row['external_reference']}',
+                      if (row['error_message'] != null)
+                        'Issue: ${row['error_message']}',
+                    ];
+                    return ListTile(
+                      title: Text(row['status']?.toString() ?? 'UNKNOWN'),
+                      subtitle: Text(
+                        details.isEmpty
+                            ? 'No additional row details.'
+                            : details.join('\n'),
+                      ),
+                      isThreeLine: details.length > 1,
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _punch(bool checkIn) async {
@@ -198,12 +266,6 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
             label: 'Attendance ID',
             required: true,
           ),
-          HrFieldSpec(
-            key: 'minutes',
-            label: 'Overtime Minutes',
-            required: true,
-          ),
-          HrFieldSpec(key: 'rate', label: 'Rate per Minute', required: true),
         ],
       );
       if (values == null) return;
@@ -211,10 +273,55 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
         () => widget.service.calculateOvertime(
           employeeId: values['employeeId']!,
           attendanceId: values['attendanceId']!,
-          minutes: int.tryParse(values['minutes']!) ?? 0,
-          rate: double.tryParse(values['rate']!) ?? 0,
         ),
         'Overtime recorded',
+      );
+      return;
+    }
+
+    if (_section == 'attendanceImportBatches') {
+      final values = await showHrFormDialog(
+        context,
+        title: 'Preview Attendance Import',
+        fields: const [
+          HrFieldSpec(
+            key: 'source',
+            label: 'Source',
+            required: true,
+            initialValue: 'IMPORT',
+          ),
+          HrFieldSpec(
+            key: 'rows',
+            label: 'Rows JSON',
+            required: true,
+            multiline: true,
+          ),
+        ],
+      );
+      if (values == null) return;
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(values['rows']!);
+      } catch (_) {
+        showHrSnackBar(context, 'Rows JSON is invalid', isError: true);
+        return;
+      }
+      if (decoded is! List) {
+        showHrSnackBar(context, 'Rows JSON must be a list', isError: true);
+        return;
+      }
+      await _run(
+        () => widget.service.previewAttendanceImport(
+          source: values['source']!,
+          rows: decoded
+              .whereType<Map>()
+              .map(
+                (row) =>
+                    row.map((key, value) => MapEntry(key.toString(), value)),
+              )
+              .toList(),
+        ),
+        'Attendance import previewed',
       );
       return;
     }
@@ -242,14 +349,16 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
             key: 'grace_minutes',
             label: 'Grace Minutes',
             initialValue: '15',
+            numberKind: HrNumberFieldKind.integer,
           ),
         ],
       );
       if (values == null) return;
       final payload = <String, dynamic>{...values};
       if (payload['grace_minutes'] != null) {
-        payload['grace_minutes'] =
-            int.tryParse(payload['grace_minutes'].toString()) ?? 0;
+        payload['grace_minutes'] = int.parse(
+          payload['grace_minutes'].toString(),
+        );
       }
       await _run(
         () => widget.service.create('shifts', payload),
@@ -261,6 +370,7 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
   @override
   Widget build(BuildContext context) {
     final rows = widget.service.data[_section] ?? const [];
+    final createPermission = _createPermissions[_section];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -302,12 +412,8 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
                 label: const Text('Finalize Period'),
               ),
             ],
-            if (const {
-              'attendanceCorrections',
-              'attendanceRegularizations',
-              'overtimeRecords',
-              'shifts',
-            }.contains(_section))
+            if (createPermission != null &&
+                widget.auth.hasPermission(createPermission))
               FilledButton.icon(
                 onPressed: _createSectionRecord,
                 icon: const Icon(Icons.add),
@@ -336,6 +442,41 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
   Widget _buildRowCard(Map<String, dynamic> row) {
     final id = row['id']?.toString() ?? '';
     final status = row['status']?.toString() ?? '';
+    if (_section == 'attendanceImportBatches') {
+      return Card(
+        child: ListTile(
+          title: Text(
+            '${row['source'] ?? 'IMPORT'} • ${row['row_count'] ?? 0} rows',
+          ),
+          subtitle: Text(
+            'Success: ${row['success_count'] ?? 0} • Errors: ${row['error_count'] ?? 0}',
+          ),
+          trailing: Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              HrStatusBadge(status: status.isEmpty ? 'PREVIEW' : status),
+              if (widget.auth.hasPermission('hr.attendance_import_row.read'))
+                TextButton(
+                  onPressed: () => _showImportRows(id),
+                  child: const Text('View rows'),
+                ),
+              if (status == 'PREVIEW' &&
+                  widget.auth.hasPermission(
+                    'hr.attendance_import_batch.update',
+                  ))
+                TextButton(
+                  onPressed: () => _run(
+                    () => widget.service.commitAttendanceImport(id),
+                    'Attendance import committed',
+                  ),
+                  child: const Text('Commit'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     if (_section == 'attendance') {
       final finalized = row['finalized'] == true;
       return Card(
@@ -391,7 +532,12 @@ class _HrAttendanceViewState extends State<HrAttendanceView> {
               HrStatusBadge(status: status.isEmpty ? 'PENDING' : status),
               if (status != 'APPROVED' &&
                   status != 'REJECTED' &&
-                  status != 'SUBMITTED')
+                  status != 'SUBMITTED' &&
+                  widget.auth.hasPermission(
+                    _section == 'attendanceCorrections'
+                        ? 'hr.attendance_correction.update'
+                        : 'hr.attendance_regularization.update',
+                  ))
                 IconButton(
                   tooltip: 'Submit for approval',
                   icon: const Icon(Icons.approval),

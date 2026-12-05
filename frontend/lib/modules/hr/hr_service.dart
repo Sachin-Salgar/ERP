@@ -18,6 +18,8 @@ class HrService extends ChangeNotifier {
   final Map<String, List<Map<String, dynamic>>> data = {};
   final Map<String, int> totals = {};
   Map<String, dynamic>? essProfile;
+  List<Map<String, dynamic>> managerEmployees = [];
+  int managerEmployeeTotal = 0;
   Map<String, dynamic>? workforceSummary;
   List<Map<String, dynamic>> leaveCalendar = const [];
   List<Map<String, dynamic>> analyticsRows = const [];
@@ -26,7 +28,10 @@ class HrService extends ChangeNotifier {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
-        final message = decoded['message'] ?? decoded['error'];
+        final nestedError = decoded['error'];
+        final message =
+            decoded['message'] ??
+            (nestedError is Map ? nestedError['message'] : nestedError);
         if (message != null && message.toString().trim().isNotEmpty) {
           return message.toString();
         }
@@ -50,6 +55,86 @@ class HrService extends ChangeNotifier {
   Future<void> loadEmployees({int page = 1, String? search}) =>
       load('employees', page: page, search: search);
 
+  Future<void> loadAllEmployees() => loadAllRecords('employees');
+
+  Future<void> loadAllRecords(
+    String resource, {
+    String? search,
+    String? batchId,
+  }) async {
+    loading = true;
+    error = null;
+    data[resource] = [];
+    if (resource == 'employees') employees = [];
+    totals[resource] = 0;
+    notifyListeners();
+    try {
+      final byId = <String, Map<String, dynamic>>{};
+      var page = 1;
+      var total = 0;
+      do {
+        final params = <String, String>{
+          'page': '$page',
+          'page_size': '100',
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+          if (batchId != null && batchId.trim().isNotEmpty)
+            'batchId': batchId.trim(),
+        };
+        final query = Uri(queryParameters: params).query;
+        final response = await apiClient.get('/api/v1/hr/$resource?$query');
+        final body = _decodeJson(response);
+        final items = body['items'];
+        if (items is! List) {
+          throw FormatException(
+            'The $resource list response has invalid items.',
+          );
+        }
+        final rows = items
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+        final responseTotal = body['total'];
+        if (responseTotal is! num ||
+            responseTotal < 0 ||
+            responseTotal != responseTotal.toInt()) {
+          throw FormatException(
+            'The $resource list response has an invalid total.',
+          );
+        }
+        total = responseTotal.toInt();
+        final previousCount = byId.length;
+        for (final row in rows) {
+          final id = row['id']?.toString();
+          if (id == null || id.isEmpty) {
+            throw FormatException(
+              'The $resource list response contains a record without an id.',
+            );
+          }
+          byId[id] = row;
+        }
+        if (byId.length == previousCount && byId.length < total) {
+          throw FormatException(
+            'The $resource list changed while all records were loading.',
+          );
+        }
+        page++;
+      } while (byId.length < total);
+      if (byId.length != total) {
+        throw FormatException(
+          'The $resource list changed while all records were loading.',
+        );
+      }
+      data[resource] = byId.values.toList();
+      if (resource == 'employees') employees = data[resource]!;
+      totals[resource] = total;
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> load(
     String resource, {
     int page = 1,
@@ -57,6 +142,7 @@ class HrService extends ChangeNotifier {
     String? search,
     String? employeeId,
     String? payrollRunId,
+    String? batchId,
   }) async {
     loading = true;
     error = null;
@@ -70,6 +156,8 @@ class HrService extends ChangeNotifier {
           'employeeId': employeeId.trim(),
         if (payrollRunId != null && payrollRunId.trim().isNotEmpty)
           'payrollRunId': payrollRunId.trim(),
+        if (batchId != null && batchId.trim().isNotEmpty)
+          'batchId': batchId.trim(),
       };
       final query = Uri(queryParameters: params).query;
       final response = await apiClient.get('/api/v1/hr/$resource?$query');
@@ -129,10 +217,14 @@ class HrService extends ChangeNotifier {
     return record;
   }
 
-  Future<void> deleteRecord(String resource, String id) async {
+  Future<void> deleteRecord(
+    String resource,
+    String id, {
+    bool reload = true,
+  }) async {
     final response = await apiClient.delete('/api/v1/hr/$resource/$id');
     _decodeJson(response);
-    await load(resource);
+    if (reload) await load(resource);
   }
 
   Future<void> submit(
@@ -172,6 +264,7 @@ class HrService extends ChangeNotifier {
     String employeeId, {
     String? departmentId,
     String? positionId,
+    String? managerEmployeeId,
     String? grade,
     required String effectiveDate,
     String? reason,
@@ -183,6 +276,10 @@ class HrService extends ChangeNotifier {
           'departmentId': departmentId.trim(),
         if (positionId != null && positionId.trim().isNotEmpty)
           'positionId': positionId.trim(),
+        if (managerEmployeeId != null)
+          'managerEmployeeId': managerEmployeeId.trim().isEmpty
+              ? null
+              : managerEmployeeId.trim(),
         if (grade != null && grade.trim().isNotEmpty) 'grade': grade.trim(),
         'effectiveDate': effectiveDate,
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
@@ -322,20 +419,36 @@ class HrService extends ChangeNotifier {
     await load('missingPunchCases');
   }
 
+  Future<Map<String, dynamic>> previewAttendanceImport({
+    required String source,
+    required List<Map<String, dynamic>> rows,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/import/preview',
+      body: {'source': source, 'rows': rows},
+    );
+    final decoded = _decodeJson(response);
+    await load('attendanceImportBatches');
+    return Map<String, dynamic>.from((decoded['batch'] as Map?) ?? const {});
+  }
+
+  Future<Map<String, dynamic>> commitAttendanceImport(String batchId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/attendance/import/$batchId/commit',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    await load('attendanceImportBatches');
+    return Map<String, dynamic>.from((decoded['batch'] as Map?) ?? const {});
+  }
+
   Future<void> calculateOvertime({
     required String employeeId,
     required String attendanceId,
-    required int minutes,
-    required double rate,
   }) async {
     final response = await apiClient.post(
       '/api/v1/hr/overtime',
-      body: {
-        'employeeId': employeeId,
-        'attendanceId': attendanceId,
-        'minutes': minutes,
-        'rate': rate,
-      },
+      body: {'employeeId': employeeId, 'attendanceId': attendanceId},
     );
     _decodeJson(response);
     await load('overtimeRecords');
@@ -390,6 +503,24 @@ class HrService extends ChangeNotifier {
     await load('leaveBalances');
   }
 
+  Future<void> approveLeaveEncashment(String encashmentId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-encashments/$encashmentId/approve',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('leaveEncashments');
+  }
+
+  Future<void> rejectLeaveEncashment(String encashmentId, String reason) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-encashments/$encashmentId/reject',
+      body: {'reason': reason},
+    );
+    _decodeJson(response);
+    await load('leaveEncashments');
+  }
+
   Future<void> cancelLeave(String leaveRequestId, String reason) async {
     final response = await apiClient.post(
       '/api/v1/hr/leave-requests/$leaveRequestId/cancel',
@@ -419,7 +550,7 @@ class HrService extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final response = await apiClient.get('/api/v1/hr/ess/me');
+      final response = await apiClient.get('/api/v1/ess/me');
       essProfile = _decodeJson(response);
     } catch (e) {
       error = e.toString().replaceFirst('Exception: ', '');
@@ -427,6 +558,83 @@ class HrService extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+  }
+
+  void clearManagerEmployees() {
+    managerEmployees = [];
+    managerEmployeeTotal = 0;
+  }
+
+  Future<void> loadManagerEmployees({
+    int page = 1,
+    int pageSize = 20,
+    String? search,
+  }) async {
+    clearManagerEmployees();
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final query = Uri(
+        queryParameters: {
+          'page': '$page',
+          'page_size': '$pageSize',
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+        },
+      ).query;
+      final response = await apiClient.get(
+        '/api/v1/hr/manager/employees?$query',
+      );
+      final body = _decodeJson(response);
+      final items = body['items'];
+      final total = body['total'];
+      if (items is! List ||
+          items.any((item) => item is! Map) ||
+          total is! num ||
+          !total.isFinite ||
+          total < 0 ||
+          total != total.toInt()) {
+        throw const FormatException(
+          'The manager employee list response is invalid.',
+        );
+      }
+      managerEmployees = items
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+      managerEmployeeTotal = total.toInt();
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> createEssEmployeeRequest({
+    required String requestType,
+    required String notes,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/ess/me/requests',
+      body: {
+        'requestType': requestType,
+        'payload': {'notes': notes},
+      },
+    );
+    final decoded = _decodeJson(response);
+    final request = decoded['request'];
+    if (request is! Map || request['id'] is! String) {
+      throw const FormatException('The ESS request response is invalid.');
+    }
+    final id = request['id'] as String;
+    _decodeJson(
+      await apiClient.post(
+        '/api/v1/ess/me/requests/$id/submit',
+        body: const {},
+      ),
+    );
+    await loadEss();
   }
 
   // Stage D: Recruitment
@@ -466,11 +674,16 @@ class HrService extends ChangeNotifier {
 
   // Stage E: Payroll
   Future<void> calculatePayroll(String runId) async {
-    final response = await apiClient.post(
-      '/api/v1/hr/payroll-runs/$runId/calculate',
-      body: const {},
-    );
-    _decodeJson(response);
+    try {
+      final response = await apiClient.post(
+        '/api/v1/hr/payroll-runs/$runId/calculate',
+        body: const {},
+      );
+      _decodeJson(response);
+    } catch (error, stackTrace) {
+      await load('payrollRuns');
+      Error.throwWithStackTrace(error, stackTrace);
+    }
     await load('payrollRuns');
   }
 
@@ -520,6 +733,176 @@ class HrService extends ChangeNotifier {
     );
     _decodeJson(response);
     await load('payrollRuns');
+  }
+
+  String? _payslipReleaseStatus(Object? payload) {
+    if (payload is! Map) {
+      throw const FormatException('The payslip release response is invalid.');
+    }
+    final status = payload['releaseStatus'];
+    if (status == null) return null;
+    if (status == 'PENDING_APPROVAL' || status == 'APPROVAL_BLOCKED') {
+      return status as String;
+    }
+    throw const FormatException('The payslip release status is invalid.');
+  }
+
+  Future<String?> releasePayslip(
+    String payslipId, {
+    String? payrollRunId,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/release',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    await load('payslips', payrollRunId: payrollRunId);
+    return _payslipReleaseStatus(decoded['payslip']);
+  }
+
+  Future<void> withdrawPayslip(String payslipId, {String? payrollRunId}) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/withdraw',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('payslips', payrollRunId: payrollRunId);
+  }
+
+  Future<Map<String, dynamic>> getPayslipVersions(String payslipId) async {
+    final response = await apiClient.get(
+      '/api/v1/hr/payslips/$payslipId/versions',
+    );
+    final decoded = _decodeJson(response);
+    final versions = decoded['versions'];
+    final releaseHistory = decoded['releaseHistory'];
+    if (decoded['activeDocumentVersion'] is! num ||
+        versions is! List ||
+        versions.any((version) => version is! Map) ||
+        releaseHistory is! List ||
+        releaseHistory.any((event) => event is! Map)) {
+      throw const FormatException(
+        'The payslip version history response is invalid.',
+      );
+    }
+    return {
+      ...decoded,
+      'versions': versions
+          .map((version) => Map<String, dynamic>.from(version as Map))
+          .toList(),
+      'releaseHistory': releaseHistory
+          .map((event) => Map<String, dynamic>.from(event as Map))
+          .toList(),
+    };
+  }
+
+  Future<Map<String, dynamic>> createPayslipCorrection({
+    required String payslipId,
+    required int expectedDocumentVersion,
+    required String idempotencyKey,
+    required String reason,
+    required Map<String, String> changes,
+    String? payrollRunId,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/corrections',
+      body: {
+        'expectedDocumentVersion': expectedDocumentVersion,
+        'idempotencyKey': idempotencyKey,
+        'reason': reason,
+        'changes': changes,
+      },
+    );
+    final decoded = _decodeJson(response);
+    final correction = decoded['correction'];
+    if (correction is! Map ||
+        correction['documentVersion'] is! num ||
+        correction['status'] is! String) {
+      throw const FormatException(
+        'The payslip correction response is invalid.',
+      );
+    }
+    await load('payslips', payrollRunId: payrollRunId);
+    return Map<String, dynamic>.from(correction);
+  }
+
+  Future<String?> releasePayslipCorrection({
+    required String payslipId,
+    required int documentVersion,
+    String? payrollRunId,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payslips/$payslipId/versions/$documentVersion/release',
+      body: const {},
+    );
+    final decoded = _decodeJson(response);
+    final payslip = decoded['payslip'];
+    if (payslip is! Map ||
+        payslip['documentVersion'] is! num ||
+        payslip['status'] is! String) {
+      throw const FormatException(
+        'The payslip version release response is invalid.',
+      );
+    }
+    await load('payslips', payrollRunId: payrollRunId);
+    return _payslipReleaseStatus(payslip);
+  }
+
+  Future<String?> releasePayrollRunPayslips(
+    String payrollRunId, {
+    List<String>? payslipIds,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$payrollRunId/payslips/release',
+      body: {if (payslipIds != null) 'payslipIds': payslipIds},
+    );
+    final decoded = _decodeJson(response);
+    await load('payrollRuns');
+    final payslips = decoded['payslips'];
+    if (payslips is! List || payslips.isEmpty) {
+      throw const FormatException(
+        'The payroll payslip release response is invalid.',
+      );
+    }
+    final statuses = payslips.map(_payslipReleaseStatus).toList();
+    if (statuses.contains('APPROVAL_BLOCKED')) {
+      return 'APPROVAL_BLOCKED';
+    }
+    if (statuses.contains('PENDING_APPROVAL')) {
+      return 'PENDING_APPROVAL';
+    }
+    return null;
+  }
+
+  Future<void> withdrawPayrollRunPayslips(
+    String payrollRunId, {
+    List<String>? payslipIds,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/payroll-runs/$payrollRunId/payslips/withdraw',
+      body: {if (payslipIds != null) 'payslipIds': payslipIds},
+    );
+    _decodeJson(response);
+    await load('payrollRuns');
+  }
+
+  Future<Map<String, dynamic>?> getPayslipReleasePolicy() async {
+    final response = await apiClient.get(
+      '/api/v1/hr/payroll/payslip-release-policy',
+    );
+    final decoded = _decodeJson(response);
+    final policy = decoded['policy'];
+    return policy is Map ? Map<String, dynamic>.from(policy) : null;
+  }
+
+  Future<void> updatePayslipReleasePolicy(
+    bool separationOfDutiesEnabled,
+  ) async {
+    final response = await apiClient.put(
+      '/api/v1/hr/payroll/payslip-release-policy',
+      body: {'separationOfDutiesEnabled': separationOfDutiesEnabled},
+    );
+    _decodeJson(response);
   }
 
   Future<void> postPayrollToFinance(String runId) async {

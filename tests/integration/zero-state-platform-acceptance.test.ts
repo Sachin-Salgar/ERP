@@ -14,19 +14,38 @@ import { UnitOfWork } from '../../src/infrastructure/database/unit-of-work.js';
 import { runPlatformSecurityBootstrap } from '../../src/infrastructure/database/platform-security.js';
 import { PostgresAuditLogger } from '../../src/infrastructure/audit/postgres-audit-logger.js';
 import { v7 as uuidV7 } from 'uuid';
-import { resolveIntegrationAdminDatabaseUrl } from './database.js';
+import { enableTenantModulesForFixture } from './authorization-proof-fixtures.js';
+import { loadLocalEnvironment } from '../../src/config/environment.js';
+import { connectVerifiedIntegrationAdmin, resolveIntegrationTarget } from '../helpers/integration-target.js';
+import {
+  createIntegrationSecurityFixture,
+  integrationRoleUrl,
+  removeCanonicalLifecycleFunctionGrantsFromDisposableDatabase,
+  setIntegrationTestRolePassword,
+} from '../helpers/integration-security-fixture.js';
+import {
+  assertDisposableIntegrationDatabaseName,
+  assertDisposableIntegrationRoleName,
+  quotePostgresIdentifier,
+  withVerifiedIntegrationAdminCleanup,
+} from '../helpers/integration-cleanup.js';
 
 const execFileAsync = promisify(execFile);
-const adminUrl = resolveIntegrationAdminDatabaseUrl();
+loadLocalEnvironment('integration');
+
+const target = resolveIntegrationTarget();
+const fixture = createIntegrationSecurityFixture('erp_acceptance');
+const canonicalRoleNames = ['erp', 'erp_app', 'erp_platform_executor', 'erp_procedure_owner'];
 
 describe('fresh zero-state platform acceptance', () => {
-  let databaseName: string | undefined;
-  let adminPool: Pool | undefined;
+  const databaseName = fixture.databaseName;
   let setupPool: Pool | undefined;
   let appPool: Pool | undefined;
   let platformPool: Pool | undefined;
   let app: Awaited<ReturnType<typeof createApplication>> | undefined;
   let databaseCleanupStarted = false;
+  let databaseCreated = false;
+  const createdRoles = new Set<string>();
 
   const handleExpectedDatabaseShutdown = (pool: Pool) => {
     pool.on('error', (error: Error & { code?: string }) => {
@@ -43,58 +62,106 @@ describe('fresh zero-state platform acceptance', () => {
     await appPool?.end();
     await platformPool?.end();
     await setupPool?.end();
-    if (adminPool && databaseName) {
-      await adminPool.query(
-        'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
-        [databaseName],
-      );
-      await adminPool.query(`DROP DATABASE "${databaseName}"`);
+    if (databaseCreated || createdRoles.size > 0) {
+      await withVerifiedIntegrationAdminCleanup(async (admin, target) => {
+        if (databaseCreated) {
+          assertDisposableIntegrationDatabaseName(databaseName, target);
+          await admin.query(
+            'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+            [databaseName],
+          );
+          await admin.query(`DROP DATABASE ${quotePostgresIdentifier(databaseName)}`);
+          databaseCreated = false;
+        }
+        if (createdRoles.size > 0) {
+          const names = [...createdRoles];
+          const memberships = await admin.query<{ granted_role: string; member_role: string }>(
+            `SELECT granted.rolname AS granted_role, member.rolname AS member_role
+               FROM pg_auth_members membership
+               JOIN pg_roles granted ON granted.oid = membership.roleid
+               JOIN pg_roles member ON member.oid = membership.member
+              WHERE granted.rolname = ANY($1::text[])
+                AND member.rolname = ANY($1::text[])`,
+            [names],
+          );
+          for (const membership of memberships.rows) {
+            await admin.query(
+              `REVOKE ${quotePostgresIdentifier(membership.granted_role)} FROM ${quotePostgresIdentifier(membership.member_role)}`,
+            );
+          }
+          for (const roleName of names) {
+            assertDisposableIntegrationRoleName(roleName, target);
+            await admin.query(`DROP ROLE ${quotePostgresIdentifier(roleName)}`);
+            createdRoles.delete(roleName);
+          }
+        }
+      });
     }
-    await adminPool?.end();
   });
 
   it('bootstraps, isolates, revokes, audits, and rolls back on a clean database', async () => {
-    expect(adminUrl).toBeTruthy();
-    databaseName = `erp_acceptance_${Date.now()}`;
-    adminPool = new Pool({ connectionString: adminUrl });
-    handleExpectedDatabaseShutdown(adminPool);
-    await adminPool.query(`CREATE DATABASE "${databaseName}"`);
-    const temporaryUrl = new URL(adminUrl!);
-    temporaryUrl.pathname = `/${databaseName}`;
-    const databaseUrl = temporaryUrl.toString();
+    const verified = await connectVerifiedIntegrationAdmin(target);
+    try {
+      const existingCanonicalRoles = await verified.client.query<{ rolname: string }>(
+        'SELECT rolname FROM pg_roles WHERE rolname = ANY($1::text[])',
+        [canonicalRoleNames],
+      );
+      if (existingCanonicalRoles.rowCount !== canonicalRoleNames.length) {
+        throw new Error('Canonical platform roles must exist before isolated zero-state acceptance.');
+      }
+
+      const roleDefinitions = [
+        [fixture.roleNames.migration, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.application, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.platformExecutor, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+        [fixture.roleNames.procedureOwner, 'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'],
+      ] as const;
+      for (const [roleName, attributes] of roleDefinitions) {
+        assertDisposableIntegrationRoleName(roleName, target);
+        await verified.client.query(`CREATE ROLE ${quotePostgresIdentifier(roleName)} ${attributes}`);
+        createdRoles.add(roleName);
+      }
+      await setIntegrationTestRolePassword(
+        verified.client,
+        fixture.roleNames.application,
+        fixture.passwords.application,
+      );
+      await setIntegrationTestRolePassword(
+        verified.client,
+        fixture.roleNames.platformExecutor,
+        fixture.passwords.platformExecutor,
+      );
+      await verified.client.query(
+        `CREATE DATABASE ${quotePostgresIdentifier(databaseName)} OWNER ${quotePostgresIdentifier(decodeURIComponent(target.adminUrl.username))}`,
+      );
+      databaseCreated = true;
+    } finally {
+      await verified.client.end();
+    }
+
+    const databaseUrl = integrationRoleUrl(
+      target.adminUrl,
+      databaseName,
+      decodeURIComponent(target.adminUrl.username),
+      decodeURIComponent(target.adminUrl.password),
+    );
 
     await runMigrations(databaseUrl, 'disable');
-    await adminPool.query(`SELECT 1`);
     setupPool = new Pool({ connectionString: databaseUrl });
     handleExpectedDatabaseShutdown(setupPool);
     const setupClient = await setupPool.connect();
     try {
-      await runPlatformSecurityBootstrap(setupClient);
+      await removeCanonicalLifecycleFunctionGrantsFromDisposableDatabase(setupClient);
+      await runPlatformSecurityBootstrap(setupClient, { testRoleNames: fixture.roleNames });
     } finally {
       setupClient.release();
-    }
-    const rolePassword = process.env.SECURITY_ROLE_PASSWORD;
-    if (!rolePassword) {
-      throw new Error('SECURITY_ROLE_PASSWORD is required for zero-state platform acceptance.');
-    }
-    for (const role of ['erp_app', 'erp_platform_executor']) {
-      await setupPool.query(`ALTER ROLE "${role}" LOGIN PASSWORD '${rolePassword.replaceAll("'", "''")}'`);
     }
     await new PlatformBootstrapService(new PostgresPlatformRepository(setupPool)).seedReferenceData();
     const retiredPermissions = await setupPool.query(
       `SELECT permission_key
        FROM permissions
        WHERE permission_key = ANY($1::text[])`,
-      [
-        [
-          'tenant.manage',
-          'branch.manage',
-          'user.manage',
-          'role.manage',
-          'permission.manage',
-          'session.manage',
-        ],
-      ],
+      [['tenant.manage', 'branch.manage', 'user.manage', 'role.manage', 'permission.manage', 'session.manage']],
     );
     expect(retiredPermissions.rows).toEqual([]);
     const sessionColumn = await setupPool.query(
@@ -108,7 +175,20 @@ describe('fresh zero-state platform acceptance', () => {
     const failedEmail = `platform-failed-${Date.now()}@example.com`;
     const cliEnv = {
       ...process.env,
-      DATABASE_URL: databaseUrl,
+      DB_PROVISIONING_DATABASE_URL: databaseUrl,
+      DATABASE_URL: integrationRoleUrl(
+        target.testUrl,
+        databaseName,
+        fixture.roleNames.application,
+        fixture.passwords.application,
+      ),
+      PLATFORM_DATABASE_URL: integrationRoleUrl(
+        target.platformUrl,
+        databaseName,
+        fixture.roleNames.platformExecutor,
+        fixture.passwords.platformExecutor,
+      ),
+      SECURITY_ROLE_PASSWORD: fixture.passwords.application,
       PLATFORM_ADMIN_BOOTSTRAP_SECRET: secret,
       PLATFORM_ADMIN_BOOTSTRAP_PASSWORD: password,
     };
@@ -129,12 +209,13 @@ describe('fresh zero-state platform acceptance', () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await setupPool.query(`UPDATE platform_roles SET code = 'platform_owner' WHERE code LIKE 'platform_owner_missing_%'`);
+      await setupPool.query(
+        `UPDATE platform_roles SET code = 'platform_owner' WHERE code LIKE 'platform_owner_missing_%'`,
+      );
     }
-    const failedIdentity = await setupPool.query(
-      `SELECT 1 FROM auth_login_identifiers WHERE identifier = $1::citext`,
-      [failedEmail],
-    );
+    const failedIdentity = await setupPool.query(`SELECT 1 FROM auth_login_identifiers WHERE identifier = $1::citext`, [
+      failedEmail,
+    ]);
     expect(failedIdentity.rowCount).toBe(0);
     const failedMembership = await setupPool.query(
       `SELECT 1 FROM platform_memberships m JOIN identities i ON i.id = m.identity_id
@@ -159,17 +240,29 @@ describe('fresh zero-state platform acceptance', () => {
     );
     expect(plaintext.rows[0].count).toBeGreaterThan(0);
 
-    const applicationUrl = new URL(databaseUrl);
-    applicationUrl.username = 'erp_app';
-    applicationUrl.password = rolePassword;
-    appPool = new Pool({ connectionString: applicationUrl.toString(), ssl: false });
+    const applicationUrl = integrationRoleUrl(
+      target.testUrl,
+      databaseName,
+      fixture.roleNames.application,
+      fixture.passwords.application,
+    );
+    appPool = new Pool({ connectionString: applicationUrl, ssl: false });
     handleExpectedDatabaseShutdown(appPool);
-    const platformUrl = new URL(databaseUrl);
-    platformUrl.username = 'erp_platform_executor';
-    platformUrl.password = rolePassword;
-    platformPool = new Pool({ connectionString: platformUrl.toString(), ssl: false });
+    const platformUrl = integrationRoleUrl(
+      target.platformUrl,
+      databaseName,
+      fixture.roleNames.platformExecutor,
+      fixture.passwords.platformExecutor,
+    );
+    platformPool = new Pool({ connectionString: platformUrl, ssl: false });
     handleExpectedDatabaseShutdown(platformPool);
-    const platformConfig = parseAppConfig({ ...process.env, DATABASE_URL: databaseUrl, NODE_ENV: 'test' });
+    const platformConfig = parseAppConfig({
+      ...process.env,
+      DATABASE_URL: applicationUrl,
+      PLATFORM_DATABASE_URL: platformUrl,
+      SECURITY_ROLE_PASSWORD: fixture.passwords.application,
+      NODE_ENV: 'test',
+    });
     app = await createApplication(platformConfig, appPool, platformPool);
     await app.ready();
     const request = async (
@@ -187,10 +280,9 @@ describe('fresh zero-state platform acceptance', () => {
     expect(platformLogin.statusCode, platformLogin.body).toBe(200);
     const platformToken = platformLogin.json().accessToken as string;
     const platformSessionId = app!.jwtTokenService.verifyAccessToken(platformToken).sessionId;
-    const tenantRolePlatformSessionRead = await appPool!.query(
-      'SELECT id FROM user_sessions WHERE id = $1',
-      [platformSessionId],
-    );
+    const tenantRolePlatformSessionRead = await appPool!.query('SELECT id FROM user_sessions WHERE id = $1', [
+      platformSessionId,
+    ]);
     expect(tenantRolePlatformSessionRead.rows).toEqual([]);
     const tenantRolePlatformSessionUpdate = await appPool!.query(
       'UPDATE user_sessions SET last_activity_at = NOW() WHERE id = $1 RETURNING id',
@@ -233,10 +325,7 @@ describe('fresh zero-state platform acceptance', () => {
     const revokedPlatformSession = await setupPool.query<{
       is_active: boolean;
       termination_reason: string | null;
-    }>(
-      'SELECT is_active, termination_reason FROM user_sessions WHERE id = $1',
-      [platformSessionId],
-    );
+    }>('SELECT is_active, termination_reason FROM user_sessions WHERE id = $1', [platformSessionId]);
     expect(revokedPlatformSession.rows[0]).toMatchObject({
       is_active: false,
       termination_reason: 'refresh_token_reuse',
@@ -297,10 +386,18 @@ describe('fresh zero-state platform acceptance', () => {
     expect(tenantBResponse.statusCode).toBe(201);
     const tenantA = tenantAResponse.json().tenantId as string;
     const tenantB = tenantBResponse.json().tenantId as string;
+    await enableTenantModulesForFixture(setupPool!, tenantA, ['crm']);
+    await enableTenantModulesForFixture(setupPool!, tenantB, ['crm']);
 
     await app.close();
     app = await createApplication(
-      parseAppConfig({ ...process.env, DATABASE_URL: applicationUrl.toString(), NODE_ENV: 'test' }),
+      parseAppConfig({
+        ...process.env,
+        DATABASE_URL: applicationUrl,
+        PLATFORM_DATABASE_URL: platformUrl,
+        SECURITY_ROLE_PASSWORD: fixture.passwords.application,
+        NODE_ENV: 'test',
+      }),
       appPool,
       platformPool,
     );
@@ -313,13 +410,15 @@ describe('fresh zero-state platform acceptance', () => {
     const tenantToken = tenantLogin.json().accessToken as string;
     // Tenant-scoped identities must not be able to call platform tenant provisioning.
     expect(
-      (await request('POST', '/api/v1/tenants', tenantToken, {
-        name: `Unauthorized tenant ${suffix}`,
-        subdomain: `unauthorized-${suffix}`,
-        slug: `unauthorized-${suffix}`,
-        administrator: { username: `unauthorized-${suffix}`, email: `unauthorized-${suffix}@example.com`, password },
-        branch: { name: 'Unauthorized branch' },
-      })).statusCode,
+      (
+        await request('POST', '/api/v1/tenants', tenantToken, {
+          name: `Unauthorized tenant ${suffix}`,
+          subdomain: `unauthorized-${suffix}`,
+          slug: `unauthorized-${suffix}`,
+          administrator: { username: `unauthorized-${suffix}`, email: `unauthorized-${suffix}@example.com`, password },
+          branch: { name: 'Unauthorized branch' },
+        })
+      ).statusCode,
     ).toBe(404);
     const tenantAdminRole = await setupPool!.query<{ id: string }>(
       `SELECT id FROM roles WHERE tenant_id = $1 AND code = 'tenant_admin' AND is_deleted = false LIMIT 1`,
@@ -351,7 +450,9 @@ describe('fresh zero-state platform acceptance', () => {
     const platformCustomers = await request('GET', '/api/v1/customers', reauthenticatedPlatformToken);
     expect(platformCustomers.statusCode).not.toBe(200);
     expect((await request('GET', '/api/v1/inventory/items', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
-    expect((await request('GET', '/api/v1/sales/reports/document-summary', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
+    expect(
+      (await request('GET', '/api/v1/sales/reports/document-summary', reauthenticatedPlatformToken)).statusCode,
+    ).not.toBe(200);
     expect((await request('GET', '/api/v1/purchases', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
     const tenantAToken = tenantToken;
     const tenantId = tenantLogin.json().user.tenantId as string;
@@ -365,11 +466,7 @@ describe('fresh zero-state platform acceptance', () => {
       headers: { authorization: `Bearer ${tenantAToken}`, 'x-tenant-id': tenantB },
     });
     expect(headerSpoof.statusCode).toBe(200);
-    expect(
-      headerSpoof
-        .json()
-        .customers.every((entry: { tenantId: string }) => entry.tenantId === tenantId),
-    ).toBe(true);
+    expect(headerSpoof.json().customers.every((entry: { tenantId: string }) => entry.tenantId === tenantId)).toBe(true);
     const alteredJwt = `${tenantAToken.slice(0, -1)}${tenantAToken.endsWith('a') ? 'b' : 'a'}`;
     expect((await request('GET', '/api/v1/customers', alteredJwt)).statusCode).toBe(401);
 
@@ -393,10 +490,9 @@ describe('fresh zero-state platform acceptance', () => {
     expect((await request('GET', '/api/v1/platform/tenants', reauthenticatedPlatformToken)).statusCode).not.toBe(200);
     expect((await request('GET', '/api/v1/customers', tenantAToken)).statusCode).toBe(200);
 
-    const rollbackTenant = await setupPool.query<{ name: string }>(
-      'SELECT name FROM tenants WHERE id = $1',
-      [tenantId],
-    );
+    const rollbackTenant = await setupPool.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [
+      tenantId,
+    ]);
     const originalTenantName = rollbackTenant.rows[0]?.name;
     if (!originalTenantName) throw new Error('Zero-state rollback fixture tenant is missing.');
 
@@ -420,10 +516,9 @@ describe('fresh zero-state platform acceptance', () => {
         );
       }),
     ).rejects.toThrow();
-    const rolledBackTenant = await setupPool.query<{ name: string }>(
-      'SELECT name FROM tenants WHERE id = $1',
-      [tenantId],
-    );
+    const rolledBackTenant = await setupPool.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [
+      tenantId,
+    ]);
     expect(rolledBackTenant.rows[0]?.name).toBe(originalTenantName);
   });
 });

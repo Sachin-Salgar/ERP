@@ -47,10 +47,16 @@ export class SalesReportingService {
     if (!(await this.modules.isModuleEnabled(context.tenantId, 'sales'))) {
       throw new ForbiddenError('Sales module is not enabled.');
     }
-    if (this.authorization.hasBranchAccess && !(await this.authorization.hasBranchAccess(context.tenantId, context.userId, context.branchId))) {
+    if (
+      this.authorization.hasBranchAccess &&
+      !(await this.authorization.hasBranchAccess(context.tenantId, context.userId, context.branchId))
+    ) {
       throw new ForbiddenError('User is not authorized for this branch.');
     }
-    if (this.authorization.hasFinancialYearAccess && !(await this.authorization.hasFinancialYearAccess(context.tenantId, context.financialYearId, context.branchId))) {
+    if (
+      this.authorization.hasFinancialYearAccess &&
+      !(await this.authorization.hasFinancialYearAccess(context.tenantId, context.financialYearId, context.branchId))
+    ) {
       throw new ForbiddenError('Financial Year is not valid for this branch.');
     }
     if (!(await this.authorization.hasPermission(context.tenantId, context.userId, SALES_REPORTING_PERMISSIONS.read))) {

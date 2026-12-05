@@ -12,6 +12,8 @@ import {
   resolveIntegrationAdminDatabaseUrl,
   resolveIntegrationApplicationDatabaseUrl,
 } from './database.js';
+import { PlatformBootstrapService } from '../../src/application/services/platform-bootstrap-service.js';
+import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 
 const execFileAsync = promisify(execFile);
 const runIfDatabase = it;
@@ -44,6 +46,17 @@ describe('custom tenant seed vertical slice', () => {
       CUSTOM_TENANT_USER_PASSWORD: tenantUserPassword,
       CUSTOM_TENANT_MANAGER_PASSWORD: managerPassword,
     };
+    adminPool = new Pool({ connectionString: resolveIntegrationAdminDatabaseUrl(), ssl: false });
+    await new PlatformBootstrapService(new PostgresPlatformRepository(adminPool)).seedReferenceData();
+    const previouslyEnabledOptionalModules = await adminPool.query<{ code: string }>(
+      `SELECT m.code
+         FROM tenant_modules tm
+         JOIN modules m ON m.id = tm.module_id
+        WHERE tm.tenant_id = $1 AND tm.enabled = true AND m.is_core = false
+        ORDER BY m.code`,
+      [tenantId],
+    );
+
     for (let run = 0; run < 3; run += 1) {
       await execFileAsync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/seed-custom-tenant.ts'], {
         cwd: process.cwd(),
@@ -52,7 +65,6 @@ describe('custom tenant seed vertical slice', () => {
       });
     }
 
-    adminPool = new Pool({ connectionString: resolveIntegrationAdminDatabaseUrl(), ssl: false });
     const counts = await adminPool.query<{
       tenantCount: number;
       identityCount: number;
@@ -60,8 +72,6 @@ describe('custom tenant seed vertical slice', () => {
       membershipCount: number;
       roleAssignmentCount: number;
       branchCount: number;
-      enabledModuleCount: number;
-      manufacturingEnabled: number;
     }>(
       `SELECT
          (SELECT COUNT(*)::int FROM tenants WHERE id = $1) AS "tenantCount",
@@ -69,9 +79,7 @@ describe('custom tenant seed vertical slice', () => {
          (SELECT COUNT(*)::int FROM users WHERE tenant_id = $1 AND username IN ('administrator', 'admin', 'manager')) AS "userCount",
          (SELECT COUNT(*)::int FROM tenant_memberships tm JOIN identities i ON i.id = tm.identity_id JOIN users u ON u.identity_id = i.id AND u.tenant_id = tm.tenant_id WHERE tm.tenant_id = $1 AND tm.status = 'active' AND u.username IN ('administrator', 'admin', 'manager')) AS "membershipCount",
          (SELECT COUNT(*)::int FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE ur.tenant_id = $1 AND u.username IN ('administrator', 'admin', 'manager')) AS "roleAssignmentCount",
-         (SELECT COUNT(*)::int FROM branches WHERE tenant_id = $1 AND is_deleted = false) AS "branchCount",
-         (SELECT COUNT(*)::int FROM tenant_modules WHERE tenant_id = $1 AND enabled = true) AS "enabledModuleCount",
-         (SELECT COUNT(*)::int FROM tenant_modules tm JOIN modules m ON m.id = tm.module_id WHERE tm.tenant_id = $1 AND tm.enabled = true AND m.code = 'manufacturing') AS "manufacturingEnabled"`,
+         (SELECT COUNT(*)::int FROM branches WHERE tenant_id = $1 AND is_deleted = false) AS "branchCount"`,
       [tenantId],
     );
     expect(counts.rows[0]).toEqual({
@@ -81,9 +89,25 @@ describe('custom tenant seed vertical slice', () => {
       membershipCount: 3,
       roleAssignmentCount: 3,
       branchCount: 4,
-      enabledModuleCount: 11,
-      manufacturingEnabled: 1,
     });
+
+    const moduleStates = await adminPool.query<{ code: string; isCore: boolean; enabled: boolean }>(
+      `SELECT m.code, m.is_core AS "isCore", COALESCE(tm.enabled, false) AS enabled
+         FROM modules m
+         LEFT JOIN tenant_modules tm ON tm.module_id = m.id AND tm.tenant_id = $1
+        ORDER BY m.code`,
+      [tenantId],
+    );
+    const coreCodes = moduleStates.rows.filter((module) => module.isCore).map((module) => module.code);
+    const enabledCoreCodes = moduleStates.rows
+      .filter((module) => module.isCore && module.enabled)
+      .map((module) => module.code);
+    const enabledOptionalCodes = moduleStates.rows
+      .filter((module) => !module.isCore && module.enabled)
+      .map((module) => module.code);
+    expect(coreCodes.length).toBeGreaterThan(0);
+    expect(enabledCoreCodes).toEqual(coreCodes);
+    expect(enabledOptionalCodes).toEqual(previouslyEnabledOptionalModules.rows.map(({ code }) => code));
 
     applicationPool = createIntegrationFixturePool();
     const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });

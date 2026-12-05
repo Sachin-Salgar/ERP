@@ -2,9 +2,17 @@
 
 ## Database ownership rule
 
-Database infrastructure is developer-owned. AI agents must never create, modify, delete, replace, or provision PostgreSQL databases, PostgreSQL users, or PostgreSQL roles. AI agents must never invent database credentials or connection strings. AI agents must use the project's documented environment configuration and must fail clearly when the configured database is unavailable.
+Database infrastructure is developer-owned. AI agents must never independently provision, reset, recreate, or delete developer-owned PostgreSQL databases or modify/delete shared PostgreSQL roles or their credentials. AI agents must never invent database credentials or connection strings. AI agents must use the project's documented environment configuration and must fail clearly when the configured database is unavailable.
 
 A database connection failure is NOT permission to create another database, create another user, change credentials, or switch to Docker PostgreSQL.
+
+Before creating, modifying, or executing database-backed tests, read and follow
+the repository's [Testing and Database Safety Standard](../docs/04-backend/24-testing-and-database-safety-standard.md).
+Use the canonical integration target validation and cleanup helpers. Never
+bypass database identity checks or destructive cleanup safeguards.
+Local database-backed integration tests require explicit user authorization;
+this permission covers the established test harness only, not independent
+database or shared-role administration.
 
 ## 0. Default behavior
 

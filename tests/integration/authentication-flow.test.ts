@@ -9,7 +9,11 @@ import { TenantBootstrapService } from '../../src/application/services/tenant-bo
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
-import { createIntegrationFixturePool, createIntegrationApplication, createIntegrationApplicationPool } from './database.js';
+import {
+  createIntegrationFixturePool,
+  createIntegrationApplication,
+  createIntegrationApplicationPool,
+} from './database.js';
 
 const databaseUrl = resolveDatabaseUrl(process.env, { forTest: true });
 const runIfDatabase = it;
@@ -119,15 +123,19 @@ describe('Authentication vertical slice', () => {
     expect(adminJson.accessToken).toBeTruthy();
     expect(adminJson.refreshToken).toBeTruthy();
     expect(adminJson.user.email).toBe(tenantInput.administrator.email);
-    const loginAudit = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
-      client.query(
-        `SELECT action, outcome, correlation_id, metadata
+    const loginAudit = await withTenantContext(
+      applicationPool!,
+      'app.current_tenant_id',
+      tenantResult.tenantId,
+      (client) =>
+        client.query(
+          `SELECT action, outcome, correlation_id, metadata
          FROM audit_events
          WHERE tenant_id = $1 AND action = 'auth.login.success'
          ORDER BY created_at DESC
          LIMIT 1`,
-        [tenantResult.tenantId],
-      ),
+          [tenantResult.tenantId],
+        ),
     );
     expect(loginAudit.rows[0]).toMatchObject({ action: 'auth.login.success', outcome: 'success' });
     expect(loginAudit.rows[0].metadata).not.toHaveProperty('password');
@@ -214,15 +222,19 @@ describe('Authentication vertical slice', () => {
       payload: { identifier: newUserEmail },
     });
     expect(recoveryRequest.statusCode).toBe(200);
-    const recoveryAudit = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
-      client.query(
-        `SELECT action, outcome, actor_user_id, correlation_id, metadata
+    const recoveryAudit = await withTenantContext(
+      applicationPool!,
+      'app.current_tenant_id',
+      tenantResult.tenantId,
+      (client) =>
+        client.query(
+          `SELECT action, outcome, actor_user_id, correlation_id, metadata
          FROM audit_events
          WHERE tenant_id = $1 AND action = 'auth.password_recovery.request'
          ORDER BY created_at DESC
          LIMIT 1`,
-        [tenantResult.tenantId],
-      ),
+          [tenantResult.tenantId],
+        ),
     );
     expect(recoveryAudit.rows[0]).toMatchObject({
       action: 'auth.password_recovery.request',
@@ -394,15 +406,19 @@ describe('Authentication vertical slice', () => {
       payload: { identifier: newUserUsername, password: 'WrongPassword!' },
     });
     expect(wrongPassword.statusCode).toBe(401);
-    const failureAudit = await withTenantContext(applicationPool!, 'app.current_tenant_id', tenantResult.tenantId, (client) =>
-      client.query(
-        `SELECT action, outcome, metadata
+    const failureAudit = await withTenantContext(
+      applicationPool!,
+      'app.current_tenant_id',
+      tenantResult.tenantId,
+      (client) =>
+        client.query(
+          `SELECT action, outcome, metadata
          FROM audit_events
          WHERE tenant_id = $1 AND action = 'auth.login.failure'
          ORDER BY created_at DESC
          LIMIT 1`,
-        [tenantResult.tenantId],
-      ),
+          [tenantResult.tenantId],
+        ),
     );
     expect(failureAudit.rows[0]).toMatchObject({ action: 'auth.login.failure', outcome: 'failure' });
     expect(JSON.stringify(failureAudit.rows[0].metadata)).not.toMatch(/WrongPassword|password|token|secret/i);
@@ -422,7 +438,7 @@ describe('Authentication vertical slice', () => {
   runIfDatabase('rejects authentication for inactive users', async () => {
     if (!pool) {
       pool = createIntegrationFixturePool();
-    applicationPool ??= createIntegrationApplicationPool();
+      applicationPool ??= createIntegrationApplicationPool();
     }
 
     const repository = new PostgresPlatformRepository(pool);
@@ -542,7 +558,7 @@ describe('Authentication vertical slice', () => {
   runIfDatabase('rejects authentication for deleted users', async () => {
     if (!pool) {
       pool = createIntegrationFixturePool();
-    applicationPool ??= createIntegrationApplicationPool();
+      applicationPool ??= createIntegrationApplicationPool();
     }
 
     const repository = new PostgresPlatformRepository(pool);
@@ -684,4 +700,3 @@ describe('Authentication vertical slice', () => {
     expect(deletedEmailLogin.json().error.message).toBe('Invalid credentials.');
   });
 });
-

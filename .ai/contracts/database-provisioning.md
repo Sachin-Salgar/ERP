@@ -20,7 +20,21 @@ npm run build
 npm run db:provision:compiled
 ```
 
-The provisioner is environment-independent. Developer-managed PostgreSQL and CI PostgreSQL use the same repository provisioning flow with separate environment-specific credentials.
+The provisioning sequence is shared, but target selection is fail-closed and profile-specific:
+
+- Local development is the default only when both `CI` and
+  `DB_PROVISIONING_PROFILE` are unset. It permits only
+  `127.0.0.1:5432/newerp`.
+- Browser E2E provisioning requires both `CI=true` and
+  `DB_PROVISIONING_PROFILE=ci-e2e`. It permits only
+  `127.0.0.1:5432/newerp_test`.
+- Every other combination is rejected before a database client is created.
+  The local command cannot be redirected to the integration database by URL
+  configuration alone.
+
+The CI profile is for the isolated Browser E2E workflow only. It does not
+change the separate integration-test setup and its independent target
+validation.
 
 
 ## Migration journal contract
@@ -29,26 +43,36 @@ Every SQL file directly under `src/infrastructure/database/migrations/` is a can
 
 ## Credential boundaries
 
-The provisioner receives three explicitly separated connections:
+The provisioner receives four explicitly separated connections:
 
-- `DB_PROVISIONING_DATABASE_URL`: privileged operator connection. Used only to apply the database security/RLS bootstrap and verify database state.
+- `DB_PROVISIONING_DATABASE_URL`: privileged operator connection. Used to establish restricted role credentials, apply the database security/RLS bootstrap, seed the initial platform administrator, and verify database state.
 - `DB_MIGRATION_DATABASE_URL`: object-creating migration role, normally `erp`. Migrations must execute as the intended migration/object-creating role.
 - `DATABASE_URL`: runtime application connection. Used by the running application as `erp_app`; it is not used for privileged platform administrator seeding.
+- `PLATFORM_DATABASE_URL`: dedicated `erp_platform_executor` credential. Provisioning configures its password before verifying the executor connection; the URL is not the application runtime credential.
 
 The privileged provisioning connection must never be supplied to the running web application.
+All four configured database URLs must use distinct passwords.
 
 `PLATFORM_SECURITY_DATABASE_URL` is legacy configuration and must not be used by the canonical provisioning pipeline.
 
 ## Canonical sequence
 
 ```text
-Preflight
+Load `.env.local` for local commands without overriding inherited process values; CI supplies URLs through the workflow environment
   ↓
-Verify all three endpoints target the same PostgreSQL database
+Resolve the explicit local or CI Browser E2E target profile and validate all four URLs before creating a database client
+  ↓
+Run a read-only PostgreSQL 18 check through the configured operator connection
+  ↓
+Establish restricted `erp`, `erp_app`, and `erp_platform_executor` roles/passwords
+  ↓
+Verify all four connections target the same PostgreSQL 18 database endpoint
   ↓
 Run all journaled migrations
   ↓
 Run platform security/RLS bootstrap
+  ↓
+Verify the `erp_app` and `erp_platform_executor` connections after role setup
   ↓
 Bootstrap/verify the initial platform administrator using the privileged
 provisioning connection (the seed operation requires platform-level privileges)
@@ -59,6 +83,20 @@ DATABASE READY
 ```
 
 A failed step stops provisioning. The backend must not be promoted as ready after a failed provisioning step.
+
+The target PostgreSQL database must already exist. The provisioner does not
+create a database; the owner/operator creates an empty target through the
+approved database-management process. `erp_app` remains
+`NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`, and the
+migration role remains a non-superuser with only its documented migration
+privileges.
+
+Both profiles require all four URLs to match the profile's exact host, port,
+and database, and to use `postgres`, `erp`, `erp_app`, and
+`erp_platform_executor` respectively. All four passwords must be nonempty and
+pairwise distinct. CI obtains the operator password from the configured
+GitHub Actions secret and generates fresh, unique role and platform-bootstrap
+passwords for each Browser E2E run; it does not read `.env.local`.
 
 ## Platform administrator password contract
 

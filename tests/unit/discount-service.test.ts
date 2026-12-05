@@ -79,4 +79,3 @@ describe('DiscountService', () => {
     expect(x.audit.actions).toEqual(['discount.published']);
   });
 });
-

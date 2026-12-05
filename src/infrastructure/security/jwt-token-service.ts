@@ -149,10 +149,7 @@ export class JwtTokenService implements TokenService {
       sub: String(decodedPayload.sub),
       tenantId: decodedPayload.tenantId as string,
       sessionId: String(decodedPayload.sessionId),
-      contextType:
-        decodedPayload.contextType === 'platform'
-          ? 'platform'
-          : 'tenant',
+      contextType: decodedPayload.contextType === 'platform' ? 'platform' : 'tenant',
       membershipId: typeof decodedPayload.membershipId === 'string' ? decodedPayload.membershipId : undefined,
       tokenType: decodedPayload.tokenType as 'access' | 'refresh',
       iss: String(decodedPayload.iss ?? ''),

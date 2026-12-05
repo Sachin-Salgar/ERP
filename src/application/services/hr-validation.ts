@@ -2,6 +2,7 @@
 import { ValidationError } from '../../domain/errors.js';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const EMPLOYMENT_STATUSES = [
@@ -58,6 +59,16 @@ export function assertIsoDate(value: unknown, label: string): string {
   return normalized;
 }
 
+function assertOptionalIsoTimestamp(value: unknown, label: string): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || !ISO_TIMESTAMP_RE.test(value)) {
+    throw new ValidationError(`${label} must be an ISO timestamp with an explicit UTC offset.`);
+  }
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) throw new ValidationError(`${label} is invalid.`);
+  return timestamp;
+}
+
 export function assertDateOrder(start: string | null | undefined, end: string | null | undefined, label: string): void {
   if (!start || !end) return;
   if (start > end) {
@@ -73,12 +84,31 @@ export function assertPositiveNumber(value: unknown, label: string): number {
   return n;
 }
 
+export function deriveShiftOvertimeMinutes(workedMinutes: number, overtimeAfterMinutes: number): number {
+  if (!Number.isSafeInteger(workedMinutes) || workedMinutes < 0) {
+    throw new ValidationError('Worked minutes must be a non-negative whole number.');
+  }
+  if (!Number.isSafeInteger(overtimeAfterMinutes) || overtimeAfterMinutes <= 0) {
+    throw new ValidationError('A positive shift overtime threshold is required.');
+  }
+  return Math.max(0, workedMinutes - overtimeAfterMinutes);
+}
+
 export function assertNonNegativeNumber(value: unknown, label: string): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) {
     throw new ValidationError(`${label} cannot be negative.`);
   }
   return n;
+}
+
+function assertFiniteNumber(value: unknown, label: string): number {
+  const isEmptyString = typeof value === 'string' && !value.trim();
+  const number = Number(value);
+  if ((typeof value !== 'number' && typeof value !== 'string') || isEmptyString || !Number.isFinite(number)) {
+    throw new ValidationError(`${label} must be a finite number.`);
+  }
+  return number;
 }
 
 export function assertNonEmptyText(value: unknown, label: string): string {
@@ -98,7 +128,9 @@ export function assertOptionalEmail(value: unknown, label: string): void {
 export function validateHrCreatePayload(kind: string, input: Record<string, unknown>): void {
   switch (kind) {
     case 'employees': {
-      assertNonEmptyText(input.employee_no, 'Employee number');
+      if (input.employee_no !== undefined && input.employee_no !== null && input.employee_no !== '') {
+        assertNonEmptyText(input.employee_no, 'Employee number');
+      }
       assertNonEmptyText(input.first_name, 'First name');
       const joiningDate = assertIsoDate(input.joining_date, 'Joining date');
       if (input.date_of_birth !== undefined && input.date_of_birth !== null) {
@@ -195,6 +227,16 @@ export function validateHrCreatePayload(kind: string, input: Record<string, unkn
       const openDate = input.open_date ? assertIsoDate(input.open_date, 'Open date') : null;
       const closeDate = input.close_date ? assertIsoDate(input.close_date, 'Close date') : null;
       assertDateOrder(openDate, closeDate, 'Job opening dates');
+      const start = assertOptionalIsoTimestamp(input.application_starts_at, 'Application start');
+      const close = assertOptionalIsoTimestamp(input.application_closes_at, 'Application close');
+      if (start !== null && close !== null && start >= close) {
+        throw new ValidationError('Application start must be before application close.');
+      }
+      for (const field of ['is_published', 'is_active', 'accepting_applications']) {
+        if (input[field] !== undefined && typeof input[field] !== 'boolean') {
+          throw new ValidationError(`${field} must be a boolean.`);
+        }
+      }
       return;
     }
 
@@ -202,6 +244,13 @@ export function validateHrCreatePayload(kind: string, input: Record<string, unkn
       assertNonEmptyText(input.candidate_no, 'Candidate number');
       assertNonEmptyText(input.name, 'Candidate name');
       assertOptionalEmail(input.email, 'Candidate email');
+      return;
+    }
+
+    case 'interviewEvaluations': {
+      if (input.score !== undefined && input.score !== null) {
+        assertFiniteNumber(input.score, 'Score');
+      }
       return;
     }
 
@@ -432,6 +481,19 @@ export function validateHrUpdatePayload(
           ? current.joining_date.toISOString().slice(0, 10)
           : String(current.joining_date ?? '')),
     ).slice(0, 10);
+    const dateOfBirth =
+      input.date_of_birth === undefined
+        ? current.date_of_birth instanceof Date
+          ? current.date_of_birth.toISOString().slice(0, 10)
+          : current.date_of_birth
+        : input.date_of_birth;
+    if (dateOfBirth !== undefined && dateOfBirth !== null) {
+      const dob = assertIsoDate(dateOfBirth, 'Date of birth');
+      const joining = assertIsoDate(joiningDate, 'Joining date');
+      if (dob >= joining) {
+        throw new ValidationError('Date of birth must be before joining date.');
+      }
+    }
     if (input.confirmation_date !== undefined && input.confirmation_date !== null) {
       const conf = assertIsoDate(input.confirmation_date, 'Confirmation date');
       assertDateOrder(joiningDate, conf, 'Confirmation date');
@@ -448,6 +510,10 @@ export function validateHrUpdatePayload(
     throw new ValidationError('Finalized attendance records cannot be modified.');
   }
 
+  if (kind === 'interviewEvaluations' && input.score !== undefined && input.score !== null) {
+    assertFiniteNumber(input.score, 'Score');
+  }
+
   if (kind === 'applications' && input.status !== undefined) {
     const fromStatus = String(current.status ?? 'APPLIED');
     const toStatus = String(input.status);
@@ -456,10 +522,71 @@ export function validateHrUpdatePayload(
     }
   }
 
+  if (kind === 'jobOpenings') {
+    if (
+      input.requisition_id !== undefined &&
+      String(input.requisition_id) !== String(current.requisition_id) &&
+      current.status !== 'DRAFT'
+    ) {
+      throw new ValidationError('Only a draft job opening can change its requisition.');
+    }
+    if (input.open_date !== undefined || input.close_date !== undefined) {
+      const openDate =
+        input.open_date === undefined
+          ? current.open_date instanceof Date
+            ? current.open_date.toISOString().slice(0, 10)
+            : String(current.open_date ?? '')
+          : input.open_date
+            ? assertIsoDate(input.open_date, 'Open date')
+            : null;
+      const closeDate =
+        input.close_date === undefined
+          ? current.close_date instanceof Date
+            ? current.close_date.toISOString().slice(0, 10)
+            : String(current.close_date ?? '')
+          : input.close_date
+            ? assertIsoDate(input.close_date, 'Close date')
+            : null;
+      assertDateOrder(openDate || null, closeDate || null, 'Job opening dates');
+    }
+    if (input.application_starts_at !== undefined || input.application_closes_at !== undefined) {
+      const startValue =
+        input.application_starts_at !== undefined ? input.application_starts_at : current.application_starts_at;
+      const closeValue =
+        input.application_closes_at !== undefined ? input.application_closes_at : current.application_closes_at;
+      const start =
+        startValue instanceof Date ? startValue.getTime() : assertOptionalIsoTimestamp(startValue, 'Application start');
+      const close =
+        closeValue instanceof Date ? closeValue.getTime() : assertOptionalIsoTimestamp(closeValue, 'Application close');
+      if (start !== null && close !== null && start >= close) {
+        throw new ValidationError('Application start must be before application close.');
+      }
+    }
+    for (const field of ['is_published', 'is_active', 'accepting_applications']) {
+      if (input[field] !== undefined && typeof input[field] !== 'boolean') {
+        throw new ValidationError(`${field} must be a boolean.`);
+      }
+    }
+    if (input.status !== undefined) {
+      const status = String(input.status);
+      const reopening = status === 'DRAFT' && ['CLOSED', 'SUSPENDED'].includes(String(current.status));
+      if (!reopening && !['CLOSED', 'SUSPENDED', 'FILLED', 'CANCELLED'].includes(status)) {
+        throw new ValidationError('Job opening status can only be closed, suspended, filled, or cancelled directly.');
+      }
+    }
+  }
+
   if (
-    ['leaveRequests', 'attendanceCorrections', 'attendanceRegularizations', 'employeeRequests', 'payrollReimbursements', 'payrollLoans', 'requisitions', 'payrollRuns'].includes(
-      kind,
-    ) &&
+    [
+      'leaveRequests',
+      'attendanceCorrections',
+      'attendanceRegularizations',
+      'employeeRequests',
+      'payrollReimbursements',
+      'payrollLoans',
+      'requisitions',
+      'payrollRuns',
+    ].includes(kind) &&
     ['APPROVED', 'REJECTED', 'CLOSED', 'REVERSED'].includes(String(current.status ?? ''))
   ) {
     throw new ValidationError(`Finalized ${kind} record (${String(current.status)}) cannot be edited.`);

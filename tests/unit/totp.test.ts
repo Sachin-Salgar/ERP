@@ -27,4 +27,3 @@ describe('RFC 6238 TOTP', () => {
     expect(provider.verify(RFC_6238_SHA1_SECRET, '12345')).toBe(false);
   });
 });
-

@@ -52,6 +52,7 @@ There is intentionally no legacy architecture archive or migration-traceability 
 - [Core Architecture](./02-architecture/README.md)
 - [Database Architecture](./03-database/README.md)
 - [Backend Architecture](./04-backend/README.md)
+- [Testing and Database Safety Standard](./04-backend/24-testing-and-database-safety-standard.md)
 - [Frontend Architecture](./05-frontend/README.md)
 - [Security Architecture](./06-security/README.md)
 - [DevOps & Infrastructure](./07-devops/README.md)
@@ -79,7 +80,12 @@ This documentation enforces these core architectural principles:
 
 Business modules are logically independent within the modular monolith. Logical independence does not imply that every module is separately deployable.
 
-A customer installation may enable only the modules it has licensed or selected, while shared platform capabilities remain available according to the architecture. Module-specific dependencies and mandatory platform capabilities must be declared by the relevant module documentation rather than assumed globally.
+A new tenant is bootstrapped with only catalog modules marked `is_core = true`.
+Non-core modules require explicit tenant-level enablement; subscription plans
+do not currently map to module entitlements. This bootstrap default does not
+rewrite existing tenant grants. Shared platform capabilities and
+module-specific dependencies must be declared by the relevant documentation
+rather than assumed globally.
 
 Project Management is **not** part of the current business-module catalog.
 

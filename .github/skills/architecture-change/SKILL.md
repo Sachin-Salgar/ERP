@@ -3,6 +3,7 @@ name: architecture-change
 description: Analyze a proposed ERP architecture change without bypassing ADR governance
 disable-model-invocation: true
 ---
+
 # Architecture Change Workflow
 
 Use this workflow whenever a request changes an architectural decision or a governance-controlled cross-cutting concern.

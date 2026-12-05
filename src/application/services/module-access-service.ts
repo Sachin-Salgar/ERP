@@ -20,6 +20,7 @@ export class ModuleAccessService {
   constructor(
     private readonly pool: Pool,
     private readonly tenantContextKey = 'app.current_tenant_id',
+    private readonly moduleAdministrationPool: Pool = pool,
   ) {}
 
   private ensureTenant(tenantId: string): void {
@@ -65,49 +66,41 @@ export class ModuleAccessService {
     actorUserId: string,
   ): Promise<AccessibleModule | null> {
     this.ensureTenant(tenantId);
-    return withTenantContext(this.pool, this.tenantContextKey, tenantId, async (client) => {
+    // The tenant runtime is read-only for entitlement metadata; RLS still scopes executor writes to this tenant.
+    return withTenantContext(this.moduleAdministrationPool, this.tenantContextKey, tenantId, async (client) => {
       const moduleResult = await client.query(
         `SELECT m.id, m.code, m.name, m.module_group AS "moduleGroup", m.description,
                 m.icon, m.route, m.is_core AS "isCore", m.sort_order AS "sortOrder"
-           FROM modules m WHERE m.code = $2 LIMIT 1`,
-        [tenantId, moduleCode.trim()],
+           FROM modules m WHERE m.code = $1 LIMIT 1`,
+        [moduleCode.trim()],
       );
       const module = moduleResult.rows[0];
       if (!module) return null;
       if (!enabled && module.isCore) throw new ValidationError('Core modules cannot be disabled.');
-      const result = await client.query(
-        `INSERT INTO tenant_modules (
-            tenant_id, module_id, enabled,
-            enabled_at, enabled_by, disabled_at, disabled_by
+      const result = enabled
+        ? await client.query(
+            `INSERT INTO tenant_modules (
+                tenant_id, module_id, enabled, enabled_at, enabled_by
+              )
+              VALUES ($1, $2, true, NOW(), $3::uuid)
+              ON CONFLICT (tenant_id, module_id) DO UPDATE
+                SET enabled = true,
+                    enabled_at = NOW(),
+                    enabled_by = EXCLUDED.enabled_by,
+                    disabled_at = NULL,
+                    disabled_by = NULL
+              RETURNING enabled`,
+            [tenantId, module.id, actorUserId],
           )
-          VALUES (
-            $1, $2, $3,
-            CASE WHEN $3 THEN NOW() ELSE NULL END,
-            CASE WHEN $3 THEN $4 ELSE NULL END,
-            CASE WHEN $3 THEN NULL ELSE NOW() END,
-            CASE WHEN $3 THEN $4 ELSE NULL END
-          )
-          ON CONFLICT (tenant_id, module_id) DO UPDATE
-            SET enabled = EXCLUDED.enabled,
-                enabled_at = CASE
-                  WHEN EXCLUDED.enabled THEN NOW()
-                  ELSE tenant_modules.enabled_at
-                END,
-                enabled_by = CASE
-                  WHEN EXCLUDED.enabled THEN EXCLUDED.enabled_by
-                  ELSE tenant_modules.enabled_by
-                END,
-                disabled_at = CASE
-                  WHEN EXCLUDED.enabled THEN NULL
-                  ELSE NOW()
-                END,
-                disabled_by = CASE
-                  WHEN EXCLUDED.enabled THEN NULL
-                  ELSE EXCLUDED.disabled_by
-                END
-          RETURNING enabled`,
-        [tenantId, module.id, enabled, actorUserId],
-      );
+        : await client.query(
+            `UPDATE tenant_modules
+                SET enabled = false,
+                    disabled_at = NOW(),
+                    disabled_by = $3::uuid
+              WHERE tenant_id = $1 AND module_id = $2 AND enabled = true
+              RETURNING enabled`,
+            [tenantId, module.id, actorUserId],
+          );
       if (!result.rows[0]?.enabled) return null;
       return { ...module, enabled: true };
     });

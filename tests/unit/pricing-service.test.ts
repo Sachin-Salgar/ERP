@@ -100,4 +100,3 @@ describe('PricingService', () => {
     await expect(service(true, false).value.list(context)).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
-

@@ -1,7 +1,11 @@
 import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
-import { resolveDatabaseUrl } from '../src/config/schema.js';
+import { loadLocalEnvironment } from '../src/config/environment.js';
+import { resolveDatabaseSslMode } from '../src/config/schema.js';
+import { createDatabaseClientOptions } from '../src/infrastructure/database/connection.js';
+import { resolvePlatformAdminSeedDatabaseUrl } from '../src/infrastructure/database/platform-admin-seed.js';
 
+loadLocalEnvironment('development');
 const operation = process.argv[2];
 const email = process.argv[3];
 const password =
@@ -21,7 +25,13 @@ if (!password)
       : 'PLATFORM_ADMIN_BOOTSTRAP_PASSWORD is required.',
   );
 
-const pool = new Pool({ connectionString: resolveDatabaseUrl(process.env, { forTest: false }), ssl: undefined });
+const pool = new Pool(
+  createDatabaseClientOptions(
+    resolvePlatformAdminSeedDatabaseUrl(),
+    resolveDatabaseSslMode(process.env),
+    process.env.DATABASE_SSL_CA,
+  ),
+);
 const lockKey = 'platform-admin-bootstrap-v1';
 const client = await pool.connect();
 try {
@@ -52,7 +62,9 @@ try {
       [identityId],
     );
   } else {
-    const identity = await client.query<{ id: string }>(`INSERT INTO identities (status) VALUES ('active') RETURNING id`);
+    const identity = await client.query<{ id: string }>(
+      `INSERT INTO identities (status) VALUES ('active') RETURNING id`,
+    );
     identityId = identity.rows[0].id;
     await client.query(
       `INSERT INTO auth_login_identifiers (identifier_type, identifier, tenant_id, user_id, identity_id, is_active)

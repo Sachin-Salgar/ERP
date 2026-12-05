@@ -1,7 +1,20 @@
 import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
-import { resolveDatabaseUrl } from '../../config/schema.js';
+import { loadLocalEnvironment } from '../../config/environment.js';
+import { resolveDatabaseSslMode } from '../../config/schema.js';
 import { createDatabaseClientOptions } from './connection.js';
+
+export function resolvePlatformAdminSeedDatabaseUrl(
+  env: NodeJS.ProcessEnv = process.env,
+  loadEnvironment: () => void = () => loadLocalEnvironment('development'),
+): string {
+  if (env === process.env) loadEnvironment();
+  const value = env.DB_PROVISIONING_DATABASE_URL?.trim();
+  if (!value) {
+    throw new Error('DB_PROVISIONING_DATABASE_URL is required for platform administrator seeding.');
+  }
+  return value;
+}
 
 export function assertPlatformAdminSeedTarget(input: {
   isNewIdentity: boolean;
@@ -24,7 +37,13 @@ export function assertPlatformAdminSeedTarget(input: {
   }
 }
 
-export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable' | 'require' = 'require', sslCa?: string): Promise<void> {
+export async function seedPlatformAdmin(
+  databaseUrl?: string,
+  sslMode?: 'disable' | 'require',
+  sslCa?: string,
+): Promise<void> {
+  loadLocalEnvironment('development');
+  const resolvedDatabaseUrl = databaseUrl ?? resolvePlatformAdminSeedDatabaseUrl();
   const username = process.env.PLATFORM_ADMIN_USERNAME?.trim();
   const password = process.env.PLATFORM_ADMIN_PASSWORD;
   const email = process.env.PLATFORM_ADMIN_EMAIL?.trim();
@@ -37,9 +56,9 @@ export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable'
 
   const pool = new Pool(
     createDatabaseClientOptions(
-      databaseUrl ?? resolveDatabaseUrl(process.env, { forTest: false }),
-      sslMode,
-      sslCa,
+      resolvedDatabaseUrl,
+      sslMode ?? resolveDatabaseSslMode(process.env),
+      sslCa ?? process.env.DATABASE_SSL_CA,
     ),
   );
   const client = await pool.connect();
@@ -107,16 +126,17 @@ export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable'
         FOR UPDATE`,
       [identityId],
     );
-    const anotherActivePlatformAdmin = activeMembershipForIdentity.rowCount === 1
-      ? { rowCount: 0 }
-      : await client.query<{ identity_id: string }>(
-          `SELECT identity_id
+    const anotherActivePlatformAdmin =
+      activeMembershipForIdentity.rowCount === 1
+        ? { rowCount: 0 }
+        : await client.query<{ identity_id: string }>(
+            `SELECT identity_id
              FROM platform_memberships
             WHERE status = 'active' AND identity_id <> $1
             LIMIT 1
             FOR UPDATE`,
-          [identityId],
-        );
+            [identityId],
+          );
     assertPlatformAdminSeedTarget({
       isNewIdentity: created,
       identityAlreadyHasActivePlatformMembership: activeMembershipForIdentity.rowCount === 1,
@@ -176,7 +196,8 @@ export async function seedPlatformAdmin(databaseUrl?: string, sslMode: 'disable'
             LIMIT 1`,
           [identityId],
         )
-      ).rows[0]?.id ?? '';
+      ).rows[0]?.id ??
+      '';
 
     if (!membershipId) throw new Error('Unable to establish platform membership.');
 

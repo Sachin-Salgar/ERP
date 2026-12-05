@@ -59,6 +59,14 @@ export class AuthorizationService {
     return this.authorizationRepository.replacePermissionsForRole(tenantId, roleId, permissionKeys);
   }
 
+  async assignPermissionsToUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number> {
+    return this.authorizationRepository.assignPermissionsToUser(tenantId, userId, permissionKeys);
+  }
+
+  async removePermissionsFromUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number> {
+    return this.authorizationRepository.removePermissionsFromUser(tenantId, userId, permissionKeys);
+  }
+
   async getPermissionsForRole(tenantId: string, roleId: string): Promise<PermissionDescriptor[]> {
     return this.authorizationRepository.getPermissionsForRole(tenantId, roleId);
   }

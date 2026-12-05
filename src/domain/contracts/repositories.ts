@@ -279,11 +279,7 @@ export interface CustomerListResult {
 }
 
 export interface CustomerRepository {
-  create(input: {
-    tenantId: string;
-    actorUserId: string;
-    [key: string]: unknown;
-  }): Promise<CustomerRecord>;
+  create(input: { tenantId: string; actorUserId: string; [key: string]: unknown }): Promise<CustomerRecord>;
   hasContactEmail(tenantId: string, email: string, excludeCustomerId?: string): Promise<boolean>;
   getById(tenantId: string, customerId: string, ...scope: string[]): Promise<CustomerRecord | null>;
   list(tenantId: string, query: CustomerListQuery): Promise<CustomerListResult>;
@@ -581,12 +577,7 @@ export interface QuotationRepository {
     total?: number;
     actorUserId: string;
   }): Promise<QuotationRecord>;
-  getById(
-    tenantId: string,
-    branchId: string,
-    financialYearId: string,
-    id: string,
-  ): Promise<QuotationRecord | null>;
+  getById(tenantId: string, branchId: string, financialYearId: string, id: string): Promise<QuotationRecord | null>;
   list(
     tenantId: string,
     q: {
@@ -670,12 +661,7 @@ export interface OrderRepository {
     discountTotal?: number;
     total?: number;
   }): Promise<OrderRecord>;
-  getById(
-    tenantId: string,
-    branchId: string,
-    financialYearId: string,
-    id: string,
-  ): Promise<OrderRecord | null>;
+  getById(tenantId: string, branchId: string, financialYearId: string, id: string): Promise<OrderRecord | null>;
   list(
     tenantId: string,
     q: {
@@ -770,12 +756,7 @@ export interface DeliveryRepository {
     actorUserId: string;
     allowReplay?: boolean;
   }): Promise<DeliveryRecord>;
-  getById(
-    tenantId: string,
-    branchId: string,
-    financialYearId: string,
-    id: string,
-  ): Promise<DeliveryRecord | null>;
+  getById(tenantId: string, branchId: string, financialYearId: string, id: string): Promise<DeliveryRecord | null>;
   list(
     tenantId: string,
     q: {
@@ -865,12 +846,7 @@ export interface InvoiceRepository {
     actorUserId: string;
     allowReplay?: boolean;
   }): Promise<InvoiceRecord>;
-  getById(
-    tenantId: string,
-    branchId: string,
-    financialYearId: string,
-    id: string,
-  ): Promise<InvoiceRecord | null>;
+  getById(tenantId: string, branchId: string, financialYearId: string, id: string): Promise<InvoiceRecord | null>;
   list(
     tenantId: string,
     q: {
@@ -969,12 +945,7 @@ export interface SalesReturnRepository {
     actorUserId: string;
     allowReplay?: boolean;
   }): Promise<SalesReturnRecord>;
-  getById(
-    tenantId: string,
-    branchId: string,
-    financialYearId: string,
-    id: string,
-  ): Promise<SalesReturnRecord | null>;
+  getById(tenantId: string, branchId: string, financialYearId: string, id: string): Promise<SalesReturnRecord | null>;
   list(
     tenantId: string,
     q: {
@@ -1057,12 +1028,7 @@ export interface CreditNoteRepository {
     actorUserId: string;
     allowReplay?: boolean;
   }): Promise<CreditNoteRecord>;
-  getById(
-    tenantId: string,
-    branchId: string,
-    financialYearId: string,
-    id: string,
-  ): Promise<CreditNoteRecord | null>;
+  getById(tenantId: string, branchId: string, financialYearId: string, id: string): Promise<CreditNoteRecord | null>;
   list(
     tenantId: string,
     q: {
@@ -1169,21 +1135,10 @@ export interface CoreEnterpriseRepository {
     },
   ): Promise<BranchRecord>;
   listBranches(tenantId: string): Promise<BranchRecord[]>;
-  listAccessibleBranchesForUser(
-    tenantId: string,
-    userId: string,
-  ): Promise<BranchRecord[]>;
+  listAccessibleBranchesForUser(tenantId: string, userId: string): Promise<BranchRecord[]>;
   getBranchById(tenantId: string, branchId: string): Promise<BranchRecord | null>;
-  getAccessibleBranchByIdForUser(
-    tenantId: string,
-    userId: string,
-    branchId: string,
-  ): Promise<BranchRecord | null>;
-  validateBranchAccess(
-    tenantId: string,
-    userId: string,
-    branchId: string,
-  ): Promise<boolean>;
+  getAccessibleBranchByIdForUser(tenantId: string, userId: string, branchId: string): Promise<BranchRecord | null>;
+  validateBranchAccess(tenantId: string, userId: string, branchId: string): Promise<boolean>;
   updateBranch(
     tenantId: string,
     branchId: string,
@@ -1216,12 +1171,7 @@ export interface CoreEnterpriseRepository {
   updateUser(
     tenantId: string,
     userId: string,
-    changes: Partial<
-      Pick<
-        UserAdminRecord,
-        'username' | 'email' | 'defaultBranchId' | 'status'
-      >
-    >,
+    changes: Partial<Pick<UserAdminRecord, 'username' | 'email' | 'defaultBranchId' | 'status'>>,
   ): Promise<UserAdminRecord | null>;
   assignUserToBranch(tenantId: string, userId: string, branchId: string): Promise<boolean>;
   revokeUserBranchAccess(tenantId: string, userId: string, branchId: string): Promise<boolean>;
@@ -1308,6 +1258,8 @@ export interface AuthorizationRepository {
   assignPermissionsToRole(tenantId: string, roleId: string, permissionKeys: string[]): Promise<number>;
   removePermissionsFromRole(tenantId: string, roleId: string, permissionKeys: string[]): Promise<number>;
   replacePermissionsForRole(tenantId: string, roleId: string, permissionKeys: string[]): Promise<number>;
+  assignPermissionsToUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number>;
+  removePermissionsFromUser(tenantId: string, userId: string, permissionKeys: string[]): Promise<number>;
   getPermissionsForRole(tenantId: string, roleId: string): Promise<PermissionDescriptor[]>;
   assignRoleToUser(tenantId: string, userId: string, roleId: string): Promise<boolean>;
   revokeRoleFromUser(tenantId: string, userId: string, roleId: string): Promise<boolean>;
@@ -1330,10 +1282,7 @@ export interface UnifiedAuthenticationRepository extends AuthenticationRepositor
     tenantMembershipId: string,
     tenantId: string,
   ): Promise<AuthorizedTenantLoginContext | null>;
-  authorizePlatformLoginContext(
-    identityId: string,
-    platformMembershipId: string,
-  ): Promise<PlatformLoginContext | null>;
+  authorizePlatformLoginContext(identityId: string, platformMembershipId: string): Promise<PlatformLoginContext | null>;
   createPlatformSession(input: {
     id: string;
     identityId: string;

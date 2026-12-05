@@ -30,11 +30,7 @@ export class PlatformRefreshTokenRotationService {
 
   async rotate(refreshToken: string): Promise<PlatformRefreshRotationResult> {
     const claims = this.tokenService.verifyRefreshToken(refreshToken);
-    if (
-      claims.contextType !== 'platform' ||
-      claims.tenantId !== null ||
-      !claims.membershipId
-    ) {
+    if (claims.contextType !== 'platform' || claims.tenantId !== null || !claims.membershipId) {
       throw new UnauthorizedError('Platform refresh token is invalid or expired.');
     }
 

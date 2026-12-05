@@ -76,11 +76,19 @@ The Dockerfile remains an optional generic backend image build. It is not tied t
 
 ## 5. Canonical database provisioning
 
-All supported PostgreSQL environments use one repository-controlled provisioning pipeline:
+The repository uses one provisioning sequence with explicit local and Browser
+E2E target profiles:
 
 ```text
 npm run db:provision
 ```
+
+Local runs use the development profile only when `CI` and
+`DB_PROVISIONING_PROFILE` are unset, and permit only
+`127.0.0.1:5432/newerp`. The Browser E2E workflow must set `CI=true` and
+`DB_PROVISIONING_PROFILE=ci-e2e`, which permits only
+`127.0.0.1:5432/newerp_test`. Other profile/CI combinations and all other
+endpoints fail before a database client is created.
 
 The pipeline performs, in order:
 
@@ -93,12 +101,18 @@ preflight
   → database ready
 ```
 
-It uses three separate credential boundaries:
+It uses four separate credential boundaries:
 - `DB_PROVISIONING_DATABASE_URL`: privileged provisioning/security operator. The provisioner uses it for security/RLS bootstrap, initial platform-administrator seeding, and final verification.
 - `DB_MIGRATION_DATABASE_URL`: migration/object-creating role.
 - `DATABASE_URL`: runtime application role (`erp_app`) only; it is not used for privileged platform-administrator seeding.
+- `PLATFORM_DATABASE_URL`: dedicated platform executor role (`erp_platform_executor`).
 
-All three connections must target the same intended database. Never place the privileged provisioning connection in normal backend runtime configuration.
+All four connections must use the profile's exact endpoint, the expected
+usernames, and nonempty, pairwise-distinct passwords. Never place the
+privileged provisioning connection in normal backend runtime configuration.
+The CI workflow receives the operator credential through GitHub Actions
+secrets and creates fresh role and platform-bootstrap credentials for each
+Browser E2E run; it does not load `.env.local`.
 
 ## 6. CI/CD and validation
 

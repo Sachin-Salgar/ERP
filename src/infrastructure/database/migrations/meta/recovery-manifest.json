@@ -145,6 +145,101 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds composite (id, tenant_id) unique keys and tenant-bound composite foreign keys across HR recruitment, candidate, employee, organization, attendance, leave, payroll, performance, training, and compliance relationships. Recovery is forward-only or restore from backup."
+    },
+    "0029_workflow_permission_module_group": {
+      "strategy": "compensating-migration",
+      "destructiveDownAllowed": false,
+      "note": "Moves the five tenant Workflow permissions from Core grouping to the separately catalogued workflow module. Recovery requires a reviewed compensating data migration."
+    },
+    "0030_core_only_tenant_module_defaults": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Aligns the tenant-insert trigger with core-only entitlement defaults. Existing tenant entitlements remain unchanged; recovery must preserve the narrowed default rather than re-enable optional modules."
+    },
+    "0031_hr_optional_module": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Classifies HR as optional for future tenant bootstrap without changing existing tenant_modules grants. Recovery must preserve the HR optional-module classification."
+    },
+    "0032_workflow_source_module": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds immutable source-module ownership to Workflow definitions, versions, and instances and gates access by tenant entitlement. Existing records are preserved; unknown legacy document types fail migration closed until mapped."
+    },
+    "0033_hr_ess_authorization": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds separate ESS and manager-scope permissions plus employee field-category permissions. It does not grant any permission to existing roles; recovery preserves the least-privilege catalog entries."
+    },
+    "0034_hr_payslip_release": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds explicit payslip release policy, branch-scoped release/withdraw permissions, immutable release history, and payroll actor references. Existing calculated payslips are normalized to the hidden DRAFT state; recovery preserves release history and permission boundaries."
+    },
+    "0035_workflow_config_tenant_authorization": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Registers workflow.configuration.manage as a tenant-scoped permission. Legacy platform permission records are retained, but platform workflow-configuration routes and new platform grants are removed; tenant routes require tenant context and tenant RBAC. Recovery is forward-only or restore from backup."
+    },
+    "0036_user_branch_access_multi_branch": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Makes the user_branch_access tenant/user index non-unique to support explicit multi-branch grants. Existing grant rows and tenant RLS policies are preserved. The index is rebuilt in a transaction; recovery is forward-only or restore from backup."
+    },
+    "0037_hr_payslip_correction_versions": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-isolated, append-only non-financial payslip correction versions, an active document-version pointer, and document-version references on release history. Existing payslips and release history default to version 1. Application rollback preserves all versions and history; recovery is forward-only or restore from backup."
+    },
+    "0038_hr_payslip_correction_app_grants": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Grants erp_app only the correction table SELECT, required INSERT columns, and release-state UPDATE columns. Tenant RLS and append-only triggers remain enforced; recovery is forward-only or restore from backup."
+    },
+    "0039_hr_compliance_expiry_occurrences": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped expiry-occurrence source identity and a partial unique index to prevent duplicate compliance tasks. Existing tasks remain intact; a changed expiry date creates a distinct occurrence. Recovery is forward-only or restore from backup."
+    },
+    "0040_hr_case_access_control": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-isolated case-participant assignments with non-destructive revocation, conflict/role constraints, and dedicated case authorization permissions. Existing case records are not auto-assigned; access remains fail-closed until explicit assignments and role grants are established."
+    },
+    "0041_hr_job_opening_application_eligibility": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped application-to-opening integrity, safely backfills only unambiguous historical relationships, and enforces opening eligibility at insertion. Ambiguous historic applications remain unchanged with a null opening link for reconciliation; recovery is forward-only or restore from backup."
+    },
+    "0042_hr_employee_shift_permissions": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped RBAC catalog permissions for employee shift assignment CRUD without granting them to existing roles. Application rollback preserves the additive permission catalog entries; recovery is forward-only or restore from backup."
+    },
+    "0043_hr_employee_number_sequence": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-scoped concurrency-safe employee number sequence state and backfills it from existing EMP-prefixed six-or-more-digit employee numbers. Application rollback preserves employee records and sequence state; recovery is forward-only or restore from backup."
+    },
+    "0044_hr_attendance_import_replay": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds a unique replay identity for attendance punch timestamps and initially added an external-reference index removed by migration 0045 for replay compatibility. Existing duplicate punch rows may require reconciliation before migration; recovery is forward-only or restore from backup."
+    },
+    "0045_hr_attendance_import_replay_compatibility": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Removes the import-row external-reference uniqueness constraint that could reject valid replay/audit rows while retaining punch timestamp replay protection. Recovery is forward-only or restore from backup."
+    },
+    "0046_hr_attendance_import_provider_event_identity": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant/provider/employee/direction/device-reference uniqueness for attendance imports when an external reference is supplied. It does not infer provider identity; rows without device_reference remain protected only by the timestamp replay index. Recovery is forward-only or restore from backup."
+    },
+    "0047_hr_employee_number_sequence_precision": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Widens the tenant employee-number sequence from bigint to exact numeric and enforces integer values. Existing values are preserved; application rollback is safe only while sequence values fit the prior bigint and JavaScript-safe range. Recovery beyond those bounds is forward-only or restore from backup."
     }
   }
 }

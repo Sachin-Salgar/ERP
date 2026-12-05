@@ -8,7 +8,13 @@ import {
   type TransactionDiscountResolver,
   type TransactionPriceResolver,
 } from './commercial-transaction-service.js';
-import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../domain/errors.js';
 import {
   QUOTATION_PERMISSIONS,
   SALES_MODULE_CODE,
@@ -51,15 +57,13 @@ export class QuotationService {
     await this.authorize(c, QUOTATION_PERMISSIONS.send);
     this.id(id, 'Quotation ID');
     this.version(expectedVersion);
-    if (!this.workflowRef?.current)
-      throw new ValidationError('Workflow service is not configured.');
+    if (!this.workflowRef?.current) throw new ValidationError('Workflow service is not configured.');
     return this.tx.runInTransaction(async () => {
       const current = await this.repository.getById(c.tenantId, c.branchId, c.financialYearId, id);
       if (!current) throw new NotFoundError('Quotation not found.');
       if (current.versionNumber !== expectedVersion)
         throw new ConflictError('Document changed after it was loaded. Refresh and retry submission.');
-      if (current.status !== 'DRAFT')
-        throw new ValidationError('Only draft quotations can be submitted.');
+      if (current.status !== 'DRAFT') throw new ValidationError('Only draft quotations can be submitted.');
       return this.workflowRef!.current!.onDocumentSubmitted(
         c as any,
         'SALES_QUOTATION',
@@ -278,7 +282,10 @@ export class QuotationService {
       throw new ForbiddenError('Sales module is not enabled.');
     if (this.auth.hasBranchAccess && !(await this.auth.hasBranchAccess(c.tenantId, c.userId, c.branchId)))
       throw new ForbiddenError('User is not authorized for this branch.');
-    if (this.auth.hasFinancialYearAccess && !(await this.auth.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId)))
+    if (
+      this.auth.hasFinancialYearAccess &&
+      !(await this.auth.hasFinancialYearAccess(c.tenantId, c.financialYearId, c.branchId))
+    )
       throw new ForbiddenError('Financial Year is not valid for this branch.');
     if (!(await this.auth.hasPermission(c.tenantId, c.userId, p)))
       throw new ForbiddenError('Insufficient quotation permission.');

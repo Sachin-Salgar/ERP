@@ -64,7 +64,26 @@ Actual limits are workload/deployment decisions and shall not be invented in fea
 
 Production deployments should reference immutable image versions or digests. Floating tags such as `latest` should not be used as production release identifiers.
 
-## 8. Summary
+## 8. Backend Production Image Security
+
+The root `Dockerfile` pins the Node builder and Alpine runtime images by digest.
+It also pins the runtime OpenSSL and C++ runtime packages so the installed
+contents do not drift independently of those image references. Explicit
+package versions are required because requesting an already-installed package
+by name alone does not ensure that `apk` upgrades the vulnerable base-image
+copy.
+
+The 2026-12-02 Trivy failure identified `libcrypto3` and `libssl3` at
+`3.5.9-r0`, including CVE-2026-107494 and CVE-2026-124709. Alpine v3.24
+publishes both packages at `3.5.10-r0`, beyond the respective Alpine SecDB fix
+versions. Backend CI
+[run 46805812106](https://github.com/Sachin-Salgar/ERP/actions/runs/46805812106)
+built the production image with both packages upgraded to `3.5.10-r0`; its
+Trivy scan completed with no security findings and neither reported CVE was
+present. The finding was resolved without suppressing scan results or changing
+CI thresholds. Local Docker Engine and Trivy remain unavailable.
+
+## 9. Summary
 
 Containerization provides a repeatable packaging and deployment model while keeping persistent state, secrets, and deployment-specific infrastructure outside application image contents.
 

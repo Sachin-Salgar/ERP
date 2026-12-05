@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 
 import { loadConfig } from '../../config/index.js';
+import { resolveMigrationDatabaseUrl } from '../../config/schema.js';
 import { createDatabaseClientOptions, type DatabaseSslMode } from './connection.js';
 
 const MIGRATION_TABLE = '__drizzle_migrations';
@@ -17,11 +18,9 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
     (await tableExists(client, 'platform_memberships')) &&
     (await tableExists(client, 'audit_events')) &&
     (await functionExists(client, 'platform_update_tenant_status(uuid,text)')) &&
-    (
-      (await policyExists(client, 'audit_events', 'audit_events_context_visibility_policy')) ||
+    ((await policyExists(client, 'audit_events', 'audit_events_context_visibility_policy')) ||
       ((await policyExists(client, 'audit_events', 'audit_events_tenant_context_policy')) &&
-        (await policyExists(client, 'audit_events', 'audit_events_platform_context_policy')))
-    ),
+        (await policyExists(client, 'audit_events', 'audit_events_platform_context_policy')))),
   '0001_customer_master': (client) => tableExists(client, 'customers'),
   '0002_sales': (client) => tableExists(client, 'sales_quotations'),
   '0003_inventory': (client) => tableExists(client, 'inventory_items'),
@@ -222,6 +221,43 @@ async function readMigrationJournal(): Promise<Array<{ tag: string }>> {
   });
 }
 
+export async function assertMigrationsApplied(client: Pick<Client, 'query'>): Promise<void> {
+  const migrationDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
+  const journalEntries = await readMigrationJournal();
+  const journalTags = new Set(journalEntries.map((entry) => entry.tag));
+  if (journalTags.size !== journalEntries.length || journalEntries.length === 0) {
+    throw new Error('Migration journal is empty or contains duplicate migration tags.');
+  }
+
+  const sqlMigrationTags = readdirSync(migrationDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
+    .map((entry) => entry.name.slice(0, -4))
+    .sort();
+  const unjournaledMigrations = sqlMigrationTags.filter((tag) => !journalTags.has(tag));
+  if (unjournaledMigrations.length > 0) {
+    throw new Error(`Migration SQL file(s) are not registered in _journal.json: ${unjournaledMigrations.join(', ')}`);
+  }
+
+  const expectedHashes = journalEntries.map(({ tag }) => {
+    const filePath = path.join(migrationDir, `${tag}.sql`);
+    if (!existsSync(filePath)) throw new Error(`Migration file not found for journal entry: ${tag}.sql`);
+    return createHash('sha256').update(readFileSync(filePath)).digest('hex');
+  });
+  const historyTable = await client.query<{ exists: boolean }>(
+    `SELECT to_regclass('public."${MIGRATION_TABLE}"') IS NOT NULL AS exists`,
+  );
+  if (!historyTable.rows[0]?.exists) {
+    throw new Error('Database migration history is missing; the schema is not ready to skip migrations.');
+  }
+
+  const appliedMigrations = await client.query<{ hash: string }>(`SELECT hash FROM public."${MIGRATION_TABLE}"`);
+  const appliedHashes = new Set(appliedMigrations.rows.map(({ hash }) => hash));
+  const missingCount = expectedHashes.filter((hash) => !appliedHashes.has(hash)).length;
+  if (missingCount > 0) {
+    throw new Error(`Database is missing ${missingCount} repository migration(s); the schema is not current.`);
+  }
+}
+
 async function migrationAlreadyTracked(client: Client, hash: string): Promise<boolean> {
   const result = await client.query<{ hash: string }>(
     `SELECT 1 FROM public."${MIGRATION_TABLE}" WHERE hash = $1 LIMIT 1`,
@@ -248,14 +284,14 @@ async function applyMigrationFile(client: Client, filePath: string): Promise<voi
   }
 }
 
-export async function runMigrations(databaseUrl?: string, sslMode?: DatabaseSslMode): Promise<void> {
+export async function runMigrations(databaseUrl?: string, sslMode?: DatabaseSslMode, sslCa?: string): Promise<void> {
   const config = databaseUrl ? undefined : loadConfig();
-  const resolvedUrl = databaseUrl ?? config!.DATABASE_URL;
+  const resolvedUrl = databaseUrl ?? resolveMigrationDatabaseUrl();
   const client = new Client(
     createDatabaseClientOptions(
       resolvedUrl,
       sslMode ?? config?.DATABASE_SSL_MODE ?? 'require',
-      config?.DATABASE_SSL_CA,
+      sslCa ?? config?.DATABASE_SSL_CA,
     ),
   );
 

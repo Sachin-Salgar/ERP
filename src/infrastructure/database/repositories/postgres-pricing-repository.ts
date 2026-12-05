@@ -19,16 +19,7 @@ export class PostgresPricingRepository implements PriceListRepository {
         (
           await c.query(
             `INSERT INTO sales_price_lists(tenant_id,branch_id,code,name,currency,effective_from,effective_to,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${C}`,
-            [
-              i.tenantId,
-              i.branchId,
-              i.code,
-              i.name,
-              i.currency,
-              i.effectiveFrom,
-              i.effectiveTo,
-              i.actorUserId,
-            ],
+            [i.tenantId, i.branchId, i.code, i.name, i.currency, i.effectiveFrom, i.effectiveTo, i.actorUserId],
           )
         ).rows[0],
       { userId: i.actorUserId },
@@ -40,9 +31,7 @@ export class PostgresPricingRepository implements PriceListRepository {
       this.key,
       t,
       async (c) => {
-        const row = (
-          await c.query(`SELECT ${C} FROM sales_price_lists WHERE tenant_id=$1 AND id=$2`, [t, id])
-        ).rows[0];
+        const row = (await c.query(`SELECT ${C} FROM sales_price_lists WHERE tenant_id=$1 AND id=$2`, [t, id])).rows[0];
         if (!row) return null;
         row.items = (
           await c.query(
@@ -61,9 +50,7 @@ export class PostgresPricingRepository implements PriceListRepository {
       this.key,
       t,
       async (c) => {
-        const rows = (
-          await c.query(`SELECT ${C} FROM sales_price_lists WHERE tenant_id=$1 ORDER BY code`, [t])
-        ).rows;
+        const rows = (await c.query(`SELECT ${C} FROM sales_price_lists WHERE tenant_id=$1 ORDER BY code`, [t])).rows;
         for (const row of rows)
           row.items = (
             await c.query(
@@ -87,14 +74,7 @@ export class PostgresPricingRepository implements PriceListRepository {
         ]);
         const overlap = await c.query(
           `SELECT 1 FROM sales_price_list_items WHERE tenant_id=$1 AND price_list_id=$2 AND item_code=$3 AND unit_of_measure=$4 AND daterange(effective_from,COALESCE(effective_to + 1,'infinity'::date),'[]') && daterange($5::date,COALESCE($6::date + 1,'infinity'::date),'[]') LIMIT 1`,
-          [
-            i.tenantId,
-            i.priceListId,
-            i.itemCode,
-            i.unitOfMeasure,
-            i.effectiveFrom,
-            i.effectiveTo ?? null,
-          ],
+          [i.tenantId, i.priceListId, i.itemCode, i.unitOfMeasure, i.effectiveFrom, i.effectiveTo ?? null],
         );
         if (overlap.rowCount) throw new ValidationError('Overlapping effective price period exists.');
         const row = (

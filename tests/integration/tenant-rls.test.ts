@@ -6,6 +6,7 @@ import { applyTenantTableRls } from '../../src/infrastructure/database/rls.js';
 import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
 import { resolveDatabaseUrl } from '../../src/config/schema.js';
 import { createIntegrationAdminPool, createIntegrationApplicationPool } from './database.js';
+import { quotePostgresIdentifier, withVerifiedIntegrationAdminCleanup } from '../helpers/integration-cleanup.js';
 
 const runIfDatabase = it;
 
@@ -14,16 +15,18 @@ const tenantContextKey = 'app.current_tenant_id';
 describe('PostgreSQL tenant isolation', () => {
   let pool: Pool | undefined;
   let adminPool: Pool | undefined;
+  let demoTableCreated = false;
 
   afterAll(async () => {
-    if (!pool) {
-      return;
-    }
-
     try {
-      await adminPool?.query('DROP TABLE IF EXISTS tenant_rls_demo');
+      if (demoTableCreated) {
+        await withVerifiedIntegrationAdminCleanup(async (admin) => {
+          await admin.query(`DROP TABLE public.${quotePostgresIdentifier('tenant_rls_demo')}`);
+          demoTableCreated = false;
+        });
+      }
     } finally {
-      await pool.end();
+      await pool?.end();
       await adminPool?.end();
     }
   });
@@ -34,7 +37,6 @@ describe('PostgreSQL tenant isolation', () => {
 
     try {
       await adminPool.query('CREATE EXTENSION IF NOT EXISTS pgcrypto;');
-      await adminPool.query('DROP TABLE IF EXISTS tenant_rls_demo;');
       await adminPool.query(`
         CREATE TABLE tenant_rls_demo (
           id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -42,7 +44,11 @@ describe('PostgreSQL tenant isolation', () => {
           value text NOT NULL
         );
       `);
-      const applicationRole = new URL(resolveDatabaseUrl(process.env, { forTest: true })).username.replaceAll('"', '""');
+      demoTableCreated = true;
+      const applicationRole = new URL(resolveDatabaseUrl(process.env, { forTest: true })).username.replaceAll(
+        '"',
+        '""',
+      );
       await adminPool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_rls_demo TO "${applicationRole}"`);
       await applyTenantTableRls(adminPool, {
         tableName: 'tenant_rls_demo',
@@ -139,8 +145,11 @@ describe('PostgreSQL tenant isolation', () => {
         txClientA.release();
       }
     } finally {
-      if (pool) {
-        await adminPool.query('DROP TABLE IF EXISTS tenant_rls_demo');
+      if (demoTableCreated) {
+        await withVerifiedIntegrationAdminCleanup(async (admin) => {
+          await admin.query(`DROP TABLE public.${quotePostgresIdentifier('tenant_rls_demo')}`);
+          demoTableCreated = false;
+        });
       }
     }
   });

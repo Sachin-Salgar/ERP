@@ -130,30 +130,14 @@ export class PostgresSalesReturnRepository implements SalesReturnRepository {
     return this.mutate(
       i,
       `UPDATE sales_returns SET notes=$1,updated_at=now(),updated_by=$2,version_number=version_number+1 WHERE tenant_id=$3 AND branch_id=$4 AND financial_year_id=$5 AND id=$6 AND status='REQUESTED' AND version_number=$7 RETURNING ${C}`,
-      [
-        i.notes,
-        i.actorUserId,
-        i.tenantId,
-        i.branchId,
-        i.financialYearId,
-        i.returnId,
-        i.expectedVersion,
-      ],
+      [i.notes, i.actorUserId, i.tenantId, i.branchId, i.financialYearId, i.returnId, i.expectedVersion],
     );
   }
   async transition(i: any) {
     return this.mutate(
       i,
       `UPDATE sales_returns SET status=$1,updated_at=now(),updated_by=$2,version_number=version_number+1 WHERE tenant_id=$3 AND branch_id=$4 AND financial_year_id=$5 AND id=$6 AND version_number=$7 RETURNING ${C}`,
-      [
-        i.status,
-        i.actorUserId,
-        i.tenantId,
-        i.branchId,
-        i.financialYearId,
-        i.returnId,
-        i.expectedVersion,
-      ],
+      [i.status, i.actorUserId, i.tenantId, i.branchId, i.financialYearId, i.returnId, i.expectedVersion],
     );
   }
   async process(i: any) {

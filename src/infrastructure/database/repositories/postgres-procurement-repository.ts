@@ -114,20 +114,28 @@ export class PostgresProcurementRepository implements ProcurementRepository {
     return this.list(c, 'procurement_suppliers', page, pageSize, 'name', false);
   }
   async getSupplier(c: ProcurementContext, id: string) {
-    return this.run(c, async (db) =>
-      (
-        await db.query(
-          `SELECT * FROM procurement_suppliers WHERE id=$1 AND tenant_id=$2 AND is_deleted=false`,
-          [id, c.tenantId],
-        )
-      ).rows[0] ?? null,
+    return this.run(
+      c,
+      async (db) =>
+        (
+          await db.query(`SELECT * FROM procurement_suppliers WHERE id=$1 AND tenant_id=$2 AND is_deleted=false`, [
+            id,
+            c.tenantId,
+          ])
+        ).rows[0] ?? null,
     );
   }
   async updateSupplier(c: ProcurementContext & { id: string; name: string; email?: string; expectedVersion: number }) {
-    return this.update(c, 'procurement_suppliers', c.id, c.expectedVersion, 'name=$4,email=$5', [
-      c.name,
-      c.email ?? null,
-    ], undefined, false);
+    return this.update(
+      c,
+      'procurement_suppliers',
+      c.id,
+      c.expectedVersion,
+      'name=$4,email=$5',
+      [c.name, c.email ?? null],
+      undefined,
+      false,
+    );
   }
   async deleteSupplier(c: ProcurementContext & { id: string; expectedVersion: number }) {
     return this.run(
@@ -148,14 +156,7 @@ export class PostgresProcurementRepository implements ProcurementRepository {
       const h = (
         await db.query(
           `INSERT INTO procurement_requisitions(tenant_id,branch_id,financial_year_id,required_date,justification,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,tenant_id AS "tenantId",branch_id AS "branchId",financial_year_id AS "financialYearId",requisition_number AS "requisitionNumber",required_date AS "requiredDate",justification,status,created_at AS "createdAt"`,
-          [
-            c.tenantId,
-            c.branchId,
-            c.financialYearId,
-            c.requiredDate,
-            c.justification ?? null,
-            c.userId,
-          ],
+          [c.tenantId, c.branchId, c.financialYearId, c.requiredDate, c.justification ?? null, c.userId],
         )
       ).rows[0];
       await this.insertLines(db, 'procurement_requisition_lines', 'requisition_id', h.id as string, c, c.lines);
@@ -199,15 +200,7 @@ export class PostgresProcurementRepository implements ProcurementRepository {
            SELECT $1,$2,$3,$4,$5,$6,$7 FROM procurement_suppliers
            WHERE id=$4 AND tenant_id=$1 AND is_deleted=false
            RETURNING id,tenant_id AS "tenantId",branch_id AS "branchId",financial_year_id AS "financialYearId",po_number AS "poNumber",supplier_id AS "supplierId",requisition_id AS "requisitionId",order_date AS "orderDate",status,created_at AS "createdAt"`,
-          [
-            c.tenantId,
-            c.branchId,
-            c.financialYearId,
-            c.supplierId,
-            c.requisitionId ?? null,
-            c.orderDate,
-            c.userId,
-          ],
+          [c.tenantId, c.branchId, c.financialYearId, c.supplierId, c.requisitionId ?? null, c.orderDate, c.userId],
         )
       ).rows[0];
       if (!h) throw new ValidationError('Supplier not found or deleted.');
@@ -326,8 +319,7 @@ export class PostgresProcurementRepository implements ProcurementRepository {
       ).rows[0];
       if (!current) return null;
       if (current.status !== 'DRAFT') throw new ValidationError('Only draft receipts can be updated.');
-      if (Number(current.version) !== c.expectedVersion)
-        throw new ConflictError('Receipt was modified concurrently.');
+      if (Number(current.version) !== c.expectedVersion) throw new ConflictError('Receipt was modified concurrently.');
       const approvedOrder = await db.query(
         `SELECT id FROM procurement_purchase_orders
          WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND status='APPROVED' AND is_deleted=false
@@ -439,10 +431,11 @@ export class PostgresProcurementRepository implements ProcurementRepository {
       c,
       async (db) =>
         (
-          await db.query(
-            `SELECT * FROM ${table} WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false`,
-            [id, c.tenantId, c.branchId],
-          )
+          await db.query(`SELECT * FROM ${table} WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false`, [
+            id,
+            c.tenantId,
+            c.branchId,
+          ])
         ).rows[0] ?? null,
     );
   }

@@ -23,7 +23,6 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
     {'key': 'leaveTypes', 'label': 'Leave Types'},
     {'key': 'leavePolicies', 'label': 'Policies'},
     {'key': 'calendar', 'label': 'Leave Calendar'},
-    {'key': 'ess', 'label': 'My ESS'},
   ];
 
   @override
@@ -35,8 +34,6 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
   Future<void> _loadSection() async {
     if (_section == 'calendar') {
       await _run(() => widget.service.loadLeaveCalendar(), silent: true);
-    } else if (_section == 'ess') {
-      await widget.service.loadEss();
     } else {
       await widget.service.load(_section);
     }
@@ -95,6 +92,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
           label: 'Days',
           required: true,
           initialValue: '1',
+          numberKind: HrNumberFieldKind.decimal,
         ),
         const HrFieldSpec(key: 'reason', label: 'Reason', multiline: true),
       ],
@@ -103,7 +101,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
     await _run(
       () => widget.service.create('leaveRequests', {
         ...values,
-        'days': double.tryParse(values['days']!) ?? 1,
+        'days': double.parse(values['days']!),
       }),
       ok: 'Leave request created',
     );
@@ -127,11 +125,13 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
           label: 'Annual Entitlement Days',
           required: true,
           initialValue: '12',
+          numberKind: HrNumberFieldKind.decimal,
         ),
         HrFieldSpec(
           key: 'carry_forward_limit',
           label: 'Carry-Forward Limit',
           initialValue: '5',
+          numberKind: HrNumberFieldKind.decimal,
         ),
       ],
     );
@@ -139,11 +139,9 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
     await _run(
       () => widget.service.create('leaveTypes', {
         ...values,
-        'annual_entitlement':
-            double.tryParse(values['annual_entitlement']!) ?? 0,
+        'annual_entitlement': double.parse(values['annual_entitlement']!),
         if (values['carry_forward_limit'] != null)
-          'carry_forward_limit':
-              double.tryParse(values['carry_forward_limit']!) ?? 0,
+          'carry_forward_limit': double.parse(values['carry_forward_limit']!),
       }),
       ok: 'Leave type created',
     );
@@ -166,6 +164,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
           label: 'Year',
           required: true,
           initialValue: yearStr,
+          numberKind: HrNumberFieldKind.integer,
         ),
       ],
     );
@@ -173,7 +172,7 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
     await _run(
       () => widget.service.initializeLeaveBalances(
         values['employeeId']!,
-        int.tryParse(values['year']!) ?? DateTime.now().year,
+        int.parse(values['year']!),
       ),
       ok: 'Leave balances initialized',
     );
@@ -198,47 +197,6 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
       () => widget.service.cancelLeave(id, values['reason']!),
       ok: 'Leave request cancelled',
     );
-  }
-
-  Future<void> _createEmployeeRequest() async {
-    final empId = widget.service.essProfile?['employee']?['id']?.toString();
-    final values = await showHrFormDialog(
-      context,
-      title: 'Submit Employee Request',
-      fields: [
-        HrFieldSpec(
-          key: 'employee_id',
-          label: 'Employee ID',
-          required: true,
-          initialValue: empId,
-        ),
-        const HrFieldSpec(
-          key: 'request_type',
-          label: 'Request Type',
-          required: true,
-          initialValue: 'PROFILE_UPDATE',
-        ),
-        const HrFieldSpec(
-          key: 'notes',
-          label: 'Details',
-          required: true,
-          multiline: true,
-        ),
-      ],
-    );
-    if (values == null) return;
-    await _run(() async {
-      final created = await widget.service.create('employeeRequests', {
-        'employee_id': values['employee_id'],
-        'request_type': values['request_type'],
-        'payload': {'notes': values['notes']},
-      });
-      final id = created['id']?.toString();
-      if (id != null && id.isNotEmpty) {
-        await widget.service.submit('employeeRequests', id);
-      }
-      await widget.service.loadEss();
-    }, ok: 'Employee request submitted');
   }
 
   @override
@@ -267,7 +225,6 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
         if (_section == 'leaveTypes') _buildLeaveTypes(context),
         if (_section == 'leavePolicies') _buildLeavePolicies(context),
         if (_section == 'calendar') _buildCalendar(context),
-        if (_section == 'ess') _buildEss(context),
       ],
     );
   }
@@ -492,68 +449,6 @@ class _HrLeaveEssViewState extends State<HrLeaveEssView> {
                 '${row['leave_name'] ?? ''}: ${row['start_date'] ?? ''} to ${row['end_date'] ?? ''} (${row['days'] ?? 0}d)',
               ),
               trailing: const HrStatusBadge(status: 'APPROVED'),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildEss(BuildContext context) {
-    final ess = widget.service.essProfile;
-    if (widget.service.loading && ess == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (widget.service.error != null && ess == null) {
-      return HrEmptyOrErrorState(
-        loading: false,
-        error: widget.service.error,
-        isEmpty: true,
-        emptyMessage: '',
-        onRetry: widget.service.loadEss,
-      );
-    }
-    final emp = ess?['employee'] as Map<String, dynamic>?;
-    final balances = (ess?['leaveBalances'] as List?) ?? const [];
-    final payslips = (ess?['payslips'] as List?) ?? const [];
-    final requests = (ess?['requests'] as List?) ?? const [];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.auth.hasPermission('hr.employee_request.create'))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: _createEmployeeRequest,
-              icon: const Icon(Icons.send_outlined),
-              label: const Text('Submit Self-Service Request'),
-            ),
-          ),
-        const SizedBox(height: 12),
-        if (emp != null)
-          Card(
-            child: ListTile(
-              title: Text(hrDisplayName(emp)),
-              subtitle: Text(
-                '${emp['employee_no'] ?? ''} • ${emp['work_email'] ?? emp['personal_email'] ?? ''}',
-              ),
-              trailing: HrStatusBadge(
-                status: emp['employment_status']?.toString() ?? 'ACTIVE',
-              ),
-            ),
-          ),
-        const SizedBox(height: 8),
-        Text(
-          'My Leave Balances (${balances.length}) • Recent Payslips (${payslips.length}) • Requests (${requests.length})',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        for (final r in requests)
-          Card(
-            child: ListTile(
-              title: Text('${r['request_type'] ?? ''}'),
-              subtitle: Text('${r['requested_at'] ?? ''}'),
-              trailing: HrStatusBadge(
-                status: r['status']?.toString() ?? 'PENDING',
-              ),
             ),
           ),
       ],
