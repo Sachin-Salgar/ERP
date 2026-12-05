@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../core/auth/auth_service.dart';
+import '../../core/network/api_configuration.dart';
 import '../../routing/app_router_delegate.dart';
 import '../../themes/theme_controller.dart';
 
@@ -27,12 +28,8 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
     final auth = GetIt.instance.get<AuthService>();
-    final baseUrl = const String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: 'http://localhost:3000',
-    );
     final ok = await auth.login(
-      baseUrl,
+      ApiConfiguration.baseUrl,
       _identifierController.text.trim(),
       _passwordController.text,
     );

@@ -39,6 +39,13 @@ Repository configuration:
 - Output directory: `frontend/build/web`
 - SPA rewrite: all browser routes to `/index.html`
 - Flutter Web build receives `API_BASE_URL` through `--dart-define`.
+- `API_BASE_URL` must be an HTTP(S) origin only; do not include `/api/v1`,
+  because frontend request paths already include the API prefix.
+- Vercel Production requires `API_BASE_URL=https://erp-api.salgar.in`; the
+  build fails for a different production origin.
+- The value is embedded in the Flutter Web artifact at build time. Updating
+  the Vercel environment variable alone does not update an existing deployment;
+  a new build and deployment are required.
 - `API_BASE_URL` is connectivity configuration only, never tenant authority.
 
 Only frontend-safe build configuration belongs in Vercel. Do not add

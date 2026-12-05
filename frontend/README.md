@@ -41,7 +41,14 @@ using it from another device.
 
 - `API_BASE_URL` is supplied at build/run time using
   `--dart-define=API_BASE_URL=...`.
+- It must be an HTTP(S) origin only, such as `https://erp-api.salgar.in`.
+  Do not include `/api/v1`; frontend API paths already contain that prefix.
+- Vercel Production requires the exact origin `https://erp-api.salgar.in`;
+  the build fails if a different origin is configured.
 - It identifies the backend API endpoint; it is not tenant configuration.
+- Flutter Web embeds this value at build time. Changing the Vercel environment
+  variable does not change an already-built deployment; build and deploy a new
+  frontend artifact to apply it.
 - Tenant/platform context is established from the backend-issued session.
 - The frontend must not treat a client-supplied tenant ID as authoritative.
 

@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'authz_service.dart';
 import '../network/api_client.dart';
+import '../network/api_configuration.dart';
 
 abstract class SecureStorageLike {
   Future<String?> read({required String key});
@@ -413,10 +414,7 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  String _currentBaseUrl = const String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:3000',
-  );
+  String _currentBaseUrl = ApiConfiguration.baseUrl;
   Future<bool> restoreSession(String baseUrl) async {
     _currentBaseUrl = baseUrl;
     if (_accessToken == null || _refreshToken == null) return false;

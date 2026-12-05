@@ -5,20 +5,64 @@ import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_service.dart';
+import 'api_configuration.dart';
 
 class ApiClient {
-  final String baseUrl;
+  final Uri _baseUri;
   final Duration timeout;
   final http.Client _client;
   final AuthService? authOverride;
 
   ApiClient({
-    this.baseUrl = '',
+    String baseUrl = ApiConfiguration.baseUrl,
     this.timeout = const Duration(seconds: 15),
     this.authOverride,
     http.Client? httpClient,
     http.Client? client,
-  }) : _client = httpClient ?? client ?? http.Client();
+  }) : _baseUri = _parseBaseUrl(baseUrl),
+       _client = httpClient ?? client ?? http.Client();
+
+  String get baseUrl => _baseUri.toString();
+
+  static Uri _parseBaseUrl(String value) {
+    final normalized = value.trim();
+    final uri = Uri.tryParse(normalized);
+    if (normalized.isEmpty ||
+        uri == null ||
+        !uri.hasScheme ||
+        !uri.hasAuthority ||
+        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
+        uri.host.isEmpty ||
+        uri.authority.contains('@') ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw ArgumentError(
+        'API_BASE_URL must be an HTTP(S) origin without credentials, path, query, or fragment.',
+      );
+    }
+
+    return Uri(
+      scheme: uri.scheme.toLowerCase(),
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+    );
+  }
+
+  Uri _uriForPath(String path) {
+    final uri = Uri.tryParse(path);
+    if (uri == null ||
+        !path.startsWith('/') ||
+        uri.hasScheme ||
+        uri.hasAuthority) {
+      throw ArgumentError.value(
+        path,
+        'path',
+        'API paths must be origin-relative.',
+      );
+    }
+    return _baseUri.resolveUri(uri);
+  }
 
   AuthService get _auth {
     if (authOverride != null) return authOverride!;
@@ -67,7 +111,7 @@ class ApiClient {
       path == '/api/v1/auth/refresh' || path.endsWith('/api/v1/auth/refresh');
 
   Future<http.Response> post(String path, {Map<String, dynamic>? body}) async {
-    final url = Uri.parse('$baseUrl$path');
+    final url = _uriForPath(path);
     return _sendWithAuth(
       path,
       (headers) =>
@@ -76,12 +120,12 @@ class ApiClient {
   }
 
   Future<http.Response> get(String path) async {
-    final url = Uri.parse('$baseUrl$path');
+    final url = _uriForPath(path);
     return _sendWithAuth(path, (headers) => _client.get(url, headers: headers));
   }
 
   Future<http.Response> put(String path, {Map<String, dynamic>? body}) async {
-    final url = Uri.parse('$baseUrl$path');
+    final url = _uriForPath(path);
     return _sendWithAuth(
       path,
       (headers) =>
@@ -90,7 +134,7 @@ class ApiClient {
   }
 
   Future<http.Response> patch(String path, {Map<String, dynamic>? body}) async {
-    final url = Uri.parse('$baseUrl$path');
+    final url = _uriForPath(path);
     return _sendWithAuth(
       path,
       (headers) =>
@@ -102,7 +146,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
   }) async {
-    final url = Uri.parse('$baseUrl$path');
+    final url = _uriForPath(path);
     return _sendWithAuth(
       path,
       (headers) =>

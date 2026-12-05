@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/api_configuration.dart';
 import '../../core/auth/auth_service.dart';
 import '../../presentation/ui/components/page_header.dart';
 import 'role_service.dart';
@@ -29,7 +30,7 @@ class _RoleListScreenState extends State<RoleListScreen> {
     _auth = GetIt.instance.get<AuthService>();
     final apiClient = GetIt.instance.isRegistered<ApiClient>()
         ? GetIt.instance.get<ApiClient>()
-        : ApiClient(baseUrl: 'http://localhost:3000');
+        : ApiClient(baseUrl: ApiConfiguration.baseUrl);
     _service = RoleService(apiClient: apiClient);
     _service.addListener(_onServiceChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {

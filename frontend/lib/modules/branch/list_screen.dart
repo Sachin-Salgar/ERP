@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_service.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/api_configuration.dart';
 import '../../presentation/ui/components/page_header.dart';
 import 'branch_service.dart';
 
@@ -26,11 +27,7 @@ class _BranchListScreenState extends State<BranchListScreen> {
   }
 
   Future<void> _init() async {
-    final baseUrl = const String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: 'http://localhost:3000',
-    );
-    await auth.fetchEffectivePermissions(baseUrl);
+    await auth.fetchEffectivePermissions(ApiConfiguration.baseUrl);
     await service.fetchBranches();
   }
 

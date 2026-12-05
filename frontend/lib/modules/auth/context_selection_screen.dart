@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../core/auth/auth_service.dart';
+import '../../core/network/api_configuration.dart';
 import '../../routing/app_router_delegate.dart';
 
 class ContextSelectionScreen extends StatefulWidget {
@@ -22,11 +23,10 @@ class _ContextSelectionScreenState extends State<ContextSelectionScreen> {
       _errorMessage = null;
     });
     final auth = GetIt.instance.get<AuthService>();
-    final baseUrl = const String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: 'http://localhost:3000',
+    final selected = await auth.selectContext(
+      ApiConfiguration.baseUrl,
+      context.contextRef,
     );
-    final selected = await auth.selectContext(baseUrl, context.contextRef);
     if (!mounted) return;
     if (selected) {
       final delegate = Router.of(this.context).routerDelegate;

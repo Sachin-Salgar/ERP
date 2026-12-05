@@ -1,6 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+API_BASE_URL_VALUE="${API_BASE_URL:-}"
+if [[ -z "${API_BASE_URL_VALUE}" ]]; then
+  echo "ERROR: API_BASE_URL must be configured as a Vercel Environment Variable." >&2
+  exit 1
+fi
+
+if ! node -e '
+  const value = process.argv[1];
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    process.exit(1);
+  }
+  const valid =
+    value === value.trim() &&
+    ["http:", "https:"].includes(url.protocol) &&
+    url.hostname.length > 0 &&
+    !url.username &&
+    !url.password &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash;
+  if (!valid) process.exit(1);
+' "${API_BASE_URL_VALUE}"; then
+  echo "ERROR: API_BASE_URL must be an HTTP(S) origin without credentials, path, query, or fragment." >&2
+  exit 1
+fi
+
+if [[ "${VERCEL_ENV:-}" == "production" && "${API_BASE_URL_VALUE}" != "https://erp-api.salgar.in" ]]; then
+  echo "ERROR: Production API_BASE_URL must be https://erp-api.salgar.in." >&2
+  exit 1
+fi
+
 # Keep Vercel's Flutter toolchain aligned with the Flutter version that
 # generated this project. frontend/.metadata currently pins Flutter 3.47.1.
 FLUTTER_VERSION="3.47.1"
@@ -26,12 +60,6 @@ flutter config --enable-web
 
 cd frontend
 flutter pub get --enforce-lockfile
-
-API_BASE_URL_VALUE="${API_BASE_URL:-}"
-if [[ -z "${API_BASE_URL_VALUE}" ]]; then
-  echo "ERROR: API_BASE_URL must be configured as a Vercel Environment Variable."
-  exit 1
-fi
 
 flutter build web --release \
   --dart-define="API_BASE_URL=${API_BASE_URL_VALUE}" \

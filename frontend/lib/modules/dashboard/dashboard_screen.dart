@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 
 import '../../core/auth/auth_service.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/api_configuration.dart';
 import '../../modules/user/user_service.dart';
 import '../../presentation/ui/components/dashboard/storage_details_card.dart';
 import '../../presentation/ui/components/responsive.dart';
@@ -27,7 +28,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _authService = GetIt.instance.get<AuthService>();
     final apiClient = GetIt.instance.isRegistered<ApiClient>()
         ? GetIt.instance.get<ApiClient>()
-        : ApiClient(baseUrl: 'http://localhost:3000');
+        : ApiClient(baseUrl: ApiConfiguration.baseUrl);
     _userService = GetIt.instance.isRegistered<UserService>()
         ? GetIt.instance.get<UserService>()
         : UserService(apiClient: apiClient);

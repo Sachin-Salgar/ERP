@@ -211,6 +211,19 @@ branch has been deleted; references to it below are historical provenance only.
   consumed `pending_login_challenges`; lifecycle policy remains a documentation
   and governance gap, so no purge mechanism has been invented.
 - Production deployment and operational security evidence remains deferred; the current development target is Vercel Flutter Web with a self-hosted backend and PostgreSQL on the developer's machine.
+- A user-directed frontend connectivity follow-up on `main` at `cc1edb96`
+  centralizes the Flutter API origin, rejects base URLs containing a path, and
+  composes `/api/v1` once. The focused API-client test, full Flutter suite
+  (136 tests), formatting, analysis, and production-origin release build
+  passed. Local and public health, liveness, readiness, and bootstrap returned
+  HTTP 200; a credential-free login request returned HTTP 400, and the public
+  login preflight returned HTTP 204 allowing `https://erp.salgar.in`. The local
+  release bundle contains the intended API origin and routes, with no obsolete
+  hostname or duplicated prefix. The deployed Vercel bundle still contains
+  `https://api.salgar.in`; no production configuration or deployment was
+  changed. A Vercel production rebuild/deployment remains necessary.
+  HR-ATT-05 row-repair/rejection contract inspection remains the immediate
+  next implementation task.
 - Full business-module implementation.
 
 ## IMMEDIATE NEXT IMPLEMENTATION TASK

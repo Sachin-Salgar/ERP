@@ -17,6 +17,7 @@ import '../routing/app_router_delegate.dart';
 import '../themes/app_theme.dart';
 import '../themes/theme_controller.dart';
 import '../core/network/api_client.dart';
+import '../core/network/api_configuration.dart';
 
 final GetIt di = GetIt.instance;
 
@@ -26,10 +27,7 @@ class App extends StatefulWidget {
   static Future<void> init() async {
     di.registerLazySingleton<AuthService>(() => AuthService());
     di.registerLazySingleton<ThemeController>(() => ThemeController());
-    final baseUrl = const String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: 'http://localhost:3000',
-    );
+    final baseUrl = ApiConfiguration.baseUrl;
     di.registerLazySingleton(() => ApiClient(baseUrl: baseUrl));
     di.registerLazySingleton(
       () => BranchService(apiClient: di.get<ApiClient>()),
