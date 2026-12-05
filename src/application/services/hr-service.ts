@@ -48,6 +48,7 @@ export interface HrContext {
 }
 type HrRecord = Record<string, unknown> & { id: string };
 type HrEmployeeFieldAccess = { personal: boolean; bank: boolean; government: boolean };
+const EMPLOYEE_NUMBER_MAX_LENGTH = 50;
 type PayrollEmployeeSalary = {
   id: string;
   employee_no: string;
@@ -662,6 +663,9 @@ export class HrService {
     supplied: unknown,
   ): Promise<string> {
     const normalizedSupplied = typeof supplied === 'string' && supplied.trim() ? supplied.trim() : null;
+    if (normalizedSupplied && normalizedSupplied.length > EMPLOYEE_NUMBER_MAX_LENGTH) {
+      throw new ValidationError(`Employee number cannot exceed ${EMPLOYEE_NUMBER_MAX_LENGTH} characters.`);
+    }
 
     await client.query(
       `INSERT INTO public.hr_employee_sequences (tenant_id, last_number)
@@ -669,7 +673,7 @@ export class HrService {
          SELECT MAX(
            CASE
              WHEN employee_no ~ '^EMP-[0-9]{6,}$'
-             THEN substring(employee_no FROM '^EMP-(.*)$')::bigint
+             THEN substring(employee_no FROM '^EMP-(.*)$')::numeric
              ELSE NULL
            END
          )
@@ -689,39 +693,40 @@ export class HrService {
     ).rows[0];
     if (!sequence) throw new Error('Unable to initialize employee number sequence.');
 
-    let lastNumber = Number(sequence.last_number);
-    if (!Number.isSafeInteger(lastNumber) || lastNumber < 0) {
+    if (!/^(0|[1-9]\d*)$/.test(sequence.last_number)) {
       throw new Error('Employee number sequence is invalid.');
     }
+    let lastNumber = BigInt(sequence.last_number);
 
     if (normalizedSupplied) {
       const match = /^EMP-(\d{6,})$/.exec(normalizedSupplied);
       if (match) {
-        const suppliedNumber = Number(match[1]);
-        if (Number.isSafeInteger(suppliedNumber) && suppliedNumber > lastNumber) {
+        const suppliedNumber = BigInt(match[1]);
+        if (suppliedNumber > lastNumber) {
           lastNumber = suppliedNumber;
           await client.query(
             `UPDATE public.hr_employee_sequences
                 SET last_number=$2, updated_at=NOW()
               WHERE tenant_id=$1`,
-            [tenantId, lastNumber],
+            [tenantId, lastNumber.toString()],
           );
         }
       }
       return normalizedSupplied;
     }
 
-    lastNumber += 1;
-    if (!Number.isSafeInteger(lastNumber)) {
+    const nextNumber = lastNumber + 1n;
+    const employeeNumber = `EMP-${nextNumber.toString().padStart(6, '0')}`;
+    if (employeeNumber.length > EMPLOYEE_NUMBER_MAX_LENGTH) {
       throw new ConflictError('Employee number sequence exceeded the supported range.');
     }
     await client.query(
       `UPDATE public.hr_employee_sequences
           SET last_number=$2, updated_at=NOW()
         WHERE tenant_id=$1`,
-      [tenantId, lastNumber],
+      [tenantId, nextNumber.toString()],
     );
-    return `EMP-${String(lastNumber).padStart(6, '0')}`;
+    return employeeNumber;
   }
 
   private async ownEmployeeId(c: HrContext, client: PoolClient): Promise<string> {

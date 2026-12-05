@@ -12,6 +12,7 @@ import {
 import { HR_PERMISSION_INVENTORY } from '../../src/application/services/hr-service.js';
 import { TenantBootstrapService } from '../../src/application/services/tenant-bootstrap-service.js';
 import { PostgresPlatformRepository } from '../../src/infrastructure/database/repositories/postgres-platform-repository.js';
+import { withTenantContext } from '../../src/infrastructure/database/tenant-context.js';
 import { BcryptPasswordHasher } from '../../src/infrastructure/security/bcrypt-password-hasher.js';
 
 const hrPermissions = [
@@ -904,9 +905,7 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     await hrService.acceptOffer(ctx, offer.id);
     const onboarded = await hrService.onboardingFromOffer(ctx, offer.id);
     expect(onboarded.employee.branch_id).toBe(tenant.branchId);
-    expect(onboarded.employee.employee_no).toBe(
-      `EMP-${String(employeeSequenceBeforeConversion + 1).padStart(6, '0')}`,
-    );
+    expect(onboarded.employee.employee_no).toBe(`EMP-${String(employeeSequenceBeforeConversion + 1).padStart(6, '0')}`);
     await expect(hrService.onboardingFromOffer(ctx, offer.id)).rejects.toThrow(
       'Candidate is already converted to an employee.',
     );
@@ -1293,5 +1292,141 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       { expiry_date: expiryDates.first, status: 'COMPLETED' },
       { expiry_date: expiryDates.changed, status: 'OPEN' },
     ]);
+
+    await value.adminPool.query('UPDATE public.hr_employee_sequences SET last_number=$2::numeric WHERE tenant_id=$1', [
+      tenant.tenantId,
+      '9007199254740991',
+    ]);
+    const employeeAfterSafeIntegerLimit = await hrService.create(ctx, 'employees', {
+      first_name: 'Sequence',
+      last_name: 'Safe integer boundary',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: tenant.branchId,
+    });
+    expect(employeeAfterSafeIntegerLimit.employee_no).toBe('EMP-9007199254740992');
+
+    const suppliedLargeEmployeeNumber = await hrService.create(ctx, 'employees', {
+      employee_no: 'EMP-9007199254740993',
+      first_name: 'Sequence',
+      last_name: 'Supplied large number',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: tenant.branchId,
+    });
+    expect(suppliedLargeEmployeeNumber.employee_no).toBe('EMP-9007199254740993');
+    const employeeAfterSuppliedLargeNumber = await hrService.create(ctx, 'employees', {
+      first_name: 'Sequence',
+      last_name: 'After supplied number',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: tenant.branchId,
+    });
+    expect(employeeAfterSuppliedLargeNumber.employee_no).toBe('EMP-9007199254740994');
+
+    await value.adminPool.query('UPDATE public.hr_employee_sequences SET last_number=$2::numeric WHERE tenant_id=$1', [
+      tenant.tenantId,
+      '9223372036854775807',
+    ]);
+    const employeeAfterPostgresBigintLimit = await hrService.create(ctx, 'employees', {
+      first_name: 'Sequence',
+      last_name: 'PostgreSQL bigint boundary',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: tenant.branchId,
+    });
+    expect(employeeAfterPostgresBigintLimit.employee_no).toBe('EMP-9223372036854775808');
+    const sequenceAfterBigintBoundary = await value.adminPool.query<{ last_number: string }>(
+      'SELECT last_number::text FROM public.hr_employee_sequences WHERE tenant_id=$1',
+      [tenant.tenantId],
+    );
+    expect(sequenceAfterBigintBoundary.rows[0].last_number).toBe('9223372036854775808');
+
+    const largestEmployeeNumberSuffix = '9'.repeat(46);
+    await value.adminPool.query('UPDATE public.hr_employee_sequences SET last_number=$2::numeric WHERE tenant_id=$1', [
+      tenant.tenantId,
+      (BigInt(largestEmployeeNumberSuffix) - 1n).toString(),
+    ]);
+    const largestEmployeeNumber = await hrService.create(ctx, 'employees', {
+      first_name: 'Sequence',
+      last_name: 'Largest supported number',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: tenant.branchId,
+    });
+    expect(largestEmployeeNumber.employee_no).toBe(`EMP-${largestEmployeeNumberSuffix}`);
+
+    await expect(
+      hrService.create(ctx, 'employees', {
+        first_name: 'Sequence',
+        last_name: 'Column boundary',
+        joining_date: '2026-01-10',
+        employment_status: 'ACTIVE',
+        employment_type: 'PERMANENT',
+        branch_id: tenant.branchId,
+      }),
+    ).rejects.toThrow('Employee number sequence exceeded the supported range.');
+    await expect(
+      hrService.create(ctx, 'employees', {
+        employee_no: `EMP-${'9'.repeat(47)}`,
+        first_name: 'Sequence',
+        last_name: 'Invalid supplied length',
+        joining_date: '2026-01-10',
+        employment_status: 'ACTIVE',
+        employment_type: 'PERMANENT',
+        branch_id: tenant.branchId,
+      }),
+    ).rejects.toThrow('Employee number cannot exceed 50 characters.');
+    const sequenceAtEmployeeNumberLimit = await value.adminPool.query<{ last_number: string }>(
+      'SELECT last_number::text FROM public.hr_employee_sequences WHERE tenant_id=$1',
+      [tenant.tenantId],
+    );
+    expect(sequenceAtEmployeeNumberLimit.rows[0].last_number).toBe(largestEmployeeNumberSuffix);
+
+    await expect(
+      value.adminPool.query("UPDATE public.hr_employee_sequences SET last_number='1.5'::numeric WHERE tenant_id=$1", [
+        tenant.tenantId,
+      ]),
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      value.adminPool.query("UPDATE public.hr_employee_sequences SET last_number='NaN'::numeric WHERE tenant_id=$1", [
+        tenant.tenantId,
+      ]),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    const otherTenantSeed = seed('HR Sequence Isolation', hrPermissions);
+    const otherTenant = await bootstrap.bootstrapTenant(otherTenantSeed);
+    await enableTenantModulesForFixture(value.pool, otherTenant.tenantId, ['hr']);
+    const otherTenantContext = {
+      tenantId: otherTenant.tenantId,
+      branchId: otherTenant.branchId,
+      userId: otherTenant.userId,
+    };
+    const otherTenantEmployee = await hrService.create(otherTenantContext, 'employees', {
+      first_name: 'Tenant',
+      last_name: 'Sequence isolation',
+      joining_date: '2026-01-10',
+      employment_status: 'ACTIVE',
+      employment_type: 'PERMANENT',
+      branch_id: otherTenant.branchId,
+    });
+    expect(otherTenantEmployee.employee_no).toBe('EMP-000001');
+    const visibleSequences = await withTenantContext(
+      value.applicationPool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) =>
+        (
+          await client.query<{ tenant_id: string; last_number: string }>(
+            'SELECT tenant_id,last_number::text FROM public.hr_employee_sequences ORDER BY tenant_id',
+          )
+        ).rows,
+    );
+    expect(visibleSequences).toEqual([{ tenant_id: tenant.tenantId, last_number: largestEmployeeNumberSuffix }]);
   });
 });

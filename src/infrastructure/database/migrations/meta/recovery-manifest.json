@@ -235,6 +235,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Adds tenant/provider/employee/direction/device-reference uniqueness for attendance imports when an external reference is supplied. It does not infer provider identity; rows without device_reference remain protected only by the timestamp replay index. Recovery is forward-only or restore from backup."
+    },
+    "0047_hr_employee_number_sequence_precision": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Widens the tenant employee-number sequence from bigint to exact numeric and enforces integer values. Existing values are preserved; application rollback is safe only while sequence values fit the prior bigint and JavaScript-safe range. Recovery beyond those bounds is forward-only or restore from backup."
     }
   }
 }

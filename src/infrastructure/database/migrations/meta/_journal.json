@@ -330,6 +330,13 @@
       "when": 1796400000007,
       "tag": "0046_hr_attendance_import_provider_event_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796400000008,
+      "tag": "0047_hr_employee_number_sequence_precision",
+      "breakpoints": true
     }
   ]
 }
