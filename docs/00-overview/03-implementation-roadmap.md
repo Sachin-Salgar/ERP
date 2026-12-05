@@ -1894,6 +1894,10 @@ pg_control_system()` on the same administrative connection used for cleanup.
   build/container checks and PostgreSQL integration, but Browser E2E stopped
   in the earlier recruitment flow because its test used stale text-field
   indices after reference controls became dropdowns; the employee-lifecycle
-  step was skipped. The recruitment test now targets the current vacancies
-  and justification fields; exact-HEAD Browser CI remains pending. No
-  migration or development-database write was performed.
+  step was skipped. After fixing requisition fields, the next run exposed
+  stale job-opening form assumptions: job-opening requisitions are now
+  selected from approved-only options. The Browser test now uses those
+  selectors, creates a draft opening from an approved requisition for the
+  application-denial check, and keeps the unapproved requisition out of the
+  selector. Exact-HEAD Browser CI remains pending. No migration or
+  development-database write was performed.

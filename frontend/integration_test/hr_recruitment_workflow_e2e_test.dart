@@ -141,6 +141,53 @@ Future<void> _createRequisition(
   await _waitFor(tester, find.textContaining('$number — $title'));
 }
 
+Future<void> _createJobOpening(
+  WidgetTester tester, {
+  required String openingCode,
+  required String openingTitle,
+  required String requisitionNo,
+  required String requisitionTitle,
+  String? excludedRequisitionLabel,
+  bool enableApplications = false,
+}) async {
+  await tester.tap(find.text('New Record'));
+  await _waitFor(tester, find.text('Create Job Opening'));
+  final fields = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.byType(TextFormField),
+  );
+  await tester.enterText(fields.at(0), openingCode);
+  await tester.enterText(fields.at(1), openingTitle);
+
+  final dropdowns = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.byType(DropdownButtonFormField<String>),
+  );
+  await tester.tap(dropdowns.first);
+  await tester.pumpAndSettle();
+  if (excludedRequisitionLabel != null) {
+    expect(find.text(excludedRequisitionLabel), findsNothing);
+  }
+  final requisitionOption = find.text('$requisitionTitle — $requisitionNo');
+  expect(requisitionOption, findsOneWidget);
+  await tester.tap(requisitionOption);
+  await tester.pumpAndSettle();
+
+  if (enableApplications) {
+    for (var index = 1; index < 4; index++) {
+      await tester.tap(dropdowns.at(index));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yes').last);
+      await tester.pumpAndSettle();
+    }
+  }
+  await tester.tap(
+    find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')),
+  );
+  await _waitFor(tester, find.text('Job opening created'));
+  await _waitFor(tester, find.textContaining(openingCode));
+}
+
 Future<void> _switchSection(WidgetTester tester, String label) async {
   await tester.tap(find.text(label));
   final service = GetIt.instance<HrService>();
@@ -222,76 +269,34 @@ void main() {
       final draftRequisition = hrService.data['requisitions']!.singleWhere(
         (row) => row['requisition_no'] == _draftRequisitionNo,
       );
-      final draftRequisitionId = draftRequisition['id'].toString();
       expect(draftRequisition['status'], equals('DRAFT'));
 
       await _switchSection(tester, 'Job Openings');
-      await tester.tap(find.text('New Record'));
-      await _waitFor(tester, find.text('Create Job Opening'));
-      var fields = find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextFormField),
+      await _createJobOpening(
+        tester,
+        openingCode: _draftOpeningCode,
+        openingTitle: 'Recruitment acceptance role',
+        requisitionNo: _requisitionNo,
+        requisitionTitle: 'Recruitment acceptance role',
+        excludedRequisitionLabel:
+            'Unapproved recruitment acceptance role — $_draftRequisitionNo',
       );
-      await tester.enterText(fields.at(0), _draftOpeningCode);
-      await tester.enterText(fields.at(1), 'Recruitment acceptance role');
-      await tester.enterText(fields.at(2), draftRequisitionId);
-      await tester.enterText(fields.at(3), '1');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Save'),
-        ),
-      );
-      await _waitFor(tester, find.text('Job opening created'));
-      await _waitFor(tester, find.textContaining(_draftOpeningCode));
       final draftOpening = hrService.data['jobOpenings']!.singleWhere(
         (row) => row['opening_code'] == _draftOpeningCode,
       );
+      expect(draftOpening['requisition_id'], equals(requisitionId));
       final draftOpeningId = draftOpening['id'].toString();
-      final draftOpeningCard = _cardContaining(
-        find.textContaining(_draftOpeningCode),
-      );
-      await tester.tap(
-        find.descendant(
-          of: draftOpeningCard,
-          matching: find.byTooltip('Submit job opening for approval'),
-        ),
-      );
-      await _waitFor(
-        tester,
-        find.text(
-          'The recruitment requisition must be approved before opening approval.',
-        ),
-      );
 
-      await tester.tap(find.text('New Record'));
-      await _waitFor(tester, find.text('Create Job Opening'));
-      fields = find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextFormField),
+      await _createJobOpening(
+        tester,
+        openingCode: _openingCode,
+        openingTitle: 'Recruitment acceptance role',
+        requisitionNo: _requisitionNo,
+        requisitionTitle: 'Recruitment acceptance role',
+        enableApplications: true,
       );
-      await tester.enterText(fields.at(0), _openingCode);
-      await tester.enterText(fields.at(1), 'Recruitment acceptance role');
-      await tester.enterText(fields.at(2), requisitionId);
-      await tester.enterText(fields.at(3), '1');
-      for (var index = 0; index < 3; index++) {
-        await tester.tap(
-          find.byType(DropdownButtonFormField<String>).at(index),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Yes').last);
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Save'),
-        ),
-      );
-      await _waitFor(tester, find.text('Job opening created'));
-      await _waitFor(tester, find.textContaining(_openingCode));
       final opening = hrService.data['jobOpenings']!.singleWhere(
-        (row) => row['requisition_id'] == requisitionId,
+        (row) => row['opening_code'] == _openingCode,
       );
       expect(opening['requisition_id'], equals(requisitionId));
       final openingId = opening['id'].toString();
@@ -313,7 +318,7 @@ void main() {
       await _switchSection(tester, 'Candidates');
       await tester.tap(find.text('New Record'));
       await _waitFor(tester, find.text('Add Candidate'));
-      fields = find.descendant(
+      var fields = find.descendant(
         of: find.byType(AlertDialog),
         matching: find.byType(TextFormField),
       );
@@ -380,7 +385,7 @@ void main() {
         hrService.data['applications']!.where(
           (row) =>
               row['candidate_id'] == candidateId &&
-              row['requisition_id'] == draftRequisitionId,
+              row['requisition_id'] == requisitionId,
         ),
         isEmpty,
       );
