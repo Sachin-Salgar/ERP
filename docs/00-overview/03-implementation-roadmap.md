@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle; Backend CI run 47484695648 passed all checks, PostgreSQL integration, and all Browser E2E steps on `99690159`, verifying the updated HR employee lifecycle selectors and hierarchy flow; Backend CI run 47492774697 passed all checks, PostgreSQL integration, and all Browser E2E steps on `0710d5ae`, including generated employee-number Browser acceptance; migration 0047 and exact BigInt employee-number allocation passed the canonical PostgreSQL HR lifecycle test with safe-integer, bigint, column-length, numeric-integrity, and tenant-RLS boundary assertions; typecheck, lint, build and migration recovery verification passed)
+**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle; Backend CI run 47484695648 passed all checks, PostgreSQL integration, and all Browser E2E steps on `99690159`, verifying the updated HR employee lifecycle selectors and hierarchy flow; Backend CI run 47492774697 passed all checks, PostgreSQL integration, and all Browser E2E steps on `0710d5ae`, including generated employee-number Browser acceptance; migration 0047 and exact BigInt employee-number allocation passed the canonical PostgreSQL HR lifecycle test with safe-integer, bigint, column-length, numeric-integrity, and tenant-RLS boundary assertions; typecheck, lint, build and migration recovery verification passed; commit `135ce78e` adds PostgreSQL API and Flutter widget proof that duplicate employee numbers return and display the tenant conflict, while the new Browser regression awaits safe isolated execution)
 **Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
 
 ## Status definitions
@@ -1845,6 +1845,16 @@ pg_control_system()` on the same administrative connection used for cleanup.
   verification passed. Repository-wide formatting still reports the
   pre-existing unformatted `tests/unit/hr-domain-validation.test.ts`; that
   unrelated file was not changed. HR-EMP-01 remains PARTIAL.
+- **HR-EMP-01 duplicate-number conflict — 2026-12-05:** Commit `135ce78e`
+  verifies the duplicate-code path at the HR API (HTTP 409 and the established
+  tenant-conflict message) and at the Flutter screen (server conflict shown to
+  the operator; no success message). The focused PostgreSQL lifecycle test and
+  all 36 HR screen widget tests pass; Flutter analysis reports no issues.
+  Employee-lifecycle Browser coverage now includes a duplicate submission and
+  a reload confirming only one employee remains, but this new E2E assertion
+  has not yet run against the isolated Backend CI browser service. No local
+  E2E target was used because the available local backend target is not proven
+  to be isolated from development data. HR-EMP-01 remains PARTIAL.
 - **HR employee, transfer, and requisition reference selectors — 2026-12-05:**
   Employee and requisition creation now use department and position selectors
   populated through the existing paginated service only when the corresponding
