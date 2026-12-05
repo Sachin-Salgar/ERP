@@ -1,17 +1,17 @@
 # HR Module Scope and Implementation Audit
 
 **Audit date:** 2026-12-04
-**Latest repository state reviewed:** `feat/hr-completion`, `0710d5ae82fe4bdc5881cca9f0dc1d9d8034f4f1` (upstream matches; follow-up verified 2026-12-05)
+**Latest implementation commit:** `feat/hr-completion`, `bd202f98` (local-only; not pushed; follow-up verified 2026-12-05)
 **Status:** Dated, non-authoritative audit snapshot; the detailed matrix is a prior baseline, superseded by the latest-state findings below
-**Conclusion:** HR remains partially implemented. The detailed matrix is a prior baseline; follow-up verification on `0710d5ae` confirms that exact-HEAD Backend CI run [47492774697](https://github.com/Sachin-Salgar/ERP/actions/runs/47492774697) passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration and every configured Browser E2E step. The employee lifecycle E2E now verifies UI-driven tenant-sequence allocation when the optional number is omitted. HR-EMP-01 and the HR module remain partial.
+**Conclusion:** HR remains partially implemented. The detailed matrix is a prior baseline; follow-up verification on `0710d5ae` confirms that exact-HEAD Backend CI run [47492774697](https://github.com/Sachin-Salgar/ERP/actions/runs/47492774697) passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration and every configured Browser E2E step. Local implementation commit `bd202f98` hardens exact employee-number sequence precision and passes the focused PostgreSQL lifecycle test, backend typecheck/lint/build and migration recovery verification. HR-EMP-01 and the HR module remain partial.
 
 > This report does not amend, replace, or add requirements to the authoritative [HR Module Architecture and Implementation Specification](./08-hr-module-architecture.md), approved ADRs, or [Implementation Roadmap](../00-overview/03-implementation-roadmap.md). The detailed matrix below records the prior audit baseline at `d1c508b6`; the latest-state deltas below supersede stale status cells and findings.
 
 ## 1. Repository state and audit limits
 
 - **Branch:** `feat/hr-completion`
-- **HEAD and upstream at follow-up:** `0710d5ae82fe4bdc5881cca9f0dc1d9d8034f4f1` (identical; clean worktree before this documentation update)
-- **Worktree at this follow-up start:** clean at `0710d5ae`. The earlier `91a88467` worktree note and its in-progress organization-screen fix are historical; subsequent commits and exact-HEAD CI runs supersede that state.
+- **Implementation checkpoint:** local commit `bd202f98` on `feat/hr-completion`; the branch has not been pushed.
+- **Worktree before this documentation reconciliation:** clean at `bd202f98`. The earlier `91a88467` worktree note and its in-progress organization-screen fix are historical; subsequent commits and exact-HEAD CI runs supersede that state.
 - Local validation passed: backend typecheck, lint, formatting, build, migration recovery-manifest check (42 migrations), 414 unit tests; focused PostgreSQL-backed HR lifecycle, HR authorization, ESS authorization, HR module, workflow replay, leave idempotency and tenant-RLS tests on the authorized `newerp_test` target; 26 HR screen widget tests, `flutter analyze --no-pub`, Flutter Web release build; and the full authorized integration suite (34 files, 55 tests). Migrations 0039–0042 were applied through the canonical integration harness. No development database was used.
 - Backend CI [run 47323668289](https://github.com/Sachin-Salgar/ERP/actions/runs/47323668289) passed security audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every Browser E2E step except employee lifecycle. The lifecycle transfer/exit/rejoin/history assertions ran until the phase check found a 237-pixel right-side `RenderFlex` overflow after creating the target department. The committed diagnostic-print attempt did not emit widget details in the CI log. A local `AppTheme`/`AppShell` interaction test reproduced the issue while creating the target department, with a 741-pixel overflow at 400px. HR reference-option dropdowns now expand to available width and ellipsize long labels; the workflow regression passes at widths 400, 800, 849, 850, 1024, 1099, 1100 and 1280. Exact-commit Browser E2E verification remains pending.
 
@@ -30,33 +30,40 @@ Backend CI [run 47304066627](https://github.com/Sachin-Salgar/ERP/actions/runs/4
 - HR-EMP-01 is advanced with migration `0043_hr_employee_number_sequence.sql`: employee creation may omit `employee_no`, and the backend allocates tenant-wide `EMP-000001`-style sequential values under a row lock. Existing matching employee numbers seed the sequence; supplied matching values may advance it. Unit validation, Flutter widget coverage, backend typecheck and migration recovery verification pass, and authorized canonical `newerp_test` lifecycle integration passed with concurrent `EMP-000002`/`EMP-000003` allocation.
 - Exact-HEAD run `47361043874` passed all configured Browser E2E steps at commit `7d1db856`, including recruitment and employee lifecycle.
 - **Verified continuation — 2026-12-05:** Commit `0710d5ae` leaves the employee-number field blank in the employee lifecycle Browser workflow, locates the created employee with a run-unique name, and verifies its generated number is present, unique in the loaded employee list, and shown in employee details. Backend CI [run 47492774697](https://github.com/Sachin-Salgar/ERP/actions/runs/47492774697) passed on this exact commit, including the PostgreSQL integration job, `hr-ess-authorization.test.ts`, and all Browser E2E steps. Local Flutter analysis, all 34 focused HR screen tests, Dart formatting and `git diff --check` also passed. No developer database was accessed for this slice.
+- **HR-EMP-01 precision continuation — 2026-12-05:** Commit `bd202f98` adds migration `0047_hr_employee_number_sequence_precision.sql`, widens sequence state from PostgreSQL `bigint` to exact `numeric`, enforces finite nonnegative integer values, and uses JavaScript `BigInt` in employee creation and accepted-offer conversion. The PostgreSQL lifecycle regression verifies allocation beyond `Number.MAX_SAFE_INTEGER` and signed `bigint`, supplied large-number advancement, the maximum 50-character `EMP-` value, rejected overflow/invalid numeric state, and application-role RLS isolation between tenants. The canonical integration harness validated its configured integration target and the lifecycle test passed (1 test). Typecheck, lint, build, recovery-manifest verification (48 migrations), targeted formatting and `git diff --check` passed. Repository-wide `format:check` remains blocked only by the pre-existing unformatted, untouched `tests/unit/hr-domain-validation.test.ts`. No development database was used.
 - No unrelated worktree changes were present before this continuation.
 
 #### HR-EMP-01 sequence audit notes
 
-- Migration `0043` is registered in `_journal.json` and included in the
-  forward-only-security recovery manifest.
+- Migrations `0043` and `0047` are registered in `_journal.json` and included
+  in the forward-only-security recovery manifest.
 - Existing active employee numbers are backfilled only for the exact
   `EMP-[0-9]{6,}` pattern; unrelated supplied formats are preserved.
 - Allocation is serialized by `FOR UPDATE` on one tenant sequence row.
 - Supplied employee numbers remain accepted and matching numeric suffixes can
   advance the sequence.
-- The current implementation converts database `bigint` state to JavaScript
-  `Number`, so values beyond `Number.MAX_SAFE_INTEGER` are not represented
-  exactly; PostgreSQL `bigint` also bounds the persisted sequence. The approved
-  Q5-A decision does not define a narrower sequence ceiling, while
-  `employee_no` is bounded by its existing column length.
+- Migration `0047` changes sequence state to exact PostgreSQL `numeric` with a
+  finite, nonnegative-integer constraint. The service uses JavaScript `BigInt`
+  and preserves the existing `employee_no varchar(50)` ceiling.
+- Exact integration evidence covers values beyond
+  `Number.MAX_SAFE_INTEGER` and signed PostgreSQL `bigint`, plus the maximum
+  representable `EMP-` value at the existing column length.
 - `UnitOfWork.runInTransaction` rolls back a standalone failed create. Nested
   calls share the outer transaction, however, and the employee insert
   savepoint is established after sequence adjustment. A caught insert conflict
   can therefore retain a sequence adjustment in a caller-owned transaction.
   Q5-A does not require gapless numbering; next validation should preserve
   monotonic allocation and avoid claiming gaplessness.
-- **Next implementation action:** replace unsafe sequence-number conversion
-  with exact integer handling, and expand persisted sequence precision without
-  changing the employee-number format or column boundary. Add canonical
-  PostgreSQL integration coverage beyond both JavaScript safe-integer and
-  PostgreSQL `bigint` boundaries, then update the ledger with actual results.
+- **Migration recovery record:** `0047` is a precision-widening transition on
+  the one-row-per-tenant sequence table. `ALTER COLUMN TYPE` requires an
+  exclusive table lock; the affected relation is bounded to one row per
+  tenant, and the migration preserves all values and existing RLS policy.
+  Forward verification is the canonical PostgreSQL lifecycle test. No
+  destructive down migration is provided. Application rollback is safe only
+  while values remain within the former `bigint` and JavaScript exact-integer
+  limits; beyond those limits recovery is forward-only or restore from backup.
+  Production backup/PITR readiness has not been assessed, and no production
+  migration was executed.
 
 ### 102-requirement current-status counts
 
@@ -269,7 +276,7 @@ not complete these requirements.
 | HR-ORG-02 | PARTIALLY IMPLEMENTED | Position hierarchy display and permission-gated CRUD remain; forms now offer only readable department/reporting-position options and exclude the position being edited from its reporting choices. Vacancy/headcount lifecycle and complete position assignment/recruitment integration remain incomplete. |
 | HR-ORG-05 | PARTIALLY IMPLEMENTED | The branch-scoped employee chart and controlled manager-transfer UI are present. Generic employee updates cannot set the manager field; tenant/branch validation, self/cycle rejection and transfer history are covered by the focused PostgreSQL lifecycle proof. Future-effective transfer scheduling and Browser/CI acceptance remain unverified/incomplete. |
 | HR-SHF-02 | PARTIALLY IMPLEMENTED | Employee shift-assignment create/update reject intersecting inclusive effective-date ranges; employee-row locking serializes assignment writes, with a concurrent duplicate-assignment assertion in the PostgreSQL lifecycle test. Migration `0042_hr_employee_shift_permissions.sql` registers the required tenant-scoped CRUD permissions without granting existing roles. The canonical `newerp_test` lifecycle integration test passed after the harness applied migration 0042. Bulk assignment and complete history/acceptance remain open. |
-| HR-EMP-01 | PARTIALLY IMPLEMENTED | Migration `0043` implements one tenant-wide sequence, seeds existing matching numbers, locks sequence state transactionally, supports supplied numbers, and passes concurrent PostgreSQL allocation. Exact-HEAD CI `47492774697` also verifies Flutter employee creation with no supplied number, and checks the generated value is present, unique in the loaded employee list, and rendered in employee details. Broader employee category/terms/identity acceptance and duplicate-code UI rejection remain open. |
+| HR-EMP-01 | PARTIALLY IMPLEMENTED | Migrations `0043` and `0047` implement tenant-wide concurrency-safe allocation with exact `numeric` persistence and `BigInt` handling through the existing `employee_no varchar(50)` ceiling. The canonical PostgreSQL lifecycle regression verifies values beyond JavaScript safe-integer and PostgreSQL `bigint` bounds, input/column limits, numeric constraints, and tenant RLS. Exact-HEAD CI `47492774697` verifies the Flutter create flow with omitted number and generated value display. Broader employee category/terms/identity acceptance and duplicate-code UI rejection remain open. |
 | HR-TRN-02, HR-TRN-04 | BLOCKED / PARTIALLY IMPLEMENTED | The hard-coded score threshold and assumed 100% attendance update are removed. Completion now leaves the enrollment and assessment unchanged and returns a policy-configuration error. The per-program assessment/completion policy remains undefined and unconfigurable; the PostgreSQL lifecycle test verifies the fail-closed behavior. |
 | HR-REC-06 | PARTIALLY IMPLEMENTED | Exact-HEAD CI `47492774697` passed the configured recruitment Browser E2E, including corrected score submission; configured score bounds and reviewer authorization remain unresolved. |
 | HR-EMP-06, HR-EMP-08 | PARTIALLY IMPLEMENTED | Exact-HEAD CI `47492774697` passed the employee-lifecycle Browser E2E, including transfer, exit, rejoin and history assertions; the previously observed organization-screen overflow is no longer present in this verified flow. Future-effective transfer scheduling and broader lifecycle acceptance remain incomplete. |
