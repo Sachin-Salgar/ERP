@@ -718,7 +718,7 @@ export function validateHrCreatePayload(kind: string, input: Record<string, unkn
           if (segmentDate < start || segmentDate > end) {
             throw new ValidationError('Mixed leave segment date is outside the leave request.');
           }
-          let duration = Number(segment.duration_days ?? segment.durationDays);
+          const duration = Number(segment.duration_days ?? segment.durationDays);
           if (!Number.isFinite(duration) || duration <= 0) {
             throw new ValidationError('Mixed leave segment duration must be positive.');
           }
