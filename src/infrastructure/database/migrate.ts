@@ -40,7 +40,7 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
     (await tableExists(client, 'hr_payslip_release_history')) &&
     (await columnExists(client, 'hr_payslips', 'release_version')),
   '0035_workflow_config_tenant_authorization': (client) =>
-    tableExists(client, 'workflow_definitions'),
+    permissionExists(client, 'workflow.configuration.manage'),
   '0037_hr_payslip_correction_versions': async (client) =>
     (await tableExists(client, 'hr_payslip_correction_versions')) &&
     (await columnExists(client, 'hr_payslips', 'active_document_version')),
@@ -80,6 +80,9 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
     (await columnExists(client, 'hr_leave_requests', 'mixed_leave_segments')),
   '0054_hr_leave_segment_history_uniqueness_fix': (client) =>
     indexAbsent(client, 'uq_hr_leave_segment_request_date_kind'),
+  '0055_hr_leave_segment_permission_cleanup': async (client) =>
+    !(await permissionExists(client, 'hr.leave_request_segment.read')) &&
+    !(await permissionExists(client, 'hr.leave_request_segment.create')),
 };
 
 async function tableExists(client: Client, tableName: string): Promise<boolean> {
@@ -97,6 +100,14 @@ async function columnExists(client: Client, tableName: string, columnName: strin
        WHERE table_schema='public' AND table_name=$1 AND column_name=$2
      ) AS exists`,
     [tableName, columnName],
+  );
+  return result.rows[0]?.exists ?? false;
+}
+
+async function permissionExists(client: Client, permissionKey: string): Promise<boolean> {
+  const result = await client.query<{ exists: boolean }>(
+    'SELECT EXISTS (SELECT 1 FROM public.permissions WHERE permission_key=$1) AS exists',
+    [permissionKey],
   );
   return result.rows[0]?.exists ?? false;
 }

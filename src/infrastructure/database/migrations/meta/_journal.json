@@ -386,6 +386,13 @@
       "when": 1796400000015,
       "tag": "0054_hr_leave_segment_history_uniqueness_fix",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796400000016,
+      "tag": "0055_hr_leave_segment_permission_cleanup",
+      "breakpoints": true
     }
   ]
 }

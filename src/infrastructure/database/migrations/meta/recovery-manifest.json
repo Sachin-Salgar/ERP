@@ -275,6 +275,11 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Drops the overly strict segment date/duration unique index so modified segment generations can coexist for append-only segment audit history. Overlap and duplicate validation remain enforced by backend segment validation."
+    },
+    "0055_hr_leave_segment_permission_cleanup": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Retires two unused HR segment-local permissions that duplicate existing leave_request authorization. Removes role/user grants and permission catalog rows while leaving segment API authorization on existing leave_request permissions."
     }
   }
 }

@@ -75,10 +75,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_hr_leave_cancellation_request_approved
   ON public.hr_leave_cancellations(tenant_id,leave_request_id)
   WHERE status='APPROVED';
 
-INSERT INTO public.permissions(id,module_code,resource,action,scope,permission_key,display_name,description,is_system)
-VALUES
-  (gen_random_uuid(),'hr','leave_request_segment','read','tenant','hr.leave_request_segment.read','HR leave request segment read','Read mixed leave segment allocations',false),
-  (gen_random_uuid(),'hr','leave_request_segment','create','tenant','hr.leave_request_segment.create','HR leave request segment create','Create mixed leave segment allocations',false)
-ON CONFLICT(permission_key) DO UPDATE SET module_code='hr';
-
 COMMIT;

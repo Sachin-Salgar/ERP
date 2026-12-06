@@ -13,7 +13,7 @@ const manifestFor = (migrations: MigrationRecoveryManifest['migrations']): Migra
 });
 
 describe('migration recovery governance', () => {
-  it('keeps SQL, journal, and recovery manifest counts aligned through 0054', async () => {
+  it('keeps SQL, journal, and recovery manifest counts aligned through 0055', async () => {
     const migrationDir = resolve('src/infrastructure/database/migrations');
     const journalPath = resolve(`${migrationDir}/meta/_journal.json`);
     const manifestPath = resolve(`${migrationDir}/meta/recovery-manifest.json`);
@@ -28,9 +28,9 @@ describe('migration recovery governance', () => {
       .map((file) => file.replace(/\.sql$/, ''))
       .sort();
 
-    expect(sqlFiles).toHaveLength(55);
-    expect(journal.entries).toHaveLength(55);
-    expect(Object.keys(manifest.migrations).length).toBeGreaterThanOrEqual(55);
+    expect(sqlFiles).toHaveLength(56);
+    expect(journal.entries).toHaveLength(56);
+    expect(Object.keys(manifest.migrations).length).toBeGreaterThanOrEqual(56);
     expect(journal.entries.map((entry) => entry.tag).sort()).toEqual(sqlTags);
     expect([...manifestTags].sort()).toEqual([...journalTags].sort());
   });
