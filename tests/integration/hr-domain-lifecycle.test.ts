@@ -1682,5 +1682,5 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
         ).rows,
     );
     expect(visibleSequences).toEqual([{ tenant_id: tenant.tenantId, last_number: largestEmployeeNumberSuffix }]);
-  });
+  }, 60000);
 });

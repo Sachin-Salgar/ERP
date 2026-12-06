@@ -62,8 +62,9 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
   '0044_hr_attendance_import_replay': async (client) =>
     (await tableExists(client, 'hr_attendance_import_batches')) &&
     (await tableExists(client, 'hr_attendance_import_rows')),
-  '0047_hr_employee_number_sequence_precision': (client) =>
-    tableExists(client, 'hr_employee_sequences'),
+  '0047_hr_employee_number_sequence_precision': async (client) =>
+    (await columnDataType(client, 'hr_employee_sequences', 'last_number') === 'numeric') &&
+    (await constraintExists(client, 'hr_employee_sequences', 'ck_hr_employee_sequences_last_number_valid')),
   '0048_hr_leave_policy_configuration': async (client) =>
     (await tableExists(client, 'hr_leave_standard_catalog')) &&
     (await columnExists(client, 'hr_leave_types', 'entitlement_method')),
@@ -111,6 +112,27 @@ async function permissionExists(client: Client, permissionKey: string): Promise<
   const result = await client.query<{ exists: boolean }>(
     'SELECT EXISTS (SELECT 1 FROM public.permissions WHERE permission_key=$1) AS exists',
     [permissionKey],
+  );
+  return result.rows[0]?.exists ?? false;
+}
+
+async function columnDataType(client: Client, tableName: string, columnName: string): Promise<string | null> {
+  const result = await client.query<{ dataType: string }>(
+    `SELECT data_type AS "dataType"
+       FROM information_schema.columns
+      WHERE table_schema='public' AND table_name=$1 AND column_name=$2`,
+    [tableName, columnName],
+  );
+  return result.rows[0]?.dataType ?? null;
+}
+
+async function constraintExists(client: Client, tableName: string, constraintName: string): Promise<boolean> {
+  const result = await client.query<{ exists: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM information_schema.table_constraints
+        WHERE table_schema='public' AND table_name=$1 AND constraint_name=$2
+     ) AS exists`,
+    [tableName, constraintName],
   );
   return result.rows[0]?.exists ?? false;
 }
