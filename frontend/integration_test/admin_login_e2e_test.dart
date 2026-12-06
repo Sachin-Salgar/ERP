@@ -14,14 +14,17 @@ const _adminPassword = 'Password123!';
 Future<void> _waitFor(
   WidgetTester tester,
   Finder finder, {
+  int minimumMatches = 1,
   Duration timeout = const Duration(seconds: 30),
 }) async {
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 100));
-    if (finder.evaluate().isNotEmpty) return;
+    if (finder.evaluate().length >= minimumMatches) return;
   }
-  fail('Timed out waiting for finder: $finder');
+  fail(
+    'Timed out waiting for at least $minimumMatches matches for finder: $finder',
+  );
 }
 
 Future<void> _login(WidgetTester tester) async {
@@ -48,7 +51,7 @@ void main() {
       await App.init();
       await tester.pumpWidget(const App());
       await _login(tester);
-      await _waitFor(tester, find.text('Dashboard'));
+      await _waitFor(tester, find.text('Dashboard'), minimumMatches: 2);
 
       // The authenticated shell intentionally renders "Dashboard" both in the
       // navigation sidebar and as the current page title. Assert the canonical
