@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-06 (HR-LEAVE-014 Batch 1 accounting acceptance commit `17c73712` passed focused canonical PostgreSQL, full backend unit, typecheck, lint, build, migration-recovery, Flutter analysis, and focused HR Flutter checks; Backend CI run [47659776994](https://github.com/Sachin-Salgar/ERP/actions/runs/47659776994) passed PostgreSQL integration but failed Browser E2E on a duplicate empty-valued leave-type dropdown option. Follow-up commit `b9ce881c` passed 42 focused Flutter HR tests and Flutter analysis, but Backend CI run [47665665318](https://github.com/Sachin-Salgar/ERP/actions/runs/47665665318) reached leave-request submission and failed because the browser test entered `1` into the hourly-start time field. The test now fills the Reason field; this final test correction has not yet run in CI. HR-LEAVE-014 remains in progress pending Browser acceptance, and the separate minimum-staffing policy remains unresolved.)
+**Last reconciled:** 2026-12-06 (HR-LEAVE-014 Batch 1 accounting acceptance commit `17c73712` passed focused canonical PostgreSQL, full backend unit, typecheck, lint, build, migration-recovery, Flutter analysis, and focused HR Flutter checks. Backend CI run [47659776994](https://github.com/Sachin-Salgar/ERP/actions/runs/47659776994) first exposed a duplicate empty-valued leave-type dropdown; follow-up commit `b9ce881c` fixed it and passed 42 focused Flutter HR tests and analysis. Backend CI run [47665665318](https://github.com/Sachin-Salgar/ERP/actions/runs/47665665318) then exposed the browser test entering `1` into an hourly-start field. Commit `c21a7590` corrected the test, and Backend CI run [47669661977](https://github.com/Sachin-Salgar/ERP/actions/runs/47669661977) passed PostgreSQL integration and the HR leave Browser E2E step. The overall Browser E2E job failed later in the unrelated HR recruitment workflow waiting for `Requisition submitted for approval`; browser artifacts were uploaded. HR-LEAVE-014 remains in progress pending remaining audit closure, and the separate minimum-staffing policy remains unresolved.)
 **Branch:** `main`
 
 ## Status definitions
@@ -1805,27 +1805,33 @@ pg_control_system()` on the same administrative connection used for cleanup.
   tests.
 - **Leave test matrix — 2026-12-06 — PARTIAL:**
   migration recovery verification passed for 56 migrations; 437/437 backend
-  unit tests, TypeScript typecheck, lint, build, Flutter analysis and 41 focused
+  unit tests, TypeScript typecheck, lint, build, Flutter analysis and 42 focused
   Flutter HR tests pass. Focused canonical PostgreSQL leave/workflow acceptance
   verifies paid, negative and LWP ledger categories, modification, cancellation,
   replay, rollback, and concurrent approval. The broad HR lifecycle suite
   previously stopped against `newerp_test` on an unrelated position vacancy
   assertion (`occupied_headcount` undefined) before its later leave assertions.
   Local Browser E2E was not run because ChromeDriver is unavailable. Exact-HEAD
-  Backend CI run [47665665318](https://github.com/Sachin-Salgar/ERP/actions/runs/47665665318)
-  passed PostgreSQL integration but failed Browser E2E during leave-request
-  submission: the backend log records invalid PostgreSQL time input `"1"`.
+  Backend CI run [47669661977](https://github.com/Sachin-Salgar/ERP/actions/runs/47669661977)
+  passed PostgreSQL integration and the HR leave Browser E2E step. The overall
+  Browser E2E job later failed in the unrelated HR recruitment workflow while
+  waiting for `Requisition submitted for approval`; failure artifacts were
+  uploaded. The preceding run
+  [47665665318](https://github.com/Sachin-Salgar/ERP/actions/runs/47665665318)
+  failed leave-request submission because the backend received invalid
+  PostgreSQL time input `"1"`.
   The prior run [47659776994](https://github.com/Sachin-Salgar/ERP/actions/runs/47659776994)
-  failed on the duplicate empty-valued leave-type dropdown, now fixed locally.
-  The browser test's outdated field index is also corrected locally; it awaits
-  isolated Browser E2E validation. Leave acceptance remains partial, and
-  minimum staffing remains a separate unresolved policy.
-- **Exact next task:** run the isolated Browser E2E workflow after the
-  leave-type dropdown and test-field corrections, inspect its report and
-  browser/WebDriver artifacts, and resolve any remaining evidenced failures.
-  Do not change the unapproved minimum-staffing policy.
+  failed on the duplicate empty-valued leave-type dropdown, now fixed. The test
+  field correction is in `c21a7590`; its HR leave Browser E2E step passes.
+  That browser test still exercises a single leave type, not mixed-segment
+  accounting. Leave acceptance remains partial pending remaining audit closure,
+  and minimum staffing remains a separate unresolved policy.
+- **Exact next task:** continue the HR-LEAVE-014 audit against its approved
+  acceptance criteria and record any remaining gaps before declaring
+  completion. Track the unrelated HR recruitment Browser E2E failure
+  separately. Do not change the unapproved minimum-staffing policy.
 - **HR-LEAVE-014 Mixed Leave Segment Allocation — 2026-12-06 — IMPLEMENTATION
-  IN PROGRESS (Browser acceptance pending):** Project Owner approval explicitly allows date-wise and
+  IN PROGRESS (audit closure pending):** Project Owner approval explicitly allows date-wise and
   same-date/partial-day segments. Migration 0053 adds normalized
   tenant-isolated segment rows and modification snapshots; migration 0054
   removes the obsolete cross-generation uniqueness restriction. Backend
@@ -1833,9 +1839,10 @@ pg_control_system()` on the same administrative connection used for cleanup.
   consumption, modification and cancellation restoration are implemented.
   PostgreSQL proof passes same-date two-type halves, replay, modification,
   cancellation, invalid totals, tenant-invalid type references and paid/negative/
-  LWP ledger categories. Flutter analysis and focused 41 HR tests pass.
-  Browser E2E remains unavailable locally; minimum-staffing remains a separate
-  unresolved policy.
+  LWP ledger categories. Flutter analysis and focused 42 HR tests pass. The
+  isolated CI HR leave Browser E2E step passes, but covers single-type requests,
+  not mixed-segment accounting. Minimum staffing remains a separate unresolved
+  policy.
 - **HR-LEAVE-014 ledger accounting correction — 2026-12-06:** mixed and
   single-type negative/LWP consumption now keep `used`, `paid_used`,
   `unpaid_used` and `negative_balance` in their established categories.
@@ -1866,10 +1873,13 @@ pg_control_system()` on the same administrative connection used for cleanup.
   [47665665318](https://github.com/Sachin-Salgar/ERP/actions/runs/47665665318)
   passed PostgreSQL integration and cleared that dropdown assertion, then
   failed because the E2E's stale positional field index put `"1"` into the
-  hourly-start time input. The browser test now targets the final Reason field
-  and no longer supplies a client-calculated day count. These latest test
-  edits await CI validation; Browser acceptance and HR-LEAVE-014 completion
-  remain pending.
+  hourly-start time input. Commit `c21a7590` makes the test target the final
+  Reason field and no longer supplies a client-calculated day count. Backend CI
+  [47669661977](https://github.com/Sachin-Salgar/ERP/actions/runs/47669661977)
+  passes PostgreSQL integration and the HR leave Browser E2E step; the full
+  Browser E2E job fails later in HR recruitment, with artifacts uploaded.
+  HR-LEAVE-014 remains in progress pending audit closure; minimum staffing
+  remains unchanged and unresolved.
 - **Leave policy batch 1 — 2026-12-06:** migration 0048 registers
   tenant-configurable leave foundation fields and a standard leave catalogue.
   Approved decisions HR-POL-001 and HR-LEAVE-001 through HR-LEAVE-013 are
