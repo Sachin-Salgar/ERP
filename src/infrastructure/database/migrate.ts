@@ -52,8 +52,11 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
     (await tableExists(client, 'hr_case_access_events')),
   '0041_hr_job_opening_application_eligibility': (client) =>
     columnExists(client, 'hr_job_openings', 'application_starts_at'),
-  '0042_hr_employee_shift_permissions': (client) =>
-    tableExists(client, 'hr_employee_shifts'),
+  '0042_hr_employee_shift_permissions': async (client) =>
+    (await permissionExists(client, 'hr.employee_shift.create')) &&
+    (await permissionExists(client, 'hr.employee_shift.read')) &&
+    (await permissionExists(client, 'hr.employee_shift.update')) &&
+    (await permissionExists(client, 'hr.employee_shift.delete')),
   '0043_hr_employee_number_sequence': (client) =>
     tableExists(client, 'hr_employee_sequences'),
   '0044_hr_attendance_import_replay': async (client) =>
