@@ -164,8 +164,7 @@ void main() {
       await tester.enterText(requestFields.at(1), leaveTypeId);
       await tester.enterText(requestFields.at(2), _leaveDate);
       await tester.enterText(requestFields.at(3), _leaveDate);
-      await tester.enterText(requestFields.at(4), '1');
-      await tester.enterText(requestFields.at(5), 'Browser leave acceptance');
+      await tester.enterText(requestFields.last, 'Browser leave acceptance');
       await tester.tap(find.text('Create Request'));
       await _waitFor(tester, find.textContaining('Browser leave acceptance'));
 
@@ -190,8 +189,7 @@ void main() {
       await tester.enterText(overlappingFields.at(1), leaveTypeId);
       await tester.enterText(overlappingFields.at(2), _leaveDate);
       await tester.enterText(overlappingFields.at(3), _leaveDate);
-      await tester.enterText(overlappingFields.at(4), '1');
-      await tester.enterText(overlappingFields.at(5), 'Overlapping request');
+      await tester.enterText(overlappingFields.last, 'Overlapping request');
       await tester.tap(find.text('Create Request'));
       await _waitFor(
         tester,
