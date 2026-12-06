@@ -155,6 +155,53 @@ void main() {
     expect(result, {'amount': '12.5', 'count': '2'});
   });
 
+  testWidgets('optional dropdown supports an empty-valued custom option', (
+    tester,
+  ) async {
+    Map<String, String>? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showHrFormDialog(
+                  context,
+                  title: 'Leave Type',
+                  fields: const [
+                    HrFieldSpec(
+                      key: 'standard_code',
+                      label: 'Standard Leave Type',
+                      options: [
+                        HrSelectOption(value: '', label: 'Custom leave type'),
+                        HrSelectOption(value: 'ANNUAL', label: 'Annual leave'),
+                      ],
+                    ),
+                  ],
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Custom leave type'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Annual leave').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(result, {'standard_code': 'ANNUAL'});
+  });
+
   testWidgets('renders HR records when the asynchronous load completes', (
     tester,
   ) async {

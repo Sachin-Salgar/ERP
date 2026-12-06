@@ -326,7 +326,10 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                               border: const OutlineInputBorder(),
                             ),
                             items: [
-                              if (!f.required)
+                              if (!f.required &&
+                                  !f.options!.any(
+                                    (option) => option.value.isEmpty,
+                                  ))
                                 const DropdownMenuItem(
                                   value: '',
                                   child: Text('None'),

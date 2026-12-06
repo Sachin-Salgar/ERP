@@ -3,7 +3,7 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-06 (HR-LEAVE-014 Batch 1 accounting acceptance on `main` at `cdc5a20f`: focused canonical PostgreSQL, full backend unit, typecheck, lint, build, migration-recovery, Flutter analysis, and focused HR Flutter checks passed; exact-HEAD Backend CI run [47656475430](https://github.com/Sachin-Salgar/ERP/actions/runs/47656475430) passed PostgreSQL integration but failed Browser E2E; current diagnostics changes have not yet run in CI. HR-LEAVE-014 remains in progress pending Browser acceptance, and the separate minimum-staffing policy remains unresolved.)
+**Last reconciled:** 2026-12-06 (HR-LEAVE-014 Batch 1 accounting acceptance commit `17c73712` passed focused canonical PostgreSQL, full backend unit, typecheck, lint, build, migration-recovery, Flutter analysis, and focused HR Flutter checks; exact-commit Backend CI run [47659776994](https://github.com/Sachin-Salgar/ERP/actions/runs/47659776994) passed PostgreSQL integration but failed Browser E2E. Its uploaded screenshot identifies a duplicate empty-valued option in the leave-type dropdown. A narrow local fix and regression widget test pass, but have not yet run in CI. HR-LEAVE-014 remains in progress pending Browser acceptance, and the separate minimum-staffing policy remains unresolved.)
 **Branch:** `main`
 
 ## Status definitions
@@ -1812,15 +1812,18 @@ pg_control_system()` on the same administrative connection used for cleanup.
   previously stopped against `newerp_test` on an unrelated position vacancy
   assertion (`occupied_headcount` undefined) before its later leave assertions.
   Local Browser E2E was not run because ChromeDriver is unavailable. Exact-HEAD
-  Backend CI run [47656475430](https://github.com/Sachin-Salgar/ERP/actions/runs/47656475430)
-  passed PostgreSQL integration but failed Browser E2E; the previous-parent
-  run [47654859495](https://github.com/Sachin-Salgar/ERP/actions/runs/47654859495)
-  failed the same Browser E2E job. The failure cause is not yet established.
-  Leave acceptance remains partial: Browser E2E diagnostics must be exercised,
-  and minimum staffing remains a separate unresolved policy.
-- **Exact next task:** run the updated isolated Browser E2E workflow, inspect
-  its uploaded test report, screenshots and browser/WebDriver logs, then resolve
-  the evidenced failure. Do not change the unapproved minimum-staffing policy.
+  Backend CI run [47659776994](https://github.com/Sachin-Salgar/ERP/actions/runs/47659776994)
+  passed PostgreSQL integration but failed Browser E2E; the prior exact-HEAD
+  run [47656475430](https://github.com/Sachin-Salgar/ERP/actions/runs/47656475430)
+  and previous-parent run [47654859495](https://github.com/Sachin-Salgar/ERP/actions/runs/47654859495)
+  also failed that job. The latest screenshot identifies duplicate empty values
+  in the optional leave-type dropdown; a local fix is covered by the focused HR
+  widget suite, but awaits isolated Browser E2E validation. Leave acceptance
+  remains partial, and minimum staffing remains a separate unresolved policy.
+- **Exact next task:** run the isolated Browser E2E workflow after the
+  leave-type dropdown fix, inspect its report and browser/WebDriver artifacts,
+  and resolve any remaining evidenced failures. Do not change the unapproved
+  minimum-staffing policy.
 - **HR-LEAVE-014 Mixed Leave Segment Allocation — 2026-12-06 — IMPLEMENTATION
   IN PROGRESS (Browser acceptance pending):** Project Owner approval explicitly allows date-wise and
   same-date/partial-day segments. Migration 0053 adds normalized
@@ -1853,8 +1856,14 @@ pg_control_system()` on the same administrative connection used for cleanup.
   statuses, modification/cancellation restoration, replay behavior, transaction
   rollback, and concurrent approval. The workflow now captures failure response
   data, screenshots and verbose Chrome/WebDriver logs for upload. These workflow
-  changes have not yet run in GitHub Actions, so Browser acceptance and
-  HR-LEAVE-014 completion remain pending.
+  changes ran in Backend CI [47659776994](https://github.com/Sachin-Salgar/ERP/actions/runs/47659776994):
+  isolated PostgreSQL integration passed, while the HR leave Browser E2E
+  failed. The uploaded screenshot exposed duplicate empty values for the
+  optional `standard_code` dropdown (`Custom leave type` plus the generic
+  `None` item). The shared form now avoids adding `None` when a caller already
+  supplies an empty-valued option; the focused widget regression and all
+  `hr_screen_test.dart` tests pass locally. This UI fix has not yet run in CI;
+  Browser acceptance and HR-LEAVE-014 completion remain pending.
 - **Leave policy batch 1 — 2026-12-06:** migration 0048 registers
   tenant-configurable leave foundation fields and a standard leave catalogue.
   Approved decisions HR-POL-001 and HR-LEAVE-001 through HR-LEAVE-013 are
