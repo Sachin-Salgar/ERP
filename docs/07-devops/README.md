@@ -25,6 +25,7 @@ This directory is the active DevOps architecture portal for the Enterprise ERP P
 - [08-observability.md](08-observability.md) — Metrics, logs, traces, health, and alerting
 - [09-backup-disaster-recovery.md](09-backup-disaster-recovery.md) — Backup and disaster recovery
 - [11-operations-management.md](11-operations-management.md) — Maintenance and production operations
+- [13-magod-custom-tenant-seed.md](13-magod-custom-tenant-seed.md) — Safe local Magod tenant seed operation
 
 There is no `10` document in the current repository and it has not been invented or renumbered.
 
