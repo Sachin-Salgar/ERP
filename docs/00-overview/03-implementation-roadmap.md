@@ -3,8 +3,8 @@
 **Status:** Living implementation roadmap  
 **Authority:** Architecture documents and Approved ADRs define the intended system; this document records what is actually implemented and what remains to be validated or built.
 
-**Last reconciled:** 2026-12-05 (HR D-01–D-04 decisions recorded; migrations 0039–0042 applied and focused HR PostgreSQL integration verified on the authorized dedicated local target; recruitment opening/application eligibility and persisted opening linkage verified; case-access, employee-context, compliance-occurrence, ESS direct-report, rejoin-chronology, and shift-assignment overlap proofs passed locally; accepted-offer conversion now uses the tenant-wide employee-number sequence and passes the focused local PostgreSQL lifecycle test; employee, transfer, and requisition reference selectors use permission-gated choices; employee personal-information editing uses dedicated field permissions; D-03 payroll operations fail closed pending approved policy input; legal-entity catalog remains read-only; exact-HEAD CI run 47333252026 at `d9cdb329` passed dependency audits, quality/typecheck/unit/build/container checks, PostgreSQL integration, and every configured Browser E2E step, including HR employee lifecycle; Backend CI run 47484695648 passed all checks, PostgreSQL integration, and all Browser E2E steps on `99690159`, verifying the updated HR employee lifecycle selectors and hierarchy flow; Backend CI run 47492774697 passed all checks, PostgreSQL integration, and all Browser E2E steps on `0710d5ae`, including generated employee-number Browser acceptance; migration 0047 and exact BigInt employee-number allocation passed the canonical PostgreSQL HR lifecycle test with safe-integer, bigint, column-length, numeric-integrity, and tenant-RLS boundary assertions; typecheck, lint, build and migration recovery verification passed; commit `135ce78e` adds PostgreSQL API and Flutter widget proof that duplicate employee numbers return and display the tenant conflict, while the new Browser regression awaits safe isolated execution)
-**Branch:** `feat/hr-completion` (based on `main` at `8cea48fa148f501f7931e48d2dde62c8d0887ece`)
+**Last reconciled:** 2026-12-06 (HR-LEAVE-014 Batch 1 accounting acceptance on `main` at `cdc5a20f`: focused canonical PostgreSQL, full backend unit, typecheck, lint, build, migration-recovery, Flutter analysis, and focused HR Flutter checks passed; exact-HEAD Backend CI run [47656475430](https://github.com/Sachin-Salgar/ERP/actions/runs/47656475430) passed PostgreSQL integration but failed Browser E2E; current diagnostics changes have not yet run in CI. HR-LEAVE-014 remains in progress pending Browser acceptance, and the separate minimum-staffing policy remains unresolved.)
+**Branch:** `main`
 
 ## Status definitions
 
@@ -1804,20 +1804,23 @@ pg_control_system()` on the same administrative connection used for cleanup.
   settings. Validation passed Flutter analysis and 41 focused HR screen/service
   tests.
 - **Leave test matrix — 2026-12-06 — PARTIAL:**
-  migration recovery verification passed for 53 migrations; 437/437 backend unit
-  tests, 19 HR-domain leave unit tests, TypeScript typecheck, Flutter analysis
-  and 41 focused Flutter HR tests pass; 9 focused PostgreSQL leave/workflow
-  integration tests and 11 tenant/authorization/ESS/workflow integration tests
-  pass. Browser E2E could not run locally because Chrome, ChromeDriver and the
-  backend on port 3000 are unavailable. The broad HR lifecycle suite was also
-  rerun against `newerp_test` but stops on an unrelated position vacancy
+  migration recovery verification passed for 56 migrations; 437/437 backend
+  unit tests, TypeScript typecheck, lint, build, Flutter analysis and 41 focused
+  Flutter HR tests pass. Focused canonical PostgreSQL leave/workflow acceptance
+  verifies paid, negative and LWP ledger categories, modification, cancellation,
+  replay, rollback, and concurrent approval. The broad HR lifecycle suite
+  previously stopped against `newerp_test` on an unrelated position vacancy
   assertion (`occupied_headcount` undefined) before its later leave assertions.
-  Leave completion is therefore blocked by: approved mixed-segment allocation,
-  approved minimum-staffing policy/schema, focused positive/negative paid,
-  negative and LWP ledger acceptance, and local Browser E2E execution.
-- **Exact next task:** resolve or obtain approval for the mixed-segment and
-  minimum-staffing policy contracts; then complete focused ledger/browser
-  acceptance and continue the roadmap's next HR requirement.
+  Local Browser E2E was not run because ChromeDriver is unavailable. Exact-HEAD
+  Backend CI run [47656475430](https://github.com/Sachin-Salgar/ERP/actions/runs/47656475430)
+  passed PostgreSQL integration but failed Browser E2E; the previous-parent
+  run [47654859495](https://github.com/Sachin-Salgar/ERP/actions/runs/47654859495)
+  failed the same Browser E2E job. The failure cause is not yet established.
+  Leave acceptance remains partial: Browser E2E diagnostics must be exercised,
+  and minimum staffing remains a separate unresolved policy.
+- **Exact next task:** run the updated isolated Browser E2E workflow, inspect
+  its uploaded test report, screenshots and browser/WebDriver logs, then resolve
+  the evidenced failure. Do not change the unapproved minimum-staffing policy.
 - **HR-LEAVE-014 Mixed Leave Segment Allocation — 2026-12-06 — IMPLEMENTATION
   IN PROGRESS (Browser acceptance pending):** Project Owner approval explicitly allows date-wise and
   same-date/partial-day segments. Migration 0053 adds normalized
@@ -1837,9 +1840,21 @@ pg_control_system()` on the same administrative connection used for cleanup.
   unpaid portions independently. Mixed cancellation and modification restore
   original category totals and write category-correct restoration ledger rows
   referenced by segment id. The focused PostgreSQL idempotency test passed
-  all-category, repeated-cancellation and midpoint-rollback cases. GitHub
-  Actions already executes `hr_leave_workflow_e2e_test.dart`; the test was
-  extended with same-date mixed allocation coverage.
+  all-category, repeated-cancellation, modification-replay and midpoint-rollback
+  cases. GitHub Actions already executes `hr_leave_workflow_e2e_test.dart`, but
+  that browser test currently covers a single leave type and overlapping dates;
+  it does not provide mixed-segment Browser acceptance.
+- **HR-LEAVE-014 Batch 1 continuation — 2026-12-06 — IMPLEMENTATION IN
+  PROGRESS:** Accounting service corrections were already present in the
+  reviewed `main` baseline; this continuation adds persisted PostgreSQL
+  assertions and Browser E2E diagnostics, without changing service accounting
+  code or the minimum-staffing policy. The focused canonical PostgreSQL tests
+  assert aggregate balances, transaction categories and amounts, segment
+  statuses, modification/cancellation restoration, replay behavior, transaction
+  rollback, and concurrent approval. The workflow now captures failure response
+  data, screenshots and verbose Chrome/WebDriver logs for upload. These workflow
+  changes have not yet run in GitHub Actions, so Browser acceptance and
+  HR-LEAVE-014 completion remain pending.
 - **Leave policy batch 1 — 2026-12-06:** migration 0048 registers
   tenant-configurable leave foundation fields and a standard leave catalogue.
   Approved decisions HR-POL-001 and HR-LEAVE-001 through HR-LEAVE-013 are

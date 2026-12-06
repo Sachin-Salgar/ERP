@@ -17,9 +17,18 @@ const _adminEmail = 'e2e@example.com';
 const _adminPassword = 'Password123!';
 final _runSuffix = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 final _employeeNo = 'HR-LEAVE-E2E-EMPLOYEE-$_runSuffix';
-const _leaveYear = 2026;
+DateTime _nextFutureMonday() {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  var daysUntilMonday = (DateTime.monday - today.weekday + 7) % 7;
+  if (daysUntilMonday == 0) daysUntilMonday = 7;
+  return today.add(Duration(days: daysUntilMonday));
+}
+
+final _leaveDate = _nextFutureMonday().toIso8601String().substring(0, 10);
+final _leaveYear = DateTime.parse(_leaveDate).year;
 const _joiningDate = '2025-01-01';
-const _leaveDate = '2026-06-15';
+
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
   while (DateTime.now().isBefore(deadline)) {
@@ -49,11 +58,14 @@ Future<void> _navigate(
 }
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
     'HR leave request UI persists balances and rejects overlapping dates',
     (tester) async {
+      addTearDown(() async {
+        await binding.takeScreenshot('hr-leave-workflow-final');
+      });
       web.window.localStorage.clear();
       web.window.sessionStorage.clear();
       await GetIt.instance.reset();
@@ -79,7 +91,7 @@ void main() {
       expect(auth.isAuthenticated, isTrue);
       expect(auth.currentTenantId, equals(_tenantId));
 
-      const year = _leaveYear;
+      final year = _leaveYear;
       await _navigate(tester, '/hr', find.text('Add Employee'));
       await tester.tap(find.text('Add Employee'));
       await _waitFor(tester, find.text('Create Employee'));

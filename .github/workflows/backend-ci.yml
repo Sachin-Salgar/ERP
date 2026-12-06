@@ -362,7 +362,7 @@ jobs:
       - name: Start ChromeDriver
         run: |
           set -euo pipefail
-          nohup chromedriver --port=4444 --host=127.0.0.1 > chromedriver.log 2>&1 &
+          nohup chromedriver --verbose --enable-chrome-logs --log-path=chromedriver.log --port=4444 --host=127.0.0.1 > chromedriver-console.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:4444/status >/tmp/chromedriver-status.json; then cat /tmp/chromedriver-status.json; exit 0; fi
             sleep 1
@@ -452,8 +452,18 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chromedriver-log
-          path: chromedriver.log
+          name: chrome-browser-and-webdriver-logs
+          path: |
+            chromedriver.log
+            chromedriver-console.log
+
+      - name: Upload browser test report and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-report-and-screenshots
+          path: frontend/test-results/**
+          if-no-files-found: warn
 
   dependency-security-audit:
     name: Full dependency security audit

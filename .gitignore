@@ -13,6 +13,7 @@ coverage/
 *.tsbuildinfo
 .dart_tool/
 frontend/build/
+frontend/test-results/
 
 # Runtime and local environment
 .env

@@ -208,22 +208,32 @@ describe('HR leave workflow decision idempotency', () => {
     );
 
     const result = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
-      const balance = await client.query<{ used: string }>(
-        'SELECT used FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',
+      const balance = await client.query<{
+        used: string;
+        paid_used: string;
+        unpaid_used: string;
+        negative_balance: string;
+      }>(
+        'SELECT used::text,paid_used::text,unpaid_used::text,negative_balance::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4',
         [tenant.tenantId, employee.id, leaveType.id, 2026],
       );
-      const transactions = await client.query<{ count: string }>(
-        `SELECT count(*)::text AS count FROM public.hr_leave_transactions
-           WHERE tenant_id=$1 AND reference_id=$2 AND transaction_type='USAGE'`,
+      const transactions = await client.query<{ balance_category: string; amount: string; count: string }>(
+        `SELECT balance_category,SUM(amount)::text AS amount,count(*)::text AS count
+           FROM public.hr_leave_transactions
+          WHERE tenant_id=$1 AND reference_id=$2 AND transaction_type='USAGE'
+          GROUP BY balance_category`,
         [tenant.tenantId, leaveRequest.id],
       );
-      return { used: balance.rows[0]?.used, usageCount: transactions.rows[0]?.count };
+      return { balance: balance.rows[0], transactions: transactions.rows };
     });
 
     expect(firstDecision.status).toBe('APPROVED');
     expect(replayedDecision.status).toBe('APPROVED');
-    expect(Number(result.used)).toBe(3);
-    expect(Number(result.usageCount)).toBe(1);
+    expect(Number(result.balance?.used)).toBe(3);
+    expect(Number(result.balance?.paid_used)).toBe(3);
+    expect(Number(result.balance?.unpaid_used)).toBe(0);
+    expect(Number(result.balance?.negative_balance)).toBe(0);
+    expect(result.transactions).toEqual([{ balance_category: 'PAID', amount: '3.00', count: '1' }]);
 
     const directLeaveType = await service.create(context, 'leaveTypes', {
       code: `DIRECT-${suffix}`,
@@ -266,6 +276,13 @@ describe('HR leave workflow decision idempotency', () => {
       annual_entitlement: 10,
       allow_half_day: true,
     });
+    const mixedTypeC = await service.create(context, 'leaveTypes', {
+      code: `MIXC-${suffix}`,
+      name: 'Mixed Leave C',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 10,
+      allow_half_day: true,
+    });
     await service.create(context, 'leavePolicies', {
       leave_type_id: mixedTypeA.id,
       name: 'Mixed Leave A Policy',
@@ -276,6 +293,13 @@ describe('HR leave workflow decision idempotency', () => {
     await service.create(context, 'leavePolicies', {
       leave_type_id: mixedTypeB.id,
       name: 'Mixed Leave B Policy',
+      status: 'ACTIVE',
+      approval_required: false,
+      allow_half_day: true,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: mixedTypeC.id,
+      name: 'Mixed Leave C Policy',
       status: 'ACTIVE',
       approval_required: false,
       allow_half_day: true,
@@ -370,59 +394,139 @@ describe('HR leave workflow decision idempotency', () => {
     const mixedModification = await service.createLeaveModification(
       context,
       mixedRequest.id,
-      mixedTypeB.id,
+      mixedTypeA.id,
       '2026-10-12',
       '2026-10-12',
       'Modify mixed allocation',
       [
         {
           date: '2026-10-12',
-          leave_type_id: mixedTypeB.id,
+          leave_type_id: mixedTypeA.id,
           duration_kind: 'FIRST_HALF',
           duration_days: 0.5,
         },
         {
           date: '2026-10-12',
-          leave_type_id: mixedTypeA.id,
+          leave_type_id: mixedTypeC.id,
           duration_kind: 'SECOND_HALF',
           duration_days: 0.5,
         },
       ],
     );
     await service.approveLeaveModification(context, mixedModification.id);
-    const modifiedSegments = await withTenantContext(
-      pool,
-      'app.current_tenant_id',
-      tenant.tenantId,
-      async (client) =>
-        client.query<{ status: string }>(
-          'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
-          [tenant.tenantId, mixedRequest.id],
-        ),
+    await expect(service.approveLeaveModification(context, mixedModification.id)).rejects.toThrow(
+      'Pending leave modification not found.',
     );
-    expect(modifiedSegments.rows.map((row) => row.status)).toContain('RESTORED');
-    expect(modifiedSegments.rows.map((row) => row.status)).toContain('CONSUMED');
+    const modifiedState = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
+      const segments = await client.query<{ status: string; leave_type_id: string }>(
+        'SELECT status,leave_type_id::text FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
+        [tenant.tenantId, mixedRequest.id],
+      );
+      const balances = await client.query<{ leave_type_id: string; used: string; paid_used: string }>(
+        `SELECT leave_type_id::text,used::text,paid_used::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=ANY($3::uuid[]) AND year=2026`,
+        [tenant.tenantId, employee.id, [mixedTypeA.id, mixedTypeB.id, mixedTypeC.id]],
+      );
+      const ledger = await client.query<{
+        transaction_type: string;
+        leave_type_id: string;
+        balance_category: string;
+        amount: string;
+      }>(
+        `SELECT transaction_type,leave_type_id::text,balance_category,SUM(amount)::text AS amount
+             FROM public.hr_leave_transactions
+            WHERE tenant_id=$1 AND reference_id IN (
+              SELECT id FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2
+            )
+            GROUP BY transaction_type,leave_type_id,balance_category
+            ORDER BY transaction_type,leave_type_id`,
+        [tenant.tenantId, mixedRequest.id],
+      );
+      return { segments: segments.rows, balances: balances.rows, ledger: ledger.rows };
+    });
+    expect(modifiedState.segments.map((row) => row.status)).toEqual(['RESTORED', 'RESTORED', 'CONSUMED', 'CONSUMED']);
+    expect(
+      modifiedState.balances.map((row) => [row.leave_type_id, Number(row.used), Number(row.paid_used)]).sort(),
+    ).toEqual(
+      [
+        [mixedTypeA.id, 0.5, 0.5],
+        [mixedTypeB.id, 0, 0],
+        [mixedTypeC.id, 0.5, 0.5],
+      ].sort(),
+    );
+    expect(
+      modifiedState.ledger.map((row) => [
+        row.transaction_type,
+        row.leave_type_id,
+        row.balance_category,
+        Number(row.amount),
+      ]),
+    ).toEqual([
+      ['MODIFICATION', mixedTypeA.id, 'PAID', 0.5],
+      ['MODIFICATION', mixedTypeB.id, 'PAID', 0.5],
+      ['USAGE', mixedTypeA.id, 'PAID', 1],
+      ['USAGE', mixedTypeB.id, 'PAID', 0.5],
+      ['USAGE', mixedTypeC.id, 'PAID', 0.5],
+    ]);
 
     const mixedCancellation = await service.cancelLeave(context, mixedRequest.id, 'Mixed leave cancellation test');
     expect(mixedCancellation.status).toBe('APPROVED');
     await expect(service.cancelLeave(context, mixedRequest.id, 'Repeated cancellation')).rejects.toThrow(
       'not cancellable',
     );
-    const restoredSegments = await withTenantContext(
+    const cancellationState = await withTenantContext(
       pool,
       'app.current_tenant_id',
       tenant.tenantId,
-      async (client) =>
-        client.query<{ status: string }>(
+      async (client) => {
+        const segments = await client.query<{ status: string }>(
           'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
           [tenant.tenantId, mixedRequest.id],
-        ),
+        );
+        const balances = await client.query<{ leave_type_id: string; used: string; paid_used: string }>(
+          `SELECT leave_type_id::text,used::text,paid_used::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=ANY($3::uuid[]) AND year=2026`,
+          [tenant.tenantId, employee.id, [mixedTypeA.id, mixedTypeB.id, mixedTypeC.id]],
+        );
+        const ledger = await client.query<{
+          leave_type_id: string;
+          balance_category: string;
+          amount: string;
+        }>(
+          `SELECT leave_type_id::text,balance_category,SUM(amount)::text AS amount
+             FROM public.hr_leave_transactions
+            WHERE tenant_id=$1 AND reference_id IN (
+              SELECT id FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2
+            ) AND transaction_type='CANCELLATION'
+            GROUP BY leave_type_id,balance_category
+            ORDER BY leave_type_id`,
+          [tenant.tenantId, mixedRequest.id],
+        );
+        return { segments: segments.rows, balances: balances.rows, ledger: ledger.rows };
+      },
     );
-    expect(restoredSegments.rows.map((row) => row.status)).toEqual([
+    expect(cancellationState.segments.map((row) => row.status)).toEqual([
       'RESTORED',
       'RESTORED',
       'RESTORED',
       'RESTORED',
+    ]);
+    expect(
+      cancellationState.balances.map((row) => [row.leave_type_id, Number(row.used), Number(row.paid_used)]).sort(),
+    ).toEqual(
+      [
+        [mixedTypeA.id, 0, 0],
+        [mixedTypeB.id, 0, 0],
+        [mixedTypeC.id, 0, 0],
+      ].sort(),
+    );
+    expect(
+      cancellationState.ledger.map((row) => [row.leave_type_id, row.balance_category, Number(row.amount)]),
+    ).toEqual([
+      [mixedTypeA.id, 'PAID', 0.5],
+      [mixedTypeC.id, 'PAID', 0.5],
     ]);
 
     const negativeType = await service.create(context, 'leaveTypes', {
@@ -506,35 +610,56 @@ describe('HR leave workflow decision idempotency', () => {
     });
     await service.submitForApproval(context, 'leaveRequests', lwpRequest.id);
 
-    const ledgerCategories = await withTenantContext(
-      pool,
-      'app.current_tenant_id',
-      tenant.tenantId,
-      async (client) => {
-        const negative = await client.query<{ negative_balance: string; paid_used: string; used: string }>(
-          'SELECT negative_balance::text,paid_used::text,used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
-          [tenant.tenantId, employee.id, negativeType.id],
-        );
-        const lwp = await client.query<{ unpaid_used: string; paid_used: string; used: string }>(
-          'SELECT unpaid_used::text,paid_used::text,used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
-          [tenant.tenantId, employee.id, lwpType.id],
-        );
-        return {
-          negativeBalance: negative.rows[0]?.negative_balance,
-          negativePaidUsed: negative.rows[0]?.paid_used,
-          negativeUsed: negative.rows[0]?.used,
-          lwpUnpaidUsed: lwp.rows[0]?.unpaid_used,
-          lwpPaidUsed: lwp.rows[0]?.paid_used,
-          lwpUsed: lwp.rows[0]?.used,
-        };
-      },
-    );
-    expect(Number(ledgerCategories.negativeBalance)).toBeGreaterThanOrEqual(0.5);
-    expect(Number(ledgerCategories.lwpUnpaidUsed)).toBeGreaterThanOrEqual(0.5);
+    const ledgerCategories = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
+      const negative = await client.query<{ negative_balance: string; paid_used: string; used: string }>(
+        'SELECT negative_balance::text,paid_used::text,used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
+        [tenant.tenantId, employee.id, negativeType.id],
+      );
+      const lwp = await client.query<{ unpaid_used: string; paid_used: string; used: string }>(
+        'SELECT unpaid_used::text,paid_used::text,used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
+        [tenant.tenantId, employee.id, lwpType.id],
+      );
+      const transactions = await client.query<{
+        transaction_type: string;
+        leave_type_id: string;
+        balance_category: string;
+        amount: string;
+      }>(
+        `SELECT transaction_type,leave_type_id::text,balance_category,SUM(amount)::text AS amount
+             FROM public.hr_leave_transactions
+            WHERE tenant_id=$1 AND reference_id IN (
+              SELECT id FROM public.hr_leave_request_segments
+               WHERE tenant_id=$1 AND leave_request_id=ANY($2::uuid[])
+            )
+            GROUP BY transaction_type,leave_type_id,balance_category`,
+        [tenant.tenantId, [negativeRequest.id, lwpRequest.id]],
+      );
+      return {
+        negativeBalance: negative.rows[0]?.negative_balance,
+        negativePaidUsed: negative.rows[0]?.paid_used,
+        negativeUsed: negative.rows[0]?.used,
+        lwpUnpaidUsed: lwp.rows[0]?.unpaid_used,
+        lwpPaidUsed: lwp.rows[0]?.paid_used,
+        lwpUsed: lwp.rows[0]?.used,
+        transactions: transactions.rows,
+      };
+    });
+    expect(Number(ledgerCategories.negativeBalance)).toBe(0.5);
+    expect(Number(ledgerCategories.lwpUnpaidUsed)).toBe(0.5);
     expect(Number(ledgerCategories.negativePaidUsed)).toBe(0);
     expect(Number(ledgerCategories.negativeUsed)).toBe(0.5);
     expect(Number(ledgerCategories.lwpPaidUsed)).toBe(0);
     expect(Number(ledgerCategories.lwpUsed)).toBe(0.5);
+    expect(
+      ledgerCategories.transactions
+        .map((row) => [row.transaction_type, row.leave_type_id, row.balance_category, Number(row.amount)])
+        .sort(),
+    ).toEqual(
+      [
+        ['USAGE', negativeType.id, 'NEGATIVE', 0.5],
+        ['USAGE', lwpTargetType.id, 'UNPAID', 0.5],
+      ].sort(),
+    );
 
     const allCategoryRequest = await service.create(context, 'leaveRequests', {
       employee_id: employee.id,
@@ -549,27 +674,172 @@ describe('HR leave workflow decision idempotency', () => {
         { date: '2026-12-16', leave_type_id: lwpType.id, duration_kind: 'FIRST_HALF', duration_days: 0.5 },
       ],
     });
-    await service.submitForApproval(context, 'leaveRequests', allCategoryRequest.id);
-    const allCategoryBalances = await withTenantContext(
+    const balanceIds = [mixedTypeA.id, negativeType.id, lwpType.id];
+    const balancesBeforeAllCategory = await withTenantContext(
       pool,
       'app.current_tenant_id',
       tenant.tenantId,
       async (client) => {
-        const result = await client.query<{ leave_type_id: string; paid_used: string; unpaid_used: string; negative_balance: string; used: string }>(
+        const result = await client.query<{
+          leave_type_id: string;
+          paid_used: string;
+          unpaid_used: string;
+          negative_balance: string;
+          used: string;
+        }>(
           `SELECT leave_type_id::text,paid_used::text,unpaid_used::text,negative_balance::text,used::text
              FROM public.hr_leave_balances
             WHERE tenant_id=$1 AND employee_id=$2
-              AND leave_type_id=ANY($3::uuid[])`,
-          [tenant.tenantId, employee.id, [mixedTypeA.id, negativeType.id, lwpType.id]],
+              AND leave_type_id=ANY($3::uuid[]) AND year=2026
+            ORDER BY leave_type_id`,
+          [tenant.tenantId, employee.id, balanceIds],
         );
         return result.rows;
       },
     );
-    expect(Number(allCategoryBalances.find((row) => row.leave_type_id === mixedTypeA.id)?.paid_used)).toBeGreaterThanOrEqual(0.5);
-    expect(Number(allCategoryBalances.find((row) => row.leave_type_id === negativeType.id)?.negative_balance)).toBeGreaterThanOrEqual(1);
-    expect(Number(allCategoryBalances.find((row) => row.leave_type_id === lwpType.id)?.unpaid_used)).toBeGreaterThanOrEqual(0.5);
+    await service.submitForApproval(context, 'leaveRequests', allCategoryRequest.id);
+    const allCategoryState = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
+      const balances = await client.query<{
+        leave_type_id: string;
+        paid_used: string;
+        unpaid_used: string;
+        negative_balance: string;
+        used: string;
+      }>(
+        `SELECT leave_type_id::text,paid_used::text,unpaid_used::text,negative_balance::text,used::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2
+              AND leave_type_id=ANY($3::uuid[]) AND year=2026
+            ORDER BY leave_type_id`,
+        [tenant.tenantId, employee.id, balanceIds],
+      );
+      const ledger = await client.query<{
+        ordinal: number;
+        segment_leave_type_id: string;
+        leave_type_id: string;
+        balance_category: string;
+        amount: string;
+      }>(
+        `SELECT s.ordinal,s.leave_type_id::text AS segment_leave_type_id,t.leave_type_id::text,
+                  t.balance_category,SUM(t.amount)::text AS amount
+             FROM public.hr_leave_request_segments s
+             JOIN public.hr_leave_transactions t
+               ON t.tenant_id=s.tenant_id AND t.reference_id=s.id AND t.transaction_type='USAGE'
+            WHERE s.tenant_id=$1 AND s.leave_request_id=$2
+            GROUP BY s.ordinal,s.leave_type_id,t.leave_type_id,t.balance_category
+            ORDER BY s.ordinal`,
+        [tenant.tenantId, allCategoryRequest.id],
+      );
+      return { balances: balances.rows, ledger: ledger.rows };
+    });
+    const allCategoryBalances = allCategoryState.balances;
+    expect(
+      allCategoryBalances
+        .map((row) => [
+          row.leave_type_id,
+          Number(row.used),
+          Number(row.paid_used),
+          Number(row.unpaid_used),
+          Number(row.negative_balance),
+        ])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ).toEqual(
+      [
+        [mixedTypeA.id, 0.5, 0.5, 0, 0],
+        [negativeType.id, 1, 0, 0, 1],
+        [lwpType.id, 1, 0, 1, 0],
+      ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    );
+    expect(
+      allCategoryState.ledger.map((row) => [
+        row.ordinal,
+        row.segment_leave_type_id,
+        row.leave_type_id,
+        row.balance_category,
+        Number(row.amount),
+      ]),
+    ).toEqual([
+      [1, mixedTypeA.id, mixedTypeA.id, 'PAID', 0.5],
+      [2, negativeType.id, negativeType.id, 'NEGATIVE', 0.5],
+      [3, lwpType.id, lwpTargetType.id, 'UNPAID', 0.5],
+    ]);
 
-    const beforeRollbackPaid = allCategoryBalances.find((row) => row.leave_type_id === mixedTypeA.id)?.paid_used;
+    await service.cancelLeave(context, allCategoryRequest.id, 'Restore paid, negative and LWP segments');
+    await expect(
+      service.cancelLeave(context, allCategoryRequest.id, 'Repeat all-category cancellation'),
+    ).rejects.toThrow('not cancellable');
+    const allCategoryRestoration = await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) => {
+        const balances = await client.query<{
+          leave_type_id: string;
+          paid_used: string;
+          unpaid_used: string;
+          negative_balance: string;
+          used: string;
+        }>(
+          `SELECT leave_type_id::text,paid_used::text,unpaid_used::text,negative_balance::text,used::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2
+              AND leave_type_id=ANY($3::uuid[]) AND year=2026
+            ORDER BY leave_type_id`,
+          [tenant.tenantId, employee.id, balanceIds],
+        );
+        const ledger = await client.query<{
+          ordinal: number;
+          leave_type_id: string;
+          balance_category: string;
+          amount: string;
+        }>(
+          `SELECT s.ordinal,t.leave_type_id::text,t.balance_category,SUM(t.amount)::text AS amount
+             FROM public.hr_leave_request_segments s
+             JOIN public.hr_leave_transactions t
+               ON t.tenant_id=s.tenant_id AND t.reference_id=s.id AND t.transaction_type='CANCELLATION'
+            WHERE s.tenant_id=$1 AND s.leave_request_id=$2
+            GROUP BY s.ordinal,t.leave_type_id,t.balance_category
+            ORDER BY s.ordinal`,
+          [tenant.tenantId, allCategoryRequest.id],
+        );
+        const segments = await client.query<{ status: string }>(
+          'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
+          [tenant.tenantId, allCategoryRequest.id],
+        );
+        return { balances: balances.rows, ledger: ledger.rows, statuses: segments.rows.map((row) => row.status) };
+      },
+    );
+    expect(
+      allCategoryRestoration.balances.map((row) => [
+        row.leave_type_id,
+        Number(row.used),
+        Number(row.paid_used),
+        Number(row.unpaid_used),
+        Number(row.negative_balance),
+      ]),
+    ).toEqual(
+      balancesBeforeAllCategory.map((row) => [
+        row.leave_type_id,
+        Number(row.used),
+        Number(row.paid_used),
+        Number(row.unpaid_used),
+        Number(row.negative_balance),
+      ]),
+    );
+    expect(
+      allCategoryRestoration.ledger.map((row) => [
+        row.ordinal,
+        row.leave_type_id,
+        row.balance_category,
+        Number(row.amount),
+      ]),
+    ).toEqual([
+      [1, mixedTypeA.id, 'PAID', 0.5],
+      [2, negativeType.id, 'NEGATIVE', 0.5],
+      [3, lwpType.id, 'UNPAID', 0.5],
+    ]);
+    expect(allCategoryRestoration.statuses).toEqual(['RESTORED', 'RESTORED', 'RESTORED']);
+
     const rejectType = await service.create(context, 'leaveTypes', {
       code: `ROLLBACK-${suffix}`,
       name: 'Rollback Reject Leave',
@@ -598,37 +868,142 @@ describe('HR leave workflow decision idempotency', () => {
         { date: '2026-12-18', leave_type_id: rejectType.id, duration_kind: 'FULL_DAY', duration_days: 1 },
       ],
     });
-    await withTenantContext(
+    await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) =>
+      client.query(
+        'UPDATE public.hr_leave_balances SET used=1 WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
+        [tenant.tenantId, employee.id, rejectType.id],
+      ),
+    );
+    const rollbackBalancesBefore = await withTenantContext(
       pool,
       'app.current_tenant_id',
       tenant.tenantId,
       async (client) =>
-        client.query(
-          'UPDATE public.hr_leave_balances SET used=1 WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
-          [tenant.tenantId, employee.id, rejectType.id],
+        client.query<{
+          leave_type_id: string;
+          used: string;
+          paid_used: string;
+          unpaid_used: string;
+          negative_balance: string;
+        }>(
+          `SELECT leave_type_id::text,used::text,paid_used::text,unpaid_used::text,negative_balance::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=ANY($3::uuid[]) AND year=2026
+            ORDER BY leave_type_id`,
+          [tenant.tenantId, employee.id, [mixedTypeA.id, rejectType.id]],
         ),
     );
     await expect(service.submitForApproval(context, 'leaveRequests', rollbackRequest.id)).rejects.toThrow(
       'Insufficient leave balance',
     );
-    const rollbackState = await withTenantContext(
-      pool,
-      'app.current_tenant_id',
-      tenant.tenantId,
-      async (client) => {
-        const paid = await client.query<{ paid_used: string }>(
-          'SELECT paid_used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
-          [tenant.tenantId, employee.id, mixedTypeA.id],
-        );
-        const segments = await client.query<{ status: string }>(
-          'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
-          [tenant.tenantId, rollbackRequest.id],
-        );
-        return { paidUsed: paid.rows[0]?.paid_used, statuses: segments.rows.map((row) => row.status) };
-      },
+    const rollbackState = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
+      const paid = await client.query<{
+        leave_type_id: string;
+        used: string;
+        paid_used: string;
+        unpaid_used: string;
+        negative_balance: string;
+      }>(
+        `SELECT leave_type_id::text,used::text,paid_used::text,unpaid_used::text,negative_balance::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=ANY($3::uuid[]) AND year=2026
+            ORDER BY leave_type_id`,
+        [tenant.tenantId, employee.id, [mixedTypeA.id, rejectType.id]],
+      );
+      const segments = await client.query<{ status: string }>(
+        'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
+        [tenant.tenantId, rollbackRequest.id],
+      );
+      const request = await client.query<{ status: string }>(
+        'SELECT status FROM public.hr_leave_requests WHERE tenant_id=$1 AND id=$2',
+        [tenant.tenantId, rollbackRequest.id],
+      );
+      const usage = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM public.hr_leave_transactions
+            WHERE tenant_id=$1 AND transaction_type='USAGE' AND reference_id IN (
+              SELECT id FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2
+            )`,
+        [tenant.tenantId, rollbackRequest.id],
+      );
+      return {
+        balances: paid.rows,
+        statuses: segments.rows.map((row) => row.status),
+        requestStatus: request.rows[0]?.status,
+        usageCount: usage.rows[0]?.count,
+      };
+    });
+    expect(
+      rollbackState.balances.map((row) => [
+        row.leave_type_id,
+        Number(row.used),
+        Number(row.paid_used),
+        Number(row.unpaid_used),
+        Number(row.negative_balance),
+      ]),
+    ).toEqual(
+      rollbackBalancesBefore.rows.map((row) => [
+        row.leave_type_id,
+        Number(row.used),
+        Number(row.paid_used),
+        Number(row.unpaid_used),
+        Number(row.negative_balance),
+      ]),
     );
-    expect(rollbackState.paidUsed).toBe(beforeRollbackPaid);
     expect(rollbackState.statuses).toEqual(['PENDING', 'PENDING']);
+    expect(rollbackState.requestStatus).toBe('PENDING');
+    expect(rollbackState.usageCount).toBe('0');
+
+    const concurrentType = await service.create(context, 'leaveTypes', {
+      code: `CONCURRENT-${suffix}`,
+      name: 'Concurrent Approval Leave',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 2,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: concurrentType.id,
+      name: 'Concurrent Approval Policy',
+      status: 'ACTIVE',
+      approval_required: true,
+    });
+    await service.initializeLeaveBalances(context, employee.id, 2026);
+    const concurrentRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: concurrentType.id,
+      start_date: '2026-12-21',
+      end_date: '2026-12-21',
+      days: 1,
+      reason: 'Concurrent approval acceptance',
+    });
+    const concurrentDecisions = await Promise.all([
+      service.applyWorkflowDecision(context, 'HR_LEAVE_REQUEST', concurrentRequest.id, 'APPROVED'),
+      service.applyWorkflowDecision(context, 'HR_LEAVE_REQUEST', concurrentRequest.id, 'APPROVED'),
+    ]);
+    const concurrentState = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
+      const balance = await client.query<{
+        used: string;
+        paid_used: string;
+        unpaid_used: string;
+        negative_balance: string;
+      }>(
+        `SELECT used::text,paid_used::text,unpaid_used::text,negative_balance::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=2026`,
+        [tenant.tenantId, employee.id, concurrentType.id],
+      );
+      const usage = await client.query<{ count: string; amount: string; category: string }>(
+        `SELECT count(*)::text AS count,SUM(amount)::text AS amount,min(balance_category) AS category
+             FROM public.hr_leave_transactions
+            WHERE tenant_id=$1 AND reference_id=$2 AND transaction_type='USAGE'`,
+        [tenant.tenantId, concurrentRequest.id],
+      );
+      return { balance: balance.rows[0], usage: usage.rows[0] };
+    });
+    expect(concurrentDecisions.map((decision) => decision.status)).toEqual(['APPROVED', 'APPROVED']);
+    expect(Number(concurrentState.balance?.used)).toBe(1);
+    expect(Number(concurrentState.balance?.paid_used)).toBe(1);
+    expect(Number(concurrentState.balance?.unpaid_used)).toBe(0);
+    expect(Number(concurrentState.balance?.negative_balance)).toBe(0);
+    expect(concurrentState.usage).toEqual({ count: '1', amount: '1.00', category: 'PAID' });
 
     const payrollPeriod = await service.create(context, 'payrollPeriods', {
       code: `PAY-${suffix}`,
