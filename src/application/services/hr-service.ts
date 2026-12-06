@@ -947,10 +947,16 @@ export class HrService {
               [c.tenantId, positionId],
             )
           ).rows[0];
-          Object.assign(
-            row,
-            derivePositionVacancy(row.budgeted_headcount, occupancy?.occupied ?? 0, row.status),
+          const vacancy = derivePositionVacancy(
+            row.budgeted_headcount,
+            occupancy?.occupied ?? 0,
+            row.status,
           );
+          Object.assign(row, vacancy, {
+            occupied_headcount: vacancy.occupiedHeadcount,
+            available_headcount: vacancy.availableHeadcount,
+            vacancy_state: vacancy.vacancyState,
+          });
         }
       }
       if (kind === 'positions') {
@@ -968,10 +974,12 @@ export class HrService {
             )
           ).rows[0];
           const occupied = Number(occupancy?.occupied ?? 0);
-          Object.assign(
-            row,
-            derivePositionVacancy(row.budgeted_headcount, occupied, row.status),
-          );
+          const vacancy = derivePositionVacancy(row.budgeted_headcount, occupied, row.status);
+          Object.assign(row, vacancy, {
+            occupied_headcount: vacancy.occupiedHeadcount,
+            available_headcount: vacancy.availableHeadcount,
+            vacancy_state: vacancy.vacancyState,
+          });
         }
       }
       return { items: rows, total: Number(count) };
@@ -1062,10 +1070,16 @@ export class HrService {
             [c.tenantId, row.id],
           )
         ).rows[0];
-        Object.assign(
-          row,
-          derivePositionVacancy(row.budgeted_headcount, occupancy?.occupied ?? 0, row.status),
+        const vacancy = derivePositionVacancy(
+          row.budgeted_headcount,
+          occupancy?.occupied ?? 0,
+          row.status,
         );
+        Object.assign(row, vacancy, {
+          occupied_headcount: vacancy.occupiedHeadcount,
+          available_headcount: vacancy.availableHeadcount,
+          vacancy_state: vacancy.vacancyState,
+        });
       }
       return row;
     });
@@ -4760,7 +4774,11 @@ export class HrService {
         if (!EMPLOYEE_STATUS_TRANSITIONS[fromStatus]?.includes(nextStatus)) {
           throw new ValidationError(`Cannot transition employee status from ${fromStatus} to ${nextStatus}.`);
         }
-        if (normalizedDate < String(current.joining_date)) {
+        const joiningDate =
+          current.joining_date instanceof Date
+            ? current.joining_date.toISOString().slice(0, 10)
+            : String(current.joining_date).slice(0, 10);
+        if (normalizedDate < joiningDate) {
           throw new ValidationError('Effective date cannot be before the employee joining date.');
         }
         if (normalizedDate > new Date().toISOString().slice(0, 10)) {
@@ -4807,6 +4825,14 @@ export class HrService {
           },
           { requireTransaction: true },
         );
+        if (fromStatus === 'PROBATION' && nextStatus === 'ACTIVE') {
+          updated.confirmation_date = normalizedDate;
+        } else if (updated.confirmation_date instanceof Date) {
+          updated.confirmation_date = updated.confirmation_date.toISOString().slice(0, 10);
+        }
+        if (updated.joining_date instanceof Date) {
+          updated.joining_date = updated.joining_date.toISOString().slice(0, 10);
+        }
         return updated;
       }),
     );
