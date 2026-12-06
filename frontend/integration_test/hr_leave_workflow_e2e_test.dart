@@ -186,6 +186,45 @@ void main() {
         find.text('Overlapping leave request already exists for these dates.'),
       );
 
+      final mixedTypeCode = 'HR-E2E-MIXED-$year-$_runSuffix';
+      final mixedType = await hrService.create('leaveTypes', {
+        'code': mixedTypeCode,
+        'name': 'HR E2E Mixed Leave $_runSuffix',
+        'accrual_method': 'ANNUAL',
+        'annual_entitlement': 12,
+        'allow_half_day': true,
+      });
+      final mixedTypeId = mixedType['id'].toString();
+      await hrService.initializeLeaveBalances(employeeId, year);
+      final mixedDate = DateTime.parse('$_leaveDate')
+          .add(const Duration(days: 1))
+          .toIso8601String()
+          .substring(0, 10);
+
+      await tester.tap(find.text('Apply Leave'));
+      await _waitFor(tester, find.text('Apply for Leave'));
+      final mixedFields = find.byType(TextFormField);
+      await tester.enterText(mixedFields.at(0), employeeId);
+      await tester.enterText(mixedFields.at(1), leaveTypeId);
+      await tester.enterText(mixedFields.at(2), mixedDate);
+      await tester.enterText(mixedFields.at(3), mixedDate);
+      await tester.tap(find.text('Full Day'));
+      await _waitFor(tester, find.text('Mixed'));
+      await tester.tap(find.text('Mixed'));
+      await tester.enterText(
+        mixedFields.at(6),
+        '[{"date":"$mixedDate","leave_type_id":"$leaveTypeId","duration_kind":"FIRST_HALF","duration_days":0.5},{"date":"$mixedDate","leave_type_id":"$mixedTypeId","duration_kind":"SECOND_HALF","duration_days":0.5}]',
+      );
+      await tester.enterText(
+        mixedFields.at(7),
+        'Browser mixed leave acceptance',
+      );
+      await tester.tap(find.text('Create Request'));
+      await _waitFor(
+        tester,
+        find.textContaining('Browser mixed leave acceptance'),
+      );
+
       await hrService.load('leaveRequests');
       requests = hrService.data['leaveRequests']!
           .where((row) => row['employee_id'] == employeeId)

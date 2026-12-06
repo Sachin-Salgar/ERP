@@ -17,10 +17,15 @@ import {
 } from './hr-scope.js';
 import {
   assertEligibleForErpAccess,
+  assertDateOrder,
   assertIsoDate,
   assertNonEmptyText,
   EMPLOYEE_STATUS_TRANSITIONS,
+  deriveCarryForward,
+  deriveLeaveEntitlement,
+  deriveWorkingLeaveDays,
   deriveShiftOvertimeMinutes,
+  derivePositionVacancy,
   validateHrCreatePayload,
   validateHrUpdatePayload,
   type EmploymentStatus,
@@ -88,6 +93,10 @@ export const HR_PERMISSION_INVENTORY = [
   'hr.leave_balance',
   'hr.leave_transaction',
   'hr.leave_request',
+  'hr.leave_request_modification',
+  'hr.leave_calendar',
+  'hr.leave_calendar_assignment',
+  'hr.leave_calendar_holiday',
   'hr.salary_component',
   'hr.salary_structure',
   'hr.employee_salary',
@@ -391,10 +400,14 @@ function genericHrFields(
       ((operation === 'create' && ['requisition_id', 'status'].includes(k)) ||
         (operation === 'update' && (k === 'job_opening_id' || (k === 'status' && input.status === 'HIRED'))));
     const screeningActorManaged = kind === 'candidateScreenings' && k === 'screened_by';
+    const promotionManaged =
+      kind === 'promotionRecords' &&
+      ((operation === 'create' && k === 'status') ||
+        (operation === 'update' && k !== 'reason'));
     const importBatchManaged =
       kind === 'attendanceImportBatches' &&
       ['status', 'success_count', 'error_count', 'row_count', 'imported_at', 'branch_id'].includes(k);
-    return systemManaged || workflowManaged || applicationManaged || screeningActorManaged || importBatchManaged;
+    return systemManaged || workflowManaged || applicationManaged || screeningActorManaged || promotionManaged || importBatchManaged;
   });
   if (protectedFields.length) {
     throw new ValidationError(
@@ -920,7 +933,47 @@ export class HrService {
           : '';
       const openingJoin = kind === 'jobOpenings' ? ' JOIN public.tenants tenant ON tenant.id=t.tenant_id' : '';
       const sql = `SELECT t.*${openingDisplay} FROM public.${meta.table} t${openingJoin} WHERE ${where} ORDER BY t.id DESC LIMIT $${limitIndex}::int OFFSET $${offsetIndex}::int`;
-      const rows = (await client.query(sql, params)).rows;
+      const rows = (await client.query(sql, params)).rows as Record<string, unknown>[];
+      if (kind === 'positions') {
+        for (const row of rows) {
+          const positionId = String(row.id);
+          const occupancy = (
+            await client.query(
+              `SELECT count(*)::int AS occupied
+                 FROM public.hr_employees e
+                WHERE e.tenant_id=$1 AND e.position_id=$2
+                  AND e.is_deleted=false
+                  AND e.employment_status IN ('ACTIVE','PROBATION')`,
+              [c.tenantId, positionId],
+            )
+          ).rows[0];
+          Object.assign(
+            row,
+            derivePositionVacancy(row.budgeted_headcount, occupancy?.occupied ?? 0, row.status),
+          );
+        }
+      }
+      if (kind === 'positions') {
+        for (const row of rows) {
+          const positionId = String(row.id);
+          const occupancy = (
+            await client.query(
+              `SELECT count(*)::int AS occupied
+                 FROM public.hr_employees e
+                WHERE e.tenant_id=$1
+                  AND e.position_id=$2
+                  AND e.is_deleted=false
+                  AND e.employment_status IN ('ACTIVE','PROBATION')`,
+              [c.tenantId, positionId],
+            )
+          ).rows[0];
+          const occupied = Number(occupancy?.occupied ?? 0);
+          Object.assign(
+            row,
+            derivePositionVacancy(row.budgeted_headcount, occupied, row.status),
+          );
+        }
+      }
       return { items: rows, total: Number(count) };
     });
     if (kind === 'payslips') {
@@ -996,7 +1049,25 @@ export class HrService {
       if (meta.softDelete) where += ' AND COALESCE(t.is_deleted, false) = false';
       const q = await client.query(`SELECT t.* FROM public.${meta.table} t WHERE ${where}`, params);
       if (!q.rowCount) throw new NotFoundError('HR record not found.');
-      return q.rows[0] as Record<string, unknown>;
+      const row = q.rows[0] as Record<string, unknown>;
+      if (kind === 'positions') {
+        const occupancy = (
+          await client.query(
+            `SELECT count(*)::int AS occupied
+               FROM public.hr_employees e
+              WHERE e.tenant_id=$1
+                AND e.position_id=$2
+                AND e.is_deleted=false
+                AND e.employment_status IN ('ACTIVE','PROBATION')`,
+            [c.tenantId, row.id],
+          )
+        ).rows[0];
+        Object.assign(
+          row,
+          derivePositionVacancy(row.budgeted_headcount, occupancy?.occupied ?? 0, row.status),
+        );
+      }
+      return row;
     });
     return row;
   }
@@ -1104,6 +1175,10 @@ export class HrService {
     if (!fields.length) throw new ValidationError('No fields supplied.');
     await this.authorizeEmployeeFieldWrite(c, kind, fields);
     validateHrCreatePayload(kind, createInput);
+    if (kind === 'promotionRecords') {
+      createInput.status = 'DRAFT';
+      if (!fields.includes('status')) fields.push('status');
+    }
     if (kind === 'candidateScreenings') {
       createInput.screened_by = c.userId;
       fields.push('screened_by');
@@ -1115,7 +1190,66 @@ export class HrService {
     const createRecord = async () =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
         await validateHrParentReferences(client, c.tenantId, c.branchId, meta, createInput);
+        await this.validateActiveGradeAssignment(client, c.tenantId, kind, createInput.grade);
         await this.validateDomainCreateWithClient(client, c, kind, createInput);
+        if (kind === 'leaveRequests' && createInput.days !== undefined && !fields.includes('days')) {
+          fields.push('days');
+        }
+        if (kind === 'leaveRequests') {
+          const durationKind = String(createInput.duration_kind ?? 'FULL_DAY').toUpperCase();
+          createInput.is_mixed = durationKind === 'MIXED';
+          if (durationKind !== 'MIXED') {
+            createInput.mixed_leave_types = '[]';
+            createInput.mixed_leave_segments = '[]';
+          } else if (Array.isArray(createInput.mixed_leave_types)) {
+            createInput.mixed_leave_types = JSON.stringify(createInput.mixed_leave_types);
+          }
+          if (durationKind === 'MIXED' && Array.isArray(createInput.mixed_leave_segments)) {
+            createInput.mixed_leave_segments = JSON.stringify(createInput.mixed_leave_segments);
+          }
+          for (const key of [
+            'duration_kind',
+            'first_half',
+            'second_half',
+            'hourly_start_time',
+            'hourly_end_time',
+            'is_mixed',
+            'mixed_leave_types',
+            'mixed_leave_segments',
+          ]) {
+            if (createInput[key] !== undefined && !fields.includes(key)) fields.push(key);
+          }
+        }
+        if (kind === 'leaveTypes') {
+          for (const key of [
+            'is_standard',
+            'standard_code',
+            'entitlement_method',
+            'periodic_accrual_days',
+            'employee_specific_entitlement',
+            'leave_year_code',
+            'leave_year_start_month',
+            'leave_year_start_day',
+            'pro_rata_joining_method',
+            'pro_rata_leaving_method',
+            'pro_rata_rounding',
+            'carry_forward_mode',
+            'carry_forward_expiry_months',
+            'encashment_mode',
+            'insufficient_balance_mode',
+            'max_negative_balance',
+            'allow_half_day',
+            'allow_hourly',
+            'min_duration_days',
+            'max_duration_days',
+            'advance_notice_days',
+            'effective_from',
+            'effective_to',
+            'policy_config',
+          ]) {
+            if (createInput[key] !== undefined && !fields.includes(key)) fields.push(key);
+          }
+        }
         if (kind === 'employees') {
           const allocatedEmployeeNumber = await this.allocateOrAdvanceEmployeeNumber(
             client,
@@ -1150,6 +1284,40 @@ export class HrService {
           await client.query('RELEASE SAVEPOINT hr_employee_number_insert');
         }
         if (!record) throw new Error('HR insert did not return a record.');
+        if (kind === 'leaveRequests' && String(createInput.duration_kind ?? 'FULL_DAY').toUpperCase() === 'MIXED') {
+          let segments: unknown[] = [];
+          if (Array.isArray(createInput.mixed_leave_segments)) {
+            segments = createInput.mixed_leave_segments;
+          } else if (typeof createInput.mixed_leave_segments === 'string') {
+            try {
+              const parsed = JSON.parse(createInput.mixed_leave_segments);
+              if (Array.isArray(parsed)) segments = parsed;
+            } catch {
+              throw new ValidationError('Mixed leave segments are invalid.');
+            }
+          }
+          for (let index = 0; index < segments.length; index += 1) {
+            const segment = segments[index] as Record<string, unknown>;
+            await client.query(
+              `INSERT INTO public.hr_leave_request_segments
+                (id,tenant_id,leave_request_id,employee_id,leave_type_id,segment_date,duration_kind,duration_days,hourly_start_time,hourly_end_time,ordinal,status)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'PENDING')`,
+              [
+                uuidV7(),
+                c.tenantId,
+                record.id,
+                createInput.employee_id,
+                String(segment.leave_type_id ?? segment.leaveTypeId),
+                String(segment.date ?? segment.segment_date),
+                String(segment.duration_kind ?? segment.durationKind).toUpperCase(),
+                Number(segment.duration_days ?? segment.durationDays),
+                segment.hourly_start_time ?? segment.hourlyStartTime ?? null,
+                segment.hourly_end_time ?? segment.hourlyEndTime ?? null,
+                index + 1,
+              ],
+            );
+          }
+        }
         if (kind === 'employees') {
           await client.query(
             `INSERT INTO public.hr_employment_history(
@@ -1248,6 +1416,37 @@ export class HrService {
             { requireTransaction: true },
           );
         }
+        if (kind === 'promotionRecords') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: 'hr.promotion_record.created',
+              resourceType: 'hr_promotion_record',
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: { status: 'DRAFT', effectiveDate: String(record.effective_date) },
+            },
+            { requireTransaction: true },
+          );
+        }
+        if (kind === 'leaveTypes' || kind === 'leavePolicies') {
+          await this.audit.record(
+            {
+              tenantId: c.tenantId,
+              actorUserId: c.userId,
+              action: `hr.${meta.resource}.created`,
+              resourceType: `hr_${meta.resource}`,
+              resourceId: record.id,
+              outcome: 'success',
+              metadata: {
+                fields: fields.join(','),
+                isStandard: kind === 'leaveTypes' ? Boolean(record.is_standard) : false,
+              },
+            },
+            { requireTransaction: true },
+          );
+        }
         if (HR_ORGANIZATION_RESOURCE_KINDS.has(kind)) {
           await this.audit.record(
             {
@@ -1284,6 +1483,10 @@ export class HrService {
       kind === 'candidates' ||
       kind === 'applications' ||
       kind === 'candidateScreenings' ||
+      kind === 'leaveRequests' ||
+      kind === 'leaveTypes' ||
+      kind === 'leavePolicies' ||
+      kind === 'promotionRecords' ||
       HR_ORGANIZATION_RESOURCE_KINDS.has(kind) ||
       HR_CASE_RESOURCE_KINDS.has(kind)
         ? await this.tx.runInTransaction(createRecord)
@@ -1296,9 +1499,45 @@ export class HrService {
       : this.toHrRecord(record);
   }
 
+  private parseTimeMinutes(value: string): number {
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
+    if (!match) throw new ValidationError('Hourly leave time must use HH:mm format.');
+    return Number(match[1]) * 60 + Number(match[2]);
+  }
+
   private toHrRecord(row: Record<string, unknown>): HrRecord {
     if (typeof row.id !== 'string') throw new ValidationError('HR record is missing its identifier.');
     return { ...row, id: row.id };
+  }
+
+  private async validateActiveGradeAssignment(
+    client: PoolClient,
+    tenantId: string,
+    kind: string,
+    grade: unknown,
+  ): Promise<void> {
+    if (kind !== 'employees' && kind !== 'positions') return;
+    if (grade === undefined || grade === null || (typeof grade === 'string' && grade.trim() === '')) return;
+    if (typeof grade !== 'string') throw new ValidationError('Grade must reference an active HR grade.');
+    const normalized = grade.trim();
+    const result = await client.query(
+      `SELECT id
+         FROM public.hr_grades
+        WHERE tenant_id=$1
+          AND UPPER(code)=UPPER($2)
+          AND status='ACTIVE'
+        UNION
+       SELECT id
+         FROM public.hr_grades
+        WHERE tenant_id=$1
+          AND UPPER(name)=UPPER($2)
+          AND status='ACTIVE'
+        LIMIT 1`,
+      [tenantId, normalized],
+    );
+    if (!result.rows.length) {
+      throw new ValidationError('Grade must reference an active HR grade.');
+    }
   }
 
   private async validateDomainCreateWithClient(
@@ -1307,6 +1546,60 @@ export class HrService {
     kind: string,
     input: Record<string, unknown>,
   ): Promise<void> {
+    if (kind === 'leaveCalendarAssignments') {
+      const employee = await client.query(
+        'SELECT id,department_id,branch_id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
+        [input.employee_id, c.tenantId, c.branchId],
+      );
+      if (!employee.rowCount) throw new ValidationError('Calendar employee must belong to the current tenant and branch.');
+      const calendar = await client.query(
+        "SELECT id FROM public.hr_leave_calendar_definitions WHERE id=$1 AND tenant_id=$2 AND status='ACTIVE'",
+        [input.calendar_id, c.tenantId],
+      );
+      if (!calendar.rowCount) throw new ValidationError('Leave calendar must belong to the active tenant.');
+      const effectiveFrom = assertIsoDate(input.effective_from, 'Calendar effective from');
+      const effectiveTo = input.effective_to ? assertIsoDate(input.effective_to, 'Calendar effective to') : null;
+      assertDateOrder(effectiveFrom, effectiveTo, 'Leave calendar assignment');
+      const overlap = await client.query(
+        `SELECT id FROM public.hr_leave_calendar_assignments
+          WHERE tenant_id=$1 AND employee_id=$2 AND status='ACTIVE'
+            AND effective_from<=COALESCE($4::date,'infinity'::date)
+            AND COALESCE(effective_to,'infinity'::date)>=$3::date
+          LIMIT 1`,
+        [c.tenantId, input.employee_id, effectiveFrom, effectiveTo],
+      );
+      if (overlap.rowCount) throw new ValidationError('Employee already has an overlapping leave calendar assignment.');
+      return;
+    }
+
+    if (kind === 'promotionRecords') {
+      const employee = (
+        await client.query(
+          'SELECT id,position_id,joining_date FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
+          [input.employee_id, c.tenantId, c.branchId],
+        )
+      ).rows[0];
+      if (!employee) throw new ValidationError('Promotion employee must belong to the current tenant and branch.');
+      const position = (
+        await client.query(
+          `SELECT id,status FROM public.hr_positions
+            WHERE id=$1 AND tenant_id=$2 AND COALESCE(is_deleted,false)=false`,
+          [input.to_position_id, c.tenantId],
+        )
+      ).rows[0];
+      if (!position) throw new ValidationError('Target position must belong to the active tenant.');
+      if (String(position.status).toUpperCase() === 'CLOSED') {
+        throw new ValidationError('Closed positions cannot receive promotion proposals.');
+      }
+      if (String(input.effective_date) < String(employee.joining_date)) {
+        throw new ValidationError('Promotion effective date cannot be before the employee joining date.');
+      }
+      if (String(input.from_position_id) !== String(employee.position_id ?? '')) {
+        throw new ValidationError('Source position must match the employee current position.');
+      }
+      return;
+    }
+
     if (kind === 'employeeShifts') {
       await this.assertNoOverlappingShiftAssignment(
         client,
@@ -1319,15 +1612,284 @@ export class HrService {
       return;
     }
 
+    if (kind === 'leaveTypes') {
+      const standardCode =
+        typeof input.standard_code === 'string' && input.standard_code.trim()
+          ? input.standard_code.trim().toUpperCase()
+          : null;
+      if (standardCode) {
+        const standard = (
+          await client.query(
+            `SELECT code,name,paid,default_entitlement,default_accrual_method
+               FROM public.hr_leave_standard_catalog
+              WHERE code=$1 AND status='ACTIVE'`,
+            [standardCode],
+          )
+        ).rows[0];
+        if (!standard) throw new ValidationError('Unknown standard leave type.');
+        input.is_standard = true;
+        input.standard_code = standard.code;
+        input.code = input.code && String(input.code).trim() ? String(input.code).trim() : standard.code;
+        input.name = input.name && String(input.name).trim() ? String(input.name).trim() : standard.name;
+        input.paid = input.paid === undefined ? standard.paid : input.paid;
+        input.annual_entitlement =
+          input.annual_entitlement === undefined ? standard.default_entitlement : input.annual_entitlement;
+        input.accrual_method =
+          input.accrual_method === undefined ? standard.default_accrual_method : input.accrual_method;
+      } else {
+        input.is_standard = false;
+        input.standard_code = null;
+      }
+      input.entitlement_method =
+        input.entitlement_method === undefined
+          ? String(input.accrual_method).toUpperCase() === 'MONTHLY'
+            ? 'PERIODIC'
+            : 'FIXED'
+          : String(input.entitlement_method).toUpperCase();
+      input.status = input.status === undefined ? 'ACTIVE' : input.status;
+      input.allow_half_day = input.allow_half_day === undefined ? false : input.allow_half_day;
+      input.allow_hourly = input.allow_hourly === undefined ? false : input.allow_hourly;
+      input.insufficient_balance_mode =
+        input.insufficient_balance_mode === undefined ? 'REJECT' : String(input.insufficient_balance_mode).toUpperCase();
+      input.max_negative_balance =
+        input.max_negative_balance === undefined ? 0 : input.max_negative_balance;
+      input.carry_forward_mode =
+        input.carry_forward_mode === undefined ? 'NONE' : String(input.carry_forward_mode).toUpperCase();
+      input.encashment_mode =
+        input.encashment_mode === undefined ? 'NONE' : String(input.encashment_mode).toUpperCase();
+      return;
+    }
+
     if (kind === 'leaveRequests') {
       const emp = (
         await client.query(
-          'SELECT employment_status, joining_date FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND is_deleted=false',
+          'SELECT employment_status, joining_date, department_id, branch_id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND is_deleted=false',
           [input.employee_id, c.tenantId],
         )
       ).rows[0];
       if (!emp || !['ACTIVE', 'PROBATION'].includes(String(emp.employment_status))) {
         throw new ValidationError('Only active or probation employees can request leave.');
+      }
+      if (input.emergency_exception === true) {
+        if (!await this.authorization.hasPermission(c.tenantId, c.userId, 'hr.leave_emergency_exception.create')) {
+          throw new ForbiddenError('Permission denied for leave emergency exception.');
+        }
+        if (typeof input.emergency_exception_reason !== 'string' || !input.emergency_exception_reason.trim()) {
+          throw new ValidationError('Emergency leave exception reason is required.');
+        }
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.leave.emergency_exception.requested',
+            resourceType: 'hr_leave_request',
+            resourceId: null,
+            outcome: 'success',
+            metadata: { employeeId: String(input.employee_id) },
+          },
+          { requireTransaction: true },
+        );
+      }
+      const assignment = (
+        await client.query(
+          `SELECT c.weekly_off_days,c.optional_holiday_policy
+             FROM public.hr_leave_calendar_assignments a
+             JOIN public.hr_leave_calendar_definitions c ON c.id=a.calendar_id AND c.tenant_id=a.tenant_id
+            WHERE a.tenant_id=$1 AND a.employee_id=$2 AND a.status='ACTIVE'
+              AND a.effective_from<=COALESCE($3::date,$3::date)
+              AND (a.effective_to IS NULL OR a.effective_to>=COALESCE($3::date,$3::date))
+            ORDER BY a.effective_from DESC LIMIT 1`,
+          [c.tenantId, input.employee_id, input.start_date],
+        )
+      ).rows[0];
+      let weeklyOffDays = assignment?.weekly_off_days;
+      if (!weeklyOffDays) {
+        const scopedCalendar = (
+          await client.query(
+            `SELECT c.weekly_off_days,c.scope_type
+               FROM public.hr_leave_calendar_definitions c
+              WHERE c.tenant_id=$1
+                AND c.status='ACTIVE'
+                AND (c.effective_from IS NULL OR c.effective_from<=COALESCE($2::date,$2::date))
+                AND (c.effective_to IS NULL OR c.effective_to>=COALESCE($2::date,$2::date))
+                AND (
+                  (c.scope_type='DEPARTMENT' AND c.scope_id=$3)
+                  OR (c.scope_type='BRANCH' AND c.scope_id=$4)
+                  OR (c.scope_type='COMPANY' AND c.scope_id IS NULL)
+                )
+              ORDER BY CASE c.scope_type
+                         WHEN 'DEPARTMENT' THEN 1
+                         WHEN 'BRANCH' THEN 2
+                         WHEN 'COMPANY' THEN 3
+                       END,c.created_at DESC
+              LIMIT 1`,
+            [c.tenantId, input.start_date, emp.department_id, emp.branch_id],
+          )
+        ).rows[0];
+        weeklyOffDays = scopedCalendar?.weekly_off_days;
+      }
+      if (!weeklyOffDays) {
+        const shift = (
+          await client.query(
+            `SELECT s.weekly_off_days
+               FROM public.hr_employee_shifts es
+               JOIN public.hr_shifts s ON s.id=es.shift_id AND s.tenant_id=es.tenant_id
+              WHERE es.tenant_id=$1 AND es.employee_id=$2
+                AND es.effective_from<=COALESCE($3::date,$3::date)
+                AND (es.effective_to IS NULL OR es.effective_to>=COALESCE($3::date,$3::date))
+              ORDER BY es.effective_from DESC LIMIT 1`,
+            [c.tenantId, input.employee_id, input.start_date],
+          )
+        ).rows[0];
+        weeklyOffDays = shift?.weekly_off_days;
+      }
+      const holidays = (
+        await client.query(
+          `SELECT h.holiday_date::text AS holiday_date
+             FROM public.hr_holidays h
+            WHERE h.tenant_id=$1
+              AND h.holiday_date BETWEEN $2::date AND $3::date
+              AND (h.branch_id IS NULL OR h.branch_id=$4)
+              AND COALESCE(h.optional_holiday,false)=false
+           UNION
+           SELECT ch.holiday_date::text AS holiday_date
+             FROM public.hr_leave_calendar_holidays ch
+             JOIN public.hr_leave_calendar_assignments ca
+               ON ca.calendar_id=ch.calendar_id AND ca.tenant_id=ch.tenant_id
+            WHERE ch.tenant_id=$1
+              AND ca.employee_id=$5
+              AND ch.holiday_date BETWEEN $2::date AND $3::date
+              AND ch.holiday_type IN ('PUBLIC','RESTRICTED')`,
+          [c.tenantId, input.start_date, input.end_date, c.branchId, input.employee_id],
+        )
+      ).rows;
+      input.days = deriveWorkingLeaveDays(
+        input.start_date,
+        input.end_date,
+        weeklyOffDays,
+        holidays.map((row) => row.holiday_date),
+      );
+      const durationKind = String(input.duration_kind ?? 'FULL_DAY').toUpperCase();
+      if (durationKind === 'FIRST_HALF' || durationKind === 'SECOND_HALF') {
+        if (input.start_date !== input.end_date) {
+          throw new ValidationError('Half-day leave must use the same start and end date.');
+        }
+        const leaveType = (
+          await client.query(
+            'SELECT allow_half_day FROM public.hr_leave_types WHERE id=$1 AND tenant_id=$2',
+            [input.leave_type_id, c.tenantId],
+          )
+        ).rows[0];
+        if (leaveType?.allow_half_day !== true) {
+          throw new ValidationError('Half-day leave is not enabled for this leave type.');
+        }
+        input.days = 0.5;
+      } else if (durationKind === 'HOURLY') {
+        if (!input.hourly_start_time || !input.hourly_end_time) {
+          throw new ValidationError('Hourly leave requires start and end times.');
+        }
+        if (input.start_date !== input.end_date) {
+          throw new ValidationError('Hourly leave must use the same start and end date.');
+        }
+        const startMinutes = this.parseTimeMinutes(String(input.hourly_start_time));
+        const endMinutes = this.parseTimeMinutes(String(input.hourly_end_time));
+        if (endMinutes <= startMinutes) {
+          throw new ValidationError('Hourly leave end time must be after start time.');
+        }
+        const leaveType = (
+          await client.query(
+            'SELECT allow_hourly FROM public.hr_leave_types WHERE id=$1 AND tenant_id=$2',
+            [input.leave_type_id, c.tenantId],
+          )
+        ).rows[0];
+        if (leaveType?.allow_hourly !== true) {
+          throw new ValidationError('Hourly leave is not enabled for this leave type.');
+        }
+        input.days = Number(((endMinutes - startMinutes) / 60 / 8).toFixed(2));
+      } else if (durationKind === 'MIXED') {
+        if (!Array.isArray(input.mixed_leave_segments) || input.mixed_leave_segments.length === 0) {
+          throw new ValidationError('Mixed leave requires explicit leave-type segments.');
+        }
+        let segmentTotal = 0;
+        const segmentTypeIds: string[] = [];
+        for (const rawSegment of input.mixed_leave_segments) {
+          if (!rawSegment || typeof rawSegment !== 'object') {
+            throw new ValidationError('Mixed leave segments must be complete objects.');
+          }
+          const segment = rawSegment as Record<string, unknown>;
+          const leaveTypeId = String(segment.leave_type_id ?? segment.leaveTypeId ?? '');
+          const segmentDate = assertIsoDate(
+            segment.date ?? segment.segment_date,
+            'Mixed leave segment date',
+          );
+          const segmentKind = String(segment.duration_kind ?? segment.durationKind ?? '').toUpperCase();
+          if (!isUuid(leaveTypeId)) throw new ValidationError('Mixed leave segment has an invalid leave type.');
+          if (segmentDate < String(input.start_date) || segmentDate > String(input.end_date)) {
+            throw new ValidationError('Mixed leave segment date is outside the leave request.');
+          }
+          if (!['FULL_DAY','FIRST_HALF','SECOND_HALF','HOURLY'].includes(segmentKind)) {
+            throw new ValidationError('Mixed leave segment has an invalid duration kind.');
+          }
+          const duration = Number(segment.duration_days ?? segment.durationDays);
+          if (!Number.isFinite(duration) || duration <= 0) {
+            throw new ValidationError('Mixed leave segment duration must be positive.');
+          }
+          if (segmentKind === 'FULL_DAY' && duration !== 1) {
+            throw new ValidationError('Full-day mixed leave segment duration must be 1.');
+          }
+          if ((segmentKind === 'FIRST_HALF' || segmentKind === 'SECOND_HALF') && duration !== 0.5) {
+            throw new ValidationError('Half-day mixed leave segment duration must be 0.5.');
+          }
+          if (segmentKind === 'HOURLY') {
+            const from = String(segment.hourly_start_time ?? segment.hourlyStartTime ?? '');
+            const to = String(segment.hourly_end_time ?? segment.hourlyEndTime ?? '');
+            if (!from || !to || to <= from) {
+              throw new ValidationError('Hourly mixed leave segment requires a valid time range.');
+            }
+            const fromMinutes = this.parseTimeMinutes(from);
+            const toMinutes = this.parseTimeMinutes(to);
+            if (toMinutes <= fromMinutes) {
+              throw new ValidationError('Hourly mixed leave segment end time must be after start time.');
+            }
+          }
+          const leaveType = (
+            await client.query(
+              'SELECT id,status,allow_half_day,allow_hourly FROM public.hr_leave_types WHERE tenant_id=$1 AND id=$2',
+              [c.tenantId, leaveTypeId],
+            )
+          ).rows[0];
+          if (!leaveType || leaveType.status !== 'ACTIVE') {
+            throw new ValidationError('Mixed leave segment type must belong to the tenant and be active.');
+          }
+          if (segmentKind === 'FIRST_HALF' || segmentKind === 'SECOND_HALF') {
+            if (leaveType.allow_half_day !== true) {
+              throw new ValidationError('Half-day leave is not enabled for one mixed leave segment.');
+            }
+          }
+          if (segmentKind === 'HOURLY' && leaveType.allow_hourly !== true) {
+            throw new ValidationError('Hourly leave is not enabled for one mixed leave segment.');
+          }
+          await this.validateLeaveSegmentCalendarWithClient(client, c, String(input.employee_id), segmentDate);
+          await this.validateLeaveEligibilityWithClient(
+            client,
+            c.tenantId,
+            {
+              employee_id: input.employee_id,
+              leave_type_id: leaveTypeId,
+              start_date: segmentDate,
+              end_date: segmentDate,
+              days: duration,
+            },
+            emp.joining_date,
+          );
+          segmentTotal += duration;
+          segmentTypeIds.push(leaveTypeId);
+        }
+        input.days = segmentTotal;
+        if (Number(segmentTotal.toFixed(2)) !== Number(Number(input.days).toFixed(2))) {
+          throw new ValidationError('Mixed leave segment durations must reconcile with the requested absence duration.');
+        }
+        input.mixed_leave_types = JSON.stringify([...new Set(segmentTypeIds)]);
       }
       const overlap = await client.query(
         `SELECT id FROM public.hr_leave_requests
@@ -1492,6 +2054,94 @@ export class HrService {
     }
   }
 
+  private async validateLeaveSegmentCalendarWithClient(
+    client: PoolClient,
+    c: HrContext,
+    employeeId: string,
+    segmentDate: string,
+  ): Promise<void> {
+    const employee = (
+      await client.query(
+        'SELECT department_id,branch_id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2',
+        [employeeId, c.tenantId],
+      )
+    ).rows[0];
+    if (!employee) throw new ValidationError('Mixed leave segment employee was not found.');
+
+    const assignment = (
+      await client.query(
+        `SELECT c.weekly_off_days
+           FROM public.hr_leave_calendar_assignments a
+           JOIN public.hr_leave_calendar_definitions c ON c.id=a.calendar_id AND c.tenant_id=a.tenant_id
+          WHERE a.tenant_id=$1 AND a.employee_id=$2 AND a.status='ACTIVE'
+            AND a.effective_from<=COALESCE($3::date,$3::date)
+            AND (a.effective_to IS NULL OR a.effective_to>=COALESCE($3::date,$3::date))
+          ORDER BY a.effective_from DESC LIMIT 1`,
+        [c.tenantId, employeeId, segmentDate],
+      )
+    ).rows[0];
+    let weeklyOffDays = assignment?.weekly_off_days;
+    if (!weeklyOffDays) {
+      const scoped = (
+        await client.query(
+          `SELECT c.weekly_off_days
+             FROM public.hr_leave_calendar_definitions c
+            WHERE c.tenant_id=$1 AND c.status='ACTIVE'
+              AND (c.effective_from IS NULL OR c.effective_from<=COALESCE($2::date,$2::date))
+              AND (c.effective_to IS NULL OR c.effective_to>=COALESCE($2::date,$2::date))
+              AND (
+                (c.scope_type='DEPARTMENT' AND c.scope_id=$3)
+                OR (c.scope_type='BRANCH' AND c.scope_id=$4)
+                OR (c.scope_type='COMPANY' AND c.scope_id IS NULL)
+              )
+            ORDER BY CASE c.scope_type WHEN 'DEPARTMENT' THEN 1 WHEN 'BRANCH' THEN 2 WHEN 'COMPANY' THEN 3 END
+            LIMIT 1`,
+          [c.tenantId, segmentDate, employee.department_id, employee.branch_id ?? c.branchId],
+        )
+      ).rows[0];
+      weeklyOffDays = scoped?.weekly_off_days;
+    }
+    if (!weeklyOffDays) {
+      const shift = (
+        await client.query(
+          `SELECT s.weekly_off_days
+             FROM public.hr_employee_shifts es
+             JOIN public.hr_shifts s ON s.id=es.shift_id AND s.tenant_id=es.tenant_id
+            WHERE es.tenant_id=$1 AND es.employee_id=$2
+              AND es.effective_from<=COALESCE($3::date,$3::date)
+              AND (es.effective_to IS NULL OR es.effective_to>=COALESCE($3::date,$3::date))
+            ORDER BY es.effective_from DESC LIMIT 1`,
+          [c.tenantId, employeeId, segmentDate],
+        )
+      ).rows[0];
+      weeklyOffDays = shift?.weekly_off_days;
+    }
+    const weekday = new Date(`${segmentDate}T00:00:00Z`).getUTCDay();
+    if (Array.isArray(weeklyOffDays) && weeklyOffDays.includes(weekday)) {
+      throw new ValidationError('Mixed leave segment falls on a configured weekly off.');
+    }
+    const holiday = (
+      await client.query(
+        `SELECT 1
+           FROM public.hr_holidays h
+          WHERE h.tenant_id=$1 AND h.holiday_date=$2::date
+            AND COALESCE(h.optional_holiday,false)=false
+            AND (h.branch_id IS NULL OR h.branch_id=$3)
+         UNION ALL
+         SELECT 1
+           FROM public.hr_leave_calendar_holidays ch
+           JOIN public.hr_leave_calendar_assignments ca
+             ON ca.calendar_id=ch.calendar_id AND ca.tenant_id=ch.tenant_id
+          WHERE ch.tenant_id=$1 AND ca.employee_id=$4
+            AND ch.holiday_date=$2::date
+            AND ch.holiday_type IN ('PUBLIC','RESTRICTED')
+         LIMIT 1`,
+        [c.tenantId, segmentDate, c.branchId, employeeId],
+      )
+    ).rows[0];
+    if (holiday) throw new ValidationError('Mixed leave segment falls on a configured holiday.');
+  }
+
   private async validateLeaveEligibilityWithClient(
     client: PoolClient,
     tenantId: string,
@@ -1508,6 +2158,34 @@ export class HrService {
         [tenantId, input.leave_type_id],
       )
     ).rows[0];
+    const leaveType = (
+      await client.query(
+        `SELECT advance_notice_days,min_duration_days,max_duration_days,
+                insufficient_balance_mode,max_negative_balance,lwp_leave_type_id
+           FROM public.hr_leave_types
+          WHERE tenant_id=$1 AND id=$2`,
+        [tenantId, input.leave_type_id],
+      )
+    ).rows[0];
+    if (leaveType) {
+      const advanceNotice = Number(leaveType.advance_notice_days ?? 0);
+      if (advanceNotice > 0) {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const noticeDays =
+          (new Date(`${startDate}T00:00:00Z`).getTime() -
+            new Date(`${todayIso}T00:00:00Z`).getTime()) /
+          86400000;
+        if (noticeDays < advanceNotice) {
+          throw new ValidationError(`Leave application requires at least ${advanceNotice} days advance notice.`);
+        }
+      }
+      if (leaveType.min_duration_days !== null && days < Number(leaveType.min_duration_days)) {
+        throw new ValidationError('Leave request is shorter than the policy minimum duration.');
+      }
+      if (leaveType.max_duration_days !== null && days > Number(leaveType.max_duration_days)) {
+        throw new ValidationError('Leave request exceeds the policy maximum duration.');
+      }
+    }
     if (policy) {
       if (policy.allow_half_day === false && days % 1 !== 0) {
         throw new ValidationError('Half-day leave is not allowed by the configured leave policy.');
@@ -1527,6 +2205,56 @@ export class HrService {
           throw new ValidationError('Employee does not meet minimum service days for this leave policy.');
         }
       }
+      let restrictions: Record<string, unknown> = {};
+      if (policy.restriction_config && typeof policy.restriction_config === 'object') {
+        restrictions = policy.restriction_config as Record<string, unknown>;
+      }
+      if (
+        policy.minimum_staffing_config &&
+        typeof policy.minimum_staffing_config === 'object' &&
+        Object.keys(policy.minimum_staffing_config as Record<string, unknown>).length > 0
+      ) {
+        throw new ValidationError(
+          'Minimum-staffing leave enforcement is not configured by an approved staffing policy.',
+        );
+      }
+      const blackoutPeriods = Array.isArray(restrictions.blackoutPeriods)
+        ? (restrictions.blackoutPeriods as unknown[])
+        : [];
+      for (const period of blackoutPeriods) {
+        if (!period || typeof period !== 'object') continue;
+        const range = period as Record<string, unknown>;
+        const from = typeof range.start === 'string' ? range.start : null;
+        const to = typeof range.end === 'string' ? range.end : null;
+        if (from && to && String(input.start_date) <= to && String(input.end_date) >= from) {
+          throw new ValidationError('Leave request overlaps a configured blackout period.');
+        }
+      }
+      const maxOnLeave = Number(restrictions.maxEmployeesOnLeave ?? 0);
+      if (Number.isInteger(maxOnLeave) && maxOnLeave > 0) {
+        const employee = (
+          await client.query(
+            'SELECT department_id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2',
+            [input.employee_id, tenantId],
+          )
+        ).rows[0];
+        if (employee?.department_id) {
+          const concurrent = (
+            await client.query(
+              `SELECT COUNT(DISTINCT r.employee_id)::int AS employee_count
+                 FROM public.hr_leave_requests r
+                 JOIN public.hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id
+                WHERE r.tenant_id=$1 AND e.department_id=$2
+                  AND r.status IN ('PENDING','SUBMITTED','APPROVED')
+                  AND r.start_date <= $4 AND r.end_date >= $3`,
+              [tenantId, employee.department_id, input.start_date, input.end_date],
+            )
+          ).rows[0];
+          if (Number(concurrent?.employee_count ?? 0) >= maxOnLeave) {
+            throw new ValidationError('Leave request exceeds the configured concurrent employee limit.');
+          }
+        }
+      }
     }
     const year = Number(startDate.slice(0, 4));
     const bal = (
@@ -1535,11 +2263,21 @@ export class HrService {
         [tenantId, input.employee_id, input.leave_type_id, year],
       )
     ).rows[0];
-    if (bal && !policy?.allow_negative_balance) {
+    if (bal) {
       const available =
         Number(bal.opening) + Number(bal.accrued) + Number(bal.adjusted) - Number(bal.used) - Number(bal.encashed);
-      if (available < days) {
+      const insuffMode = String(leaveType?.insufficient_balance_mode ?? 'REJECT').toUpperCase();
+      if (insuffMode === 'REJECT' && available < days) {
         throw new ValidationError('Insufficient leave balance.');
+      }
+      if (insuffMode === 'NEGATIVE') {
+        const maxNegative = Number(leaveType?.max_negative_balance ?? 0);
+        if (available - days < -maxNegative) {
+          throw new ValidationError('Leave request exceeds the configured negative balance limit.');
+        }
+      }
+      if (insuffMode === 'LWP' && available < days && !leaveType?.lwp_leave_type_id) {
+        throw new ValidationError('LWP conversion is configured but no LWP leave type is available.');
       }
     }
   }
@@ -1585,6 +2323,7 @@ export class HrService {
     const updateRecord = async () =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
         await validateHrParentReferences(client, c.tenantId, c.branchId, meta, input, id);
+        await this.validateActiveGradeAssignment(client, c.tenantId, kind, input.grade);
         const selectParams: unknown[] = [id, c.tenantId];
         let selectWhere = 't.id = $1 AND t.tenant_id = $2';
         if (requiresBranchContext(meta.scope)) {
@@ -2260,6 +2999,7 @@ export class HrService {
     }
     return this.tx.runInTransaction(async () => {
       const record = await this.loadRecord(c, kind, id);
+      let leaveApprovalRequired = false;
       if (ownEmployeeOnly) {
         const linkedEmployeeId = await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
           this.ownEmployeeId(c, client),
@@ -2303,6 +3043,28 @@ export class HrService {
           throw new ValidationError('The recruitment requisition must be approved before opening approval.');
         }
       }
+      if (kind === 'leaveRequests') {
+        const policy = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+          const row = (
+            await client.query(
+              `SELECT approval_required,auto_approve
+                 FROM public.hr_leave_policies
+                WHERE tenant_id=$1 AND leave_type_id=$2 AND status='ACTIVE'
+                ORDER BY effective_from DESC NULLS LAST, created_at DESC LIMIT 1`,
+              [c.tenantId, record.leave_type_id],
+            )
+          ).rows[0];
+          return row as { approval_required: boolean; auto_approve: boolean } | undefined;
+        });
+        leaveApprovalRequired = policy?.approval_required === true;
+        if (policy?.auto_approve || policy?.approval_required === false) {
+          await this.applyWorkflowDecision(c, 'HR_LEAVE_REQUEST', id, 'APPROVED', expectedVersion);
+          return {
+            record: await this.loadRecord(c, kind, id),
+            result: { status: 'APPROVED' },
+          };
+        }
+      }
       const instances = await workflow.listInstances(c as any, workflowType, id);
       const activeInstance = instances.find(
         (instance): instance is { status: 'RUNNING' } =>
@@ -2337,7 +3099,9 @@ export class HrService {
         id,
         expectedVersion,
         operationKey,
-        kind === 'requisitions' || kind === 'jobOpenings' ? { requireActiveDefinition: true } : undefined,
+        kind === 'requisitions' || kind === 'jobOpenings' || (kind === 'leaveRequests' && leaveApprovalRequired)
+          ? { requireActiveDefinition: true }
+          : undefined,
       );
       if (result.status !== 'APPROVED') {
         await withTenantContext(this.pool, this.tenantKey, c.tenantId, (client) =>
@@ -2556,14 +3320,165 @@ export class HrService {
     });
   }
 
+  private async consumeMixedLeaveSegmentsWithClient(
+    client: PoolClient,
+    c: HrContext,
+    req: Record<string, unknown>,
+  ): Promise<void> {
+    const segments = (
+      await client.query(
+        `SELECT * FROM public.hr_leave_request_segments
+          WHERE tenant_id=$1 AND leave_request_id=$2
+          ORDER BY ordinal FOR UPDATE`,
+        [c.tenantId, String(req.id ?? '')],
+      )
+    ).rows;
+    if (segments.length === 0) throw new ValidationError('Mixed leave request has no segment allocations.');
+
+    for (const segment of segments) {
+      if (String(segment.status) === 'CONSUMED') continue;
+      if (String(segment.status) === 'RESTORED') continue;
+      if (String(segment.status) !== 'PENDING') {
+        throw new ValidationError('Mixed leave segment has an invalid consumption state.');
+      }
+      const segmentDate =
+        segment.segment_date instanceof Date
+          ? segment.segment_date.toISOString().slice(0, 10)
+          : String(segment.segment_date).slice(0, 10);
+      const year = new Date(`${segmentDate}T00:00:00Z`).getUTCFullYear();
+      const balance = (
+        await client.query(
+          'SELECT * FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4 FOR UPDATE',
+          [c.tenantId, segment.employee_id, segment.leave_type_id, year],
+        )
+      ).rows[0];
+      if (!balance) throw new ValidationError('Leave balance is not initialized for a mixed segment.');
+      const leaveType = (
+        await client.query(
+          'SELECT insufficient_balance_mode,max_negative_balance,lwp_leave_type_id FROM public.hr_leave_types WHERE tenant_id=$1 AND id=$2',
+          [c.tenantId, segment.leave_type_id],
+        )
+      ).rows[0];
+      const requestedDays = Number(segment.duration_days);
+      const available =
+        Number(balance.opening) + Number(balance.accrued) + Number(balance.adjusted) -
+        Number(balance.used) - Number(balance.encashed);
+      const insufficientMode = String(leaveType?.insufficient_balance_mode ?? 'REJECT').toUpperCase();
+
+      if (available >= requestedDays) {
+        await client.query(
+          'UPDATE public.hr_leave_balances SET used=used+$1,paid_used=paid_used+$1 WHERE id=$2',
+          [requestedDays, balance.id],
+        );
+        await client.query(
+          `INSERT INTO public.hr_leave_transactions
+            (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+           VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'PAID',$8)`,
+          [uuidV7(),c.tenantId,segment.employee_id,segment.leave_type_id,year,requestedDays,segment.id,c.userId],
+        );
+      } else if (insufficientMode === 'NEGATIVE') {
+        const paidDays = Math.max(0, available);
+        const negativeDays = requestedDays - paidDays;
+        const existingNegative = Number(balance.negative_balance ?? 0);
+        const maxNegative = Number(leaveType?.max_negative_balance ?? 0);
+        if (existingNegative + negativeDays > maxNegative) {
+          throw new ValidationError('Negative leave balance exceeds the configured limit for a mixed segment.');
+        }
+        await client.query(
+          `UPDATE public.hr_leave_balances
+              SET used=used+$1,paid_used=paid_used+$2,negative_balance=negative_balance+$3
+            WHERE id=$4`,
+          [requestedDays, paidDays, negativeDays, balance.id],
+        );
+        if (paidDays > 0) {
+          await client.query(
+            `INSERT INTO public.hr_leave_transactions
+              (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+             VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'PAID',$8)`,
+            [uuidV7(),c.tenantId,segment.employee_id,segment.leave_type_id,year,paidDays,segment.id,c.userId],
+          );
+        }
+        await client.query(
+          `INSERT INTO public.hr_leave_transactions
+            (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+           VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'NEGATIVE',$8)`,
+          [uuidV7(),c.tenantId,segment.employee_id,segment.leave_type_id,year,negativeDays,segment.id,c.userId],
+        );
+      } else if (insufficientMode === 'LWP' && leaveType?.lwp_leave_type_id) {
+        const paidDays = Math.max(0, available);
+        const unpaidDays = requestedDays - paidDays;
+        await client.query(
+          `UPDATE public.hr_leave_balances
+              SET used=used+$1,paid_used=paid_used+$2,unpaid_used=unpaid_used+$3
+            WHERE id=$4`,
+          [requestedDays, paidDays, unpaidDays, balance.id],
+        );
+        if (paidDays > 0) {
+          await client.query(
+            `INSERT INTO public.hr_leave_transactions
+              (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+             VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'PAID',$8)`,
+            [uuidV7(),c.tenantId,segment.employee_id,segment.leave_type_id,year,paidDays,segment.id,c.userId],
+          );
+        }
+        await client.query(
+          `INSERT INTO public.hr_leave_transactions
+            (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+           VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'UNPAID',$8)`,
+          [uuidV7(),c.tenantId,segment.employee_id,leaveType.lwp_leave_type_id,year,unpaidDays,segment.id,c.userId],
+        );
+      } else {
+        throw new ValidationError('Insufficient leave balance for a mixed leave segment.');
+      }
+      await client.query(
+        `UPDATE public.hr_leave_request_segments
+           SET status='CONSUMED',updated_at=NOW()
+         WHERE id=$1 AND tenant_id=$2 AND status='PENDING'`,
+        [segment.id, c.tenantId],
+      );
+    }
+  }
+
   private async consumeLeaveWithClient(client: PoolClient, c: HrContext, id: string) {
     const req = (
       await client.query(
-        'SELECT employee_id,leave_type_id,days,EXTRACT(YEAR FROM start_date)::int AS leave_year FROM public.hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
+        'SELECT id,employee_id,leave_type_id,days,is_mixed,EXTRACT(YEAR FROM start_date)::int AS leave_year FROM public.hr_leave_requests WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
         [id, c.tenantId],
       )
     ).rows[0];
     if (!req) throw new NotFoundError('Leave request not found.');
+    if (req.is_mixed) {
+      await this.consumeMixedLeaveSegmentsWithClient(client, c, req);
+      return;
+    }
+    const policy = (
+      await client.query(
+        `SELECT allow_cancellation_pending,allow_cancellation_approved,cancellation_deadline_days
+           FROM public.hr_leave_policies
+          WHERE tenant_id=$1 AND leave_type_id=$2 AND status='ACTIVE'
+          ORDER BY effective_from DESC NULLS LAST,created_at DESC LIMIT 1`,
+        [c.tenantId, req.leave_type_id],
+      )
+    ).rows[0];
+    if (
+      ['PENDING', 'SUBMITTED'].includes(String(req.status)) &&
+      policy?.allow_cancellation_pending === false
+    ) {
+      throw new ValidationError('Pending leave cancellation is disabled by policy.');
+    }
+    if (String(req.status) === 'APPROVED') {
+      if (policy?.allow_cancellation_approved !== true) {
+        throw new ValidationError('Approved leave cancellation is disabled by policy.');
+      }
+      const deadlineDays = Number(policy.cancellation_deadline_days ?? 0);
+      if (deadlineDays > 0) {
+        const start = new Date(`${String(req.start_date).slice(0, 10)}T00:00:00Z`);
+        const deadline = start.getTime() - deadlineDays * 86400000;
+        if (Date.now() > deadline) {
+          throw new ValidationError('Leave cancellation deadline has passed.');
+        }
+      }
+    }
     const balance = (
       await client.query(
         'SELECT * FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4 FOR UPDATE',
@@ -2571,17 +3486,172 @@ export class HrService {
       )
     ).rows[0];
     if (!balance) throw new ValidationError('Leave balance is not initialized.');
+    const leaveType = (
+      await client.query(
+        `SELECT insufficient_balance_mode,max_negative_balance,lwp_leave_type_id
+           FROM public.hr_leave_types
+          WHERE tenant_id=$1 AND id=$2`,
+        [c.tenantId, req.leave_type_id],
+      )
+    ).rows[0];
+    const insufficientMode =
+      String(leaveType?.insufficient_balance_mode ?? 'REJECT').toUpperCase();
     const available =
       Number(balance.opening) +
       Number(balance.accrued) +
       Number(balance.adjusted) -
       Number(balance.used) -
       Number(balance.encashed);
-    if (available < Number(req.days)) throw new ValidationError('Insufficient leave balance.');
-    await client.query('UPDATE public.hr_leave_balances SET used=used+$1 WHERE id=$2', [req.days, balance.id]);
-    await client.query(
-      "INSERT INTO public.hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,created_by) VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,$8)",
-      [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, req.leave_year, req.days, id, c.userId],
+    const requestedDays = Number(req.days);
+    if (available >= requestedDays) {
+      await client.query(
+        'UPDATE public.hr_leave_balances SET used=used+$1,paid_used=paid_used+$1 WHERE id=$2',
+        [requestedDays, balance.id],
+      );
+      await client.query(
+        `INSERT INTO public.hr_leave_transactions
+          (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+         VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'PAID',$8)`,
+        [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, req.leave_year, requestedDays, id, c.userId],
+      );
+      return;
+    }
+    if (insufficientMode === 'NEGATIVE') {
+      const paidDays = Math.max(0, available);
+      const negativeDays = requestedDays - paidDays;
+      const maxNegative = Number(leaveType?.max_negative_balance ?? 0);
+      const existingNegative = Number(balance.negative_balance ?? 0);
+      if (negativeDays <= 0 || existingNegative + negativeDays > maxNegative) {
+        throw new ValidationError('Negative leave balance exceeds the configured limit.');
+      }
+      await client.query(
+        `UPDATE public.hr_leave_balances
+            SET used=used+$1,
+                paid_used=paid_used+$2,
+                negative_balance=negative_balance+$3
+          WHERE id=$4`,
+        [requestedDays, paidDays, negativeDays, balance.id],
+      );
+      if (paidDays > 0) {
+        await client.query(
+          `INSERT INTO public.hr_leave_transactions
+            (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+           VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'PAID',$8)`,
+          [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, req.leave_year, paidDays, id, c.userId],
+        );
+      }
+      await client.query(
+        `INSERT INTO public.hr_leave_transactions
+          (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+         VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'NEGATIVE',$8)`,
+        [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, req.leave_year, negativeDays, id, c.userId],
+      );
+      return;
+    }
+    if (insufficientMode === 'LWP' && leaveType?.lwp_leave_type_id) {
+      const paidDays = Math.max(0, available);
+      const unpaidDays = requestedDays - paidDays;
+      await client.query(
+        `UPDATE public.hr_leave_balances
+            SET used=used+$1,
+                paid_used=paid_used+$2,
+                unpaid_used=unpaid_used+$3
+          WHERE id=$4`,
+        [requestedDays, paidDays, unpaidDays, balance.id],
+      );
+      if (paidDays > 0) {
+        await client.query(
+          `INSERT INTO public.hr_leave_transactions
+            (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+           VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'PAID',$8)`,
+          [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, req.leave_year, paidDays, id, c.userId],
+        );
+      }
+      await client.query(
+        `INSERT INTO public.hr_leave_transactions
+          (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,created_by)
+         VALUES($1,$2,$3,$4,$5,'USAGE',$6,$7,'UNPAID',$8)`,
+        [uuidV7(), c.tenantId, req.employee_id, leaveType.lwp_leave_type_id, req.leave_year, unpaidDays, id, c.userId],
+      );
+      return;
+    }
+    throw new ValidationError('Insufficient leave balance.');
+  }
+
+  async listLeaveStandardCatalog(c: HrContext) {
+    await this.auth(c, 'leave_type', 'read', false);
+    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT code,name,category,paid,default_entitlement,default_accrual_method,status
+           FROM public.hr_leave_standard_catalog
+          WHERE status='ACTIVE'
+          ORDER BY name`,
+      );
+      return result.rows;
+    });
+  }
+
+  async setLeaveEntitlementOverride(
+    c: HrContext,
+    employeeId: string,
+    leaveTypeId: string,
+    entitlementDays: number,
+    effectiveFrom: string,
+    effectiveTo: string | undefined,
+    reason: string,
+  ) {
+    await this.auth(c, 'leave_balance', 'create', true);
+    if (!isUuid(employeeId) || !isUuid(leaveTypeId)) {
+      throw new ValidationError('Valid employee and leave type are required.');
+    }
+    if (!Number.isFinite(entitlementDays) || entitlementDays < 0) {
+      throw new ValidationError('Entitlement days must be a non-negative finite number.');
+    }
+    const from = assertIsoDate(effectiveFrom, 'Entitlement effective from');
+    const to = effectiveTo ? assertIsoDate(effectiveTo, 'Entitlement effective to') : null;
+    assertDateOrder(from, to, 'Leave entitlement effective dates');
+    const normalizedReason = assertNonEmptyText(reason, 'Entitlement reason');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const employee = await client.query(
+          'SELECT id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
+          [employeeId, c.tenantId, c.branchId],
+        );
+        if (!employee.rowCount) throw new NotFoundError('Employee not found in current branch.');
+        const leaveType = await client.query(
+          "SELECT id FROM public.hr_leave_types WHERE id=$1 AND tenant_id=$2 AND status='ACTIVE'",
+          [leaveTypeId, c.tenantId],
+        );
+        if (!leaveType.rowCount) throw new NotFoundError('Leave type not found.');
+        const row = (
+          await client.query(
+            `INSERT INTO public.hr_leave_entitlement_overrides
+              (id,tenant_id,employee_id,leave_type_id,entitlement_days,effective_from,effective_to,reason,status,created_by)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,'ACTIVE',$9)
+             ON CONFLICT (tenant_id,employee_id,leave_type_id,effective_from)
+             WHERE status='ACTIVE'
+             DO UPDATE SET entitlement_days=EXCLUDED.entitlement_days,
+                           effective_to=EXCLUDED.effective_to,
+                           reason=EXCLUDED.reason,
+                           updated_at=NOW()
+             RETURNING *`,
+            [uuidV7(), c.tenantId, employeeId, leaveTypeId, entitlementDays, from, to, normalizedReason, c.userId],
+          )
+        ).rows[0];
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.leave_entitlement.override_set',
+            resourceType: 'hr_leave_entitlement_override',
+            resourceId: row.id,
+            outcome: 'success',
+            metadata: { employeeId, leaveTypeId, effectiveFrom: from },
+          },
+          { requireTransaction: true },
+        );
+        return row;
+      }),
     );
   }
 
@@ -2592,13 +3662,18 @@ export class HrService {
     }
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const employee = await client.query(
-        'SELECT id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
+        'SELECT id,joining_date,exit_date FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
         [employeeId, c.tenantId, c.branchId],
       );
       if (!employee.rowCount) throw new NotFoundError('Employee not found in current branch.');
+      const employeeRow = employee.rows[0] as { id: string; joining_date: unknown; exit_date: unknown };
       const types = (
         await client.query(
-          "SELECT id,annual_entitlement,accrual_method FROM public.hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'",
+          `SELECT id,annual_entitlement,accrual_method,entitlement_method,
+                  periodic_accrual_days,leave_year_start_month,leave_year_start_day,
+                  pro_rata_joining_method,pro_rata_leaving_method,pro_rata_rounding
+             FROM public.hr_leave_types
+            WHERE tenant_id=$1 AND status='ACTIVE'`,
           [c.tenantId],
         )
       ).rows;
@@ -2614,7 +3689,38 @@ export class HrService {
           result.push(existing);
           continue;
         }
-        const accrued = String(type.accrual_method).toUpperCase() === 'ANNUAL' ? Number(type.annual_entitlement) : 0;
+        const override = (
+          await client.query(
+            `SELECT entitlement_days
+               FROM public.hr_leave_entitlement_overrides
+              WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3
+                AND status='ACTIVE'
+                AND effective_from <= $4
+                AND (effective_to IS NULL OR effective_to >= $5)
+              ORDER BY effective_from DESC LIMIT 1`,
+            [
+              c.tenantId,
+              employeeId,
+              type.id,
+              `${year}-${String(type.leave_year_start_month ?? 1).padStart(2, '0')}-${String(type.leave_year_start_day ?? 1).padStart(2, '0')}`,
+              `${year}-12-31`,
+            ],
+          )
+        ).rows[0];
+        const accrued = deriveLeaveEntitlement({
+          year,
+          entitlementMethod: type.entitlement_method,
+          annualEntitlement: type.annual_entitlement,
+          periodicAccrualDays: type.periodic_accrual_days,
+          employeeOverride: override?.entitlement_days,
+          joiningDate: employeeRow.joining_date,
+          leavingDate: employeeRow.exit_date,
+          leaveYearStartMonth: type.leave_year_start_month,
+          leaveYearStartDay: type.leave_year_start_day,
+          joiningProrataMethod: type.pro_rata_joining_method,
+          leavingProrataMethod: type.pro_rata_leaving_method,
+          rounding: type.pro_rata_rounding,
+        });
         const row = (
           await client.query(
             'INSERT INTO public.hr_leave_balances(id,tenant_id,employee_id,leave_type_id,year,opening,accrued,used,encashed,adjusted) VALUES($1,$2,$3,$4,$5,0,$6,0,0,0) RETURNING *',
@@ -3654,12 +4760,18 @@ export class HrService {
         if (!EMPLOYEE_STATUS_TRANSITIONS[fromStatus]?.includes(nextStatus)) {
           throw new ValidationError(`Cannot transition employee status from ${fromStatus} to ${nextStatus}.`);
         }
+        if (normalizedDate < String(current.joining_date)) {
+          throw new ValidationError('Effective date cannot be before the employee joining date.');
+        }
+        if (normalizedDate > new Date().toISOString().slice(0, 10)) {
+          throw new ValidationError('Future-effective employee status changes are not supported.');
+        }
         if (['EXITED', 'TERMINATED', 'RESIGNED'].includes(nextStatus)) {
           throw new ValidationError('Use the employee exit operation for separation transitions.');
         }
         const confirmationUpdate =
           fromStatus === 'PROBATION' && nextStatus === 'ACTIVE'
-            ? ',confirmation_date=COALESCE(confirmation_date,$5)'
+            ? ',confirmation_date=$5'
             : '';
         const params: unknown[] =
           fromStatus === 'PROBATION' && nextStatus === 'ACTIVE'
@@ -3744,6 +4856,7 @@ export class HrService {
         const targetManagerId =
           input.managerEmployeeId === undefined ? current.manager_employee_id : input.managerEmployeeId;
         const targetGrade = input.grade === undefined ? current.grade : input.grade;
+        await this.validateActiveGradeAssignment(client, c.tenantId, 'employees', targetGrade);
         if (targetManagerId === employeeId) {
           throw new ValidationError('An employee cannot report to themselves.');
         }
@@ -3827,6 +4940,9 @@ export class HrService {
     await this.auth(c, 'employee', 'update', true);
     if (!isUuid(employeeId)) throw new ValidationError('Invalid employee id.');
     const normalizedDate = assertIsoDate(joiningDate, 'Rejoining date');
+    if (normalizedDate > new Date().toISOString().slice(0, 10)) {
+      throw new ValidationError('Future-effective rejoining dates are not supported.');
+    }
     const employee = await this.tx.runInTransaction(() =>
       withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
         const current = (
@@ -4717,6 +5833,15 @@ export class HrService {
     await this.auth(c, 'leave_policy_run', 'create');
     if (!Number.isInteger(year)) throw new ValidationError('Valid year is required.');
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const existingRun = (
+        await client.query(
+          `SELECT * FROM public.hr_leave_policy_runs
+            WHERE tenant_id=$1 AND year=$2 AND status='COMPLETED'
+            ORDER BY run_date DESC LIMIT 1`,
+          [c.tenantId, year],
+        )
+      ).rows[0];
+      if (existingRun) return existingRun;
       const types = (
         await client.query("SELECT * FROM public.hr_leave_types WHERE tenant_id=$1 AND status='ACTIVE'", [c.tenantId])
       ).rows;
@@ -4735,18 +5860,50 @@ export class HrService {
             )
           ).rows[0];
           if (!b) continue;
-          const carry = Math.min(
+          const available = Math.max(
+            0,
             Number(b.opening) + Number(b.accrued) - Number(b.used) - Number(b.encashed),
-            Number(t.carry_forward_limit ?? 0),
           );
-          await client.query('UPDATE public.hr_leave_balances SET opening=$1,accrued=0,used=0,encashed=0 WHERE id=$2', [
-            Math.max(0, carry),
-            b.id,
-          ]);
-          if (t.expiry_months) {
+          const derived = deriveCarryForward(available, t.carry_forward_mode, t.carry_forward_limit);
+          await client.query(
+            `UPDATE public.hr_leave_balances
+                SET opening=$1,accrued=0,used=0,encashed=0,adjusted=0,
+                    paid_used=0,unpaid_used=0,negative_balance=0
+              WHERE id=$2`,
+            [derived.carryForward, b.id],
+          );
+          if (derived.carryForward > 0) {
             await client.query(
-              "DELETE FROM public.hr_leave_transactions WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year<$4 AND transaction_type='ACCRUAL'",
-              [c.tenantId, e.id, t.id, year],
+              `INSERT INTO public.hr_leave_transactions
+                (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,reason,created_by)
+               VALUES($1,$2,$3,$4,$5,'CARRY_FORWARD',$6,NULL,'PAID',$7,$8)`,
+              [
+                uuidV7(),
+                c.tenantId,
+                e.id,
+                t.id,
+                year,
+                derived.carryForward,
+                'Year-end carry-forward',
+                c.userId,
+              ],
+            );
+          }
+          if (derived.expiry > 0) {
+            await client.query(
+              `INSERT INTO public.hr_leave_transactions
+                (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,reason,created_by)
+               VALUES($1,$2,$3,$4,$5,'EXPIRY',$6,NULL,'PAID',$7,$8)`,
+              [
+                uuidV7(),
+                c.tenantId,
+                e.id,
+                t.id,
+                year,
+                derived.expiry,
+                'Year-end expiry',
+                c.userId,
+              ],
             );
           }
         }
@@ -4904,6 +6061,81 @@ export class HrService {
     });
   }
 
+  async calculateLeaveWorkingDays(
+    c: HrContext,
+    employeeId: string,
+    startDate: string,
+    endDate: string,
+  ) {
+    await this.auth(c, 'leave_request', 'create', true);
+    if (!isUuid(employeeId)) throw new ValidationError('Valid employee is required.');
+    const start = assertIsoDate(startDate, 'Leave start date');
+    const end = assertIsoDate(endDate, 'Leave end date');
+    assertDateOrder(start, end, 'Leave request dates');
+    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const employee = await client.query(
+        'SELECT id FROM public.hr_employees WHERE id=$1 AND tenant_id=$2 AND branch_id=$3 AND is_deleted=false',
+        [employeeId, c.tenantId, c.branchId],
+      );
+      if (!employee.rowCount) throw new NotFoundError('Employee not found in current branch.');
+      const assignment = (
+        await client.query(
+          `SELECT c.weekly_off_days
+             FROM public.hr_leave_calendar_assignments a
+             JOIN public.hr_leave_calendar_definitions c ON c.id=a.calendar_id AND c.tenant_id=a.tenant_id
+            WHERE a.tenant_id=$1 AND a.employee_id=$2 AND a.status='ACTIVE'
+               AND a.effective_from<=COALESCE($3::date,$3::date)
+               AND (a.effective_to IS NULL OR a.effective_to>=COALESCE($3::date,$3::date))
+            ORDER BY a.effective_from DESC LIMIT 1`,
+          [c.tenantId, employeeId, start],
+        )
+      ).rows[0];
+      let weeklyOffDays = assignment?.weekly_off_days;
+      if (!weeklyOffDays) {
+        const shift = (
+          await client.query(
+            `SELECT s.weekly_off_days
+               FROM public.hr_employee_shifts es
+               JOIN public.hr_shifts s ON s.id=es.shift_id AND s.tenant_id=es.tenant_id
+              WHERE es.tenant_id=$1 AND es.employee_id=$2
+                AND es.effective_from<=COALESCE($3::date,$3::date)
+                AND (es.effective_to IS NULL OR es.effective_to>=COALESCE($3::date,$3::date))
+              ORDER BY es.effective_from DESC LIMIT 1`,
+            [c.tenantId, employeeId, start],
+          )
+        ).rows[0];
+        weeklyOffDays = shift?.weekly_off_days;
+      }
+      const holidays = (
+        await client.query(
+          `SELECT h.holiday_date::text AS holiday_date
+             FROM public.hr_holidays h
+            WHERE h.tenant_id=$1
+              AND h.holiday_date BETWEEN $2::date AND $3::date
+              AND (h.branch_id IS NULL OR h.branch_id=$4)
+              AND COALESCE(h.optional_holiday,false)=false
+           UNION
+           SELECT ch.holiday_date::text AS holiday_date
+             FROM public.hr_leave_calendar_holidays ch
+             JOIN public.hr_leave_calendar_assignments ca
+               ON ca.calendar_id=ch.calendar_id AND ca.tenant_id=ch.tenant_id
+            WHERE ch.tenant_id=$1
+              AND ca.employee_id=$5
+              AND ch.holiday_date BETWEEN $2::date AND $3::date
+              AND ch.holiday_type IN ('PUBLIC','RESTRICTED')`,
+          [c.tenantId, start, end, c.branchId, employeeId],
+        )
+      ).rows;
+      const workingDays = deriveWorkingLeaveDays(
+        start,
+        end,
+        weeklyOffDays,
+        holidays.map((row) => row.holiday_date),
+      );
+      return { startDate: start, endDate: end, workingDays, holidayCount: holidays.length };
+    });
+  }
+
   async leaveCalendar(c: HrContext, startDate: string, endDate: string) {
     await this.auth(c, 'leave_request', 'read', true);
     return withTenantContext(
@@ -5025,6 +6257,10 @@ export class HrService {
     if (!['SUSPEND', 'REVOKE', 'RESTORE'].includes(action)) {
       throw new ValidationError('Invalid access action.');
     }
+    const normalizedReason = assertNonEmptyText(reason, 'ERP access change reason');
+    if (normalizedReason.length > 500) {
+      throw new ValidationError('ERP access change reason must not exceed 500 characters.');
+    }
     return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
       const e = (
         await client.query(
@@ -5119,7 +6355,7 @@ export class HrService {
       }
       await client.query(
         'INSERT INTO public.hr_access_history(id,tenant_id,employee_id,user_id,action,reason,changed_by) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [uuidV7(), c.tenantId, employeeId, e.user_id, action, reason ?? null, c.userId],
+        [uuidV7(), c.tenantId, employeeId, e.user_id, action, normalizedReason, c.userId],
       );
       return { employeeId, userId: e.user_id, action, status };
     });
@@ -5535,6 +6771,415 @@ export class HrService {
     });
   }
 
+  async createLeaveModification(
+    c: HrContext,
+    leaveRequestId: string,
+    leaveTypeId: string,
+    startDate: string,
+    endDate: string,
+    reason: string,
+    segments?: unknown[],
+  ) {
+    await this.auth(c, 'leave_request', 'update', true);
+    if (!isUuid(leaveRequestId) || !isUuid(leaveTypeId)) {
+      throw new ValidationError('Valid leave request and leave type are required.');
+    }
+    const start = assertIsoDate(startDate, 'Modified leave start date');
+    const end = assertIsoDate(endDate, 'Modified leave end date');
+    assertDateOrder(start, end, 'Modified leave dates');
+    const normalizedReason = assertNonEmptyText(reason, 'Modification reason');
+    const leaveType = await withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      return (
+        await client.query(
+          "SELECT id FROM public.hr_leave_types WHERE id=$1 AND tenant_id=$2 AND status='ACTIVE'",
+          [leaveTypeId, c.tenantId],
+        )
+      ).rows[0];
+    });
+    if (!leaveType) throw new NotFoundError('Leave type not found.');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const request = (
+          await client.query(
+            `SELECT r.* FROM public.hr_leave_requests r
+               JOIN public.hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id
+              WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3
+              FOR UPDATE OF r`,
+            [leaveRequestId, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!request) throw new NotFoundError('Leave request not found.');
+        if (!['PENDING', 'SUBMITTED', 'APPROVED'].includes(String(request.status))) {
+          throw new ValidationError('Leave request is not modifiable.');
+        }
+        const policy = (
+          await client.query(
+            `SELECT allow_modification,modification_approval_required
+               FROM public.hr_leave_policies
+              WHERE tenant_id=$1 AND leave_type_id=$2 AND status='ACTIVE'
+              ORDER BY effective_from DESC NULLS LAST,created_at DESC LIMIT 1`,
+            [c.tenantId, request.leave_type_id],
+          )
+        ).rows[0];
+        if (policy?.allow_modification === false) {
+          throw new ValidationError('Leave modification is disabled by policy.');
+        }
+        const calculation = await this.calculateLeaveWorkingDays(c, String(request.employee_id), start, end);
+        let segmentSnapshot: unknown[] = [];
+        if (request.is_mixed) {
+          if (!Array.isArray(segments) || segments.length === 0) {
+            throw new ValidationError('A mixed leave modification requires explicit segments.');
+          }
+          let segmentTotal = 0;
+          for (const rawSegment of segments) {
+            if (!rawSegment || typeof rawSegment !== 'object') {
+              throw new ValidationError('Mixed leave modification segment is incomplete.');
+            }
+            const segment = rawSegment as Record<string, unknown>;
+            if (!isUuid(String(segment.leave_type_id ?? segment.leaveTypeId ?? ''))) {
+              throw new ValidationError('Mixed leave modification segment has an invalid leave type.');
+            }
+            const segmentDate = assertIsoDate(segment.date ?? segment.segment_date, 'Mixed leave segment date');
+            if (segmentDate < start || segmentDate > end) {
+              throw new ValidationError('Mixed leave modification segment is outside the modified dates.');
+            }
+            segmentTotal += Number(segment.duration_days ?? segment.durationDays);
+          }
+          if (Number(segmentTotal.toFixed(2)) !== Number(calculation.workingDays.toFixed(2))) {
+            throw new ValidationError('Modified mixed segments must reconcile with the requested absence duration.');
+          }
+          segmentSnapshot = segments;
+        }
+        const row = (
+          await client.query(
+            `INSERT INTO public.hr_leave_request_modifications
+              (id,tenant_id,leave_request_id,employee_id,leave_type_id,start_date,end_date,days,reason,status,requested_by,segment_snapshot)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'PENDING',$10,$11::jsonb)
+             ON CONFLICT (tenant_id,leave_request_id)
+             WHERE status='PENDING'
+             DO NOTHING
+             RETURNING *`,
+            [
+              uuidV7(),
+              c.tenantId,
+              leaveRequestId,
+              request.employee_id,
+              leaveTypeId,
+              start,
+              end,
+              calculation.workingDays,
+              normalizedReason,
+              c.userId,
+              JSON.stringify(segmentSnapshot),
+            ],
+          )
+        ).rows[0];
+        if (!row) throw new ConflictError('A pending leave modification already exists.');
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.leave_request.modification_requested',
+            resourceType: 'hr_leave_request_modification',
+            resourceId: row.id,
+            outcome: 'success',
+            metadata: { leaveRequestId, leaveTypeId, startDate: start, endDate: end },
+          },
+          { requireTransaction: true },
+        );
+        if (policy?.modification_approval_required === false) {
+          await this.approveLeaveModification(c, row.id);
+        }
+        return row;
+      }),
+    );
+  }
+
+  async approveLeaveModification(c: HrContext, modificationId: string) {
+    await this.auth(c, 'leave_request', 'update', true);
+    if (!isUuid(modificationId)) throw new ValidationError('Valid modification is required.');
+    return this.tx.runInTransaction(() =>
+      withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+        const modification = (
+          await client.query(
+            'SELECT * FROM public.hr_leave_request_modifications WHERE id=$1 AND tenant_id=$2 AND status=\'PENDING\' FOR UPDATE',
+            [modificationId, c.tenantId],
+          )
+        ).rows[0];
+        if (!modification) throw new NotFoundError('Pending leave modification not found.');
+        const request = (
+          await client.query(
+            `SELECT r.* FROM public.hr_leave_requests r
+               JOIN public.hr_employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id
+              WHERE r.id=$1 AND r.tenant_id=$2 AND e.branch_id=$3
+              FOR UPDATE OF r`,
+            [modification.leave_request_id, c.tenantId, c.branchId],
+          )
+        ).rows[0];
+        if (!request) throw new NotFoundError('Leave request not found.');
+        if (String(request.status) === 'APPROVED') {
+          if (request.is_mixed) {
+            await this.restoreMixedLeaveSegmentsWithClient(
+              client,
+              c,
+              request.id,
+              'Approved leave modification',
+              'MODIFICATION',
+            );
+            const snapshot =
+              typeof modification.segment_snapshot === 'string'
+                ? JSON.parse(modification.segment_snapshot)
+                : modification.segment_snapshot;
+            if (!Array.isArray(snapshot) || snapshot.length === 0) {
+              throw new ValidationError('Approved mixed modification has no segment snapshot.');
+            }
+            const ordinal = (
+              await client.query(
+                'SELECT COALESCE(MAX(ordinal),0)::int AS ordinal FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2',
+                [c.tenantId, request.id],
+              )
+            ).rows[0].ordinal as number;
+            for (let index = 0; index < snapshot.length; index += 1) {
+              const segment = snapshot[index] as Record<string, unknown>;
+              await client.query(
+                `INSERT INTO public.hr_leave_request_segments
+                  (id,tenant_id,leave_request_id,employee_id,leave_type_id,segment_date,duration_kind,duration_days,hourly_start_time,hourly_end_time,ordinal,status)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'PENDING')`,
+                [
+                  uuidV7(),
+                  c.tenantId,
+                  request.id,
+                  modification.employee_id,
+                  String(segment.leave_type_id ?? segment.leaveTypeId),
+                  String(segment.date ?? segment.segment_date),
+                  String(segment.duration_kind ?? segment.durationKind).toUpperCase(),
+                  Number(segment.duration_days ?? segment.durationDays),
+                  segment.hourly_start_time ?? segment.hourlyStartTime ?? null,
+                  segment.hourly_end_time ?? segment.hourlyEndTime ?? null,
+                  ordinal + index + 1,
+                ],
+              );
+            }
+            await client.query(
+              `UPDATE public.hr_leave_requests
+                  SET leave_type_id=$1,start_date=$2,end_date=$3,days=$4,
+                      mixed_leave_segments=$5::jsonb,mixed_leave_types=$6::jsonb
+                WHERE id=$7 AND tenant_id=$8`,
+              [
+                modification.leave_type_id,
+                modification.start_date,
+                modification.end_date,
+                modification.days,
+                JSON.stringify(snapshot),
+                JSON.stringify([...new Set(snapshot.map((segment: Record<string, unknown>) => String(segment.leave_type_id ?? segment.leaveTypeId)))]),
+                request.id,
+                c.tenantId,
+              ],
+            );
+            await this.consumeMixedLeaveSegmentsWithClient(client, c, {
+              ...request,
+              id: request.id,
+              is_mixed: true,
+            });
+          } else {
+          const year = new Date(modification.start_date).getUTCFullYear();
+          const oldDays = Number(request.days);
+          const newDays = Number(modification.days);
+          const difference = newDays - oldDays;
+          if (difference > 0) {
+            const balance = (
+              await client.query(
+                'SELECT * FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 AND year=$4 FOR UPDATE',
+                [c.tenantId, modification.employee_id, modification.leave_type_id, year],
+              )
+            ).rows[0];
+            if (!balance) throw new ValidationError('Leave balance is not initialized.');
+            const available =
+              Number(balance.opening) + Number(balance.accrued) + Number(balance.adjusted) -
+              Number(balance.used) - Number(balance.encashed);
+            if (available < difference) throw new ValidationError('Modified leave exceeds available leave balance.');
+          }
+          await client.query(
+            `UPDATE public.hr_leave_balances
+                SET used=GREATEST(0,used+$1),
+                    paid_used=GREATEST(0,paid_used+$1)
+              WHERE tenant_id=$2 AND employee_id=$3 AND leave_type_id=$4 AND year=$5`,
+            [difference, c.tenantId, modification.employee_id, modification.leave_type_id, year],
+          );
+          await client.query(
+            `INSERT INTO public.hr_leave_transactions
+              (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,balance_category,reason,created_by)
+             VALUES($1,$2,$3,$4,$5,'MODIFICATION',$6,$7,'PAID',$8,$9)`,
+            [
+              uuidV7(),
+              c.tenantId,
+              modification.employee_id,
+              modification.leave_type_id,
+              year,
+              difference,
+              request.id,
+              'Approved leave modification',
+              c.userId,
+            ],
+          );
+          }
+        }
+        await client.query(
+          `UPDATE public.hr_leave_requests
+              SET leave_type_id=$1,start_date=$2,end_date=$3,days=$4
+            WHERE id=$5 AND tenant_id=$6`,
+          [
+            modification.leave_type_id,
+            modification.start_date,
+            modification.end_date,
+            modification.days,
+            request.id,
+            c.tenantId,
+          ],
+        );
+        await client.query(
+          `UPDATE public.hr_leave_request_modifications
+              SET status='APPROVED',reviewed_by=$1,reviewed_at=NOW(),updated_at=NOW()
+            WHERE id=$2 AND tenant_id=$3`,
+          [c.userId, modificationId, c.tenantId],
+        );
+        await this.audit.record(
+          {
+            tenantId: c.tenantId,
+            actorUserId: c.userId,
+            action: 'hr.leave_request.modification_approved',
+            resourceType: 'hr_leave_request_modification',
+            resourceId: modificationId,
+            outcome: 'success',
+          },
+          { requireTransaction: true },
+        );
+        return modification;
+      }),
+    );
+  }
+
+  async rejectLeaveModification(c: HrContext, modificationId: string, reason: string) {
+    await this.auth(c, 'leave_request', 'update', true);
+    if (!isUuid(modificationId) || !reason?.trim()) {
+      throw new ValidationError('Modification and rejection reason are required.');
+    }
+    return withTenantContext(this.pool, this.tenantKey, c.tenantId, async (client) => {
+      const result = await client.query(
+        `UPDATE public.hr_leave_request_modifications
+            SET status='REJECTED',reason=reason||' | Rejection: '||$1,
+                reviewed_by=$2,reviewed_at=NOW(),updated_at=NOW()
+          WHERE id=$3 AND tenant_id=$4 AND status='PENDING'
+          RETURNING *`,
+        [reason.trim(), c.userId, modificationId, c.tenantId],
+      );
+      if (!result.rowCount) throw new NotFoundError('Pending leave modification not found.');
+      await this.audit.record(
+        {
+          tenantId: c.tenantId,
+          actorUserId: c.userId,
+          action: 'hr.leave_request.modification_rejected',
+          resourceType: 'hr_leave_request_modification',
+          resourceId: modificationId,
+          outcome: 'success',
+          metadata: { reason: reason.trim() },
+        },
+        { requireTransaction: true },
+      );
+      return result.rows[0];
+    });
+  }
+
+  private async restoreMixedLeaveSegmentsWithClient(
+    client: PoolClient,
+    c: HrContext,
+    leaveRequestId: string,
+    reason: string,
+    transactionType: 'CANCELLATION' | 'MODIFICATION' = 'CANCELLATION',
+  ): Promise<void> {
+    const segments = (
+      await client.query(
+        `SELECT * FROM public.hr_leave_request_segments
+          WHERE tenant_id=$1 AND leave_request_id=$2
+          ORDER BY ordinal FOR UPDATE`,
+        [c.tenantId, leaveRequestId],
+      )
+    ).rows;
+    for (const segment of segments) {
+      if (String(segment.status) === 'RESTORED') continue;
+      if (String(segment.status) !== 'CONSUMED') {
+        throw new ValidationError('Mixed leave segment was not consumed and cannot be restored.');
+      }
+      const segmentDate =
+        segment.segment_date instanceof Date
+          ? segment.segment_date.toISOString().slice(0, 10)
+          : String(segment.segment_date).slice(0, 10);
+      const year = new Date(`${segmentDate}T00:00:00Z`).getUTCFullYear();
+      const categories = (
+        await client.query(
+          `SELECT COALESCE(balance_category,'PAID') balance_category,SUM(amount)::numeric category_days
+             FROM public.hr_leave_transactions
+            WHERE tenant_id=$1 AND reference_id=$2
+              AND transaction_type='USAGE'
+            GROUP BY balance_category`,
+          [c.tenantId, segment.id],
+        )
+      ).rows as Array<{ balance_category: string; category_days: string }>;
+      const paidDays = Number(categories.find((x) => x.balance_category === 'PAID')?.category_days ?? 0);
+      const unpaidDays = Number(categories.find((x) => x.balance_category === 'UNPAID')?.category_days ?? 0);
+      const negativeDays = Number(categories.find((x) => x.balance_category === 'NEGATIVE')?.category_days ?? 0);
+      await client.query(
+        `UPDATE public.hr_leave_balances
+            SET used=GREATEST(0,used-$1),
+                paid_used=GREATEST(0,paid_used-$2),
+                unpaid_used=GREATEST(0,unpaid_used-$3),
+                negative_balance=GREATEST(0,negative_balance-$4)
+          WHERE tenant_id=$5 AND employee_id=$6 AND leave_type_id=$7 AND year=$8`,
+        [
+          paidDays + unpaidDays + negativeDays,
+          paidDays,
+          unpaidDays,
+          negativeDays,
+          c.tenantId,
+          segment.employee_id,
+          segment.leave_type_id,
+          year,
+        ],
+      );
+      for (const [category, amount] of [
+        ['PAID', paidDays],
+        ['NEGATIVE', negativeDays],
+        ['UNPAID', unpaidDays],
+      ] as Array<[string, number]>) {
+        if (amount <= 0) continue;
+        await client.query(
+          `INSERT INTO public.hr_leave_transactions
+            (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,reason,balance_category,created_by)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [
+            uuidV7(),
+            c.tenantId,
+            segment.employee_id,
+            segment.leave_type_id,
+            year,
+            transactionType,
+            amount,
+            segment.id,
+            reason,
+            category,
+            c.userId,
+          ],
+        );
+      }
+      await client.query(
+        `UPDATE public.hr_leave_request_segments
+           SET status='RESTORED',updated_at=NOW()
+         WHERE id=$1 AND tenant_id=$2 AND status='CONSUMED'`,
+        [segment.id, c.tenantId],
+      );
+    }
+  }
+
   async cancelLeave(c: HrContext, id: string, reason: string) {
     await this.auth(c, 'leave_cancellation', 'create', true);
     if (!isUuid(id) || !reason?.trim()) {
@@ -5555,15 +7200,45 @@ export class HrService {
         throw new ValidationError('Leave request is not cancellable.');
       }
       if (req.status === 'APPROVED') {
+        if (req.is_mixed) {
+          await this.restoreMixedLeaveSegmentsWithClient(client, c, id, reason);
+        } else {
         const year = new Date(req.start_date).getUTCFullYear();
+        const categories = (
+          await client.query(
+            `SELECT COALESCE(balance_category,'PAID') balance_category,SUM(amount)::numeric category_days
+               FROM public.hr_leave_transactions
+              WHERE tenant_id=$1 AND reference_id=$2 AND transaction_type='USAGE'
+              GROUP BY balance_category`,
+            [c.tenantId, id],
+          )
+        ).rows as Array<{ balance_category: string; category_days: string }>;
+        const paidDays = Number(categories.find((x) => x.balance_category === 'PAID')?.category_days ?? 0);
+        const unpaidDays = Number(categories.find((x) => x.balance_category === 'UNPAID')?.category_days ?? 0);
+        const negativeDays = Number(categories.find((x) => x.balance_category === 'NEGATIVE')?.category_days ?? 0);
         await client.query(
-          'UPDATE public.hr_leave_balances SET used=GREATEST(0,used-$1) WHERE tenant_id=$2 AND employee_id=$3 AND leave_type_id=$4 AND year=$5',
-          [req.days, c.tenantId, req.employee_id, req.leave_type_id, year],
+          `UPDATE public.hr_leave_balances
+              SET used=GREATEST(0,used-$1),
+                  paid_used=GREATEST(0,paid_used-$2),
+                  unpaid_used=GREATEST(0,unpaid_used-$3),
+                  negative_balance=GREATEST(0,negative_balance-$4)
+            WHERE tenant_id=$5 AND employee_id=$6 AND leave_type_id=$7 AND year=$8`,
+          [paidDays + unpaidDays + negativeDays, paidDays, unpaidDays, negativeDays, c.tenantId, req.employee_id, req.leave_type_id, year],
         );
-        await client.query(
-          "INSERT INTO public.hr_leave_transactions(id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,reason,created_by) VALUES($1,$2,$3,$4,$5,'CANCELLATION',$6,$7,$8,$9)",
-          [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, year, req.days, id, reason, c.userId],
-        );
+        for (const [category, amount] of [
+          ['PAID', paidDays],
+          ['NEGATIVE', negativeDays],
+          ['UNPAID', unpaidDays],
+        ] as Array<[string, number]>) {
+          if (amount <= 0) continue;
+          await client.query(
+            `INSERT INTO public.hr_leave_transactions
+              (id,tenant_id,employee_id,leave_type_id,year,transaction_type,amount,reference_id,reason,balance_category,created_by)
+             VALUES($1,$2,$3,$4,$5,'CANCELLATION',$6,$7,$8,$9,$10)`,
+            [uuidV7(), c.tenantId, req.employee_id, req.leave_type_id, year, amount, id, reason, category, c.userId],
+          );
+        }
+        }
       }
       await client.query(
         "UPDATE public.hr_leave_requests SET status='CANCELLED',cancelled_at=NOW() WHERE id=$1 AND tenant_id=$2",

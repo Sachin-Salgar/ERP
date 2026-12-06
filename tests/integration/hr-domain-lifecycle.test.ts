@@ -49,6 +49,42 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
 
     const dept = await hrService.create(ctx, 'departments', { code: 'ENG', name: 'Engineering' });
     const dept2 = await hrService.create(ctx, 'departments', { code: 'OPS', name: 'Operations' });
+    const activeGrade = await hrService.create(ctx, 'grades', {
+      code: `G-A-${suffix}`.slice(0, 50),
+      name: 'Active Grade',
+      min_salary: 1000,
+      max_salary: 2000,
+      status: 'ACTIVE',
+    });
+    const inactiveGrade = await hrService.create(ctx, 'grades', {
+      code: `G-I-${suffix}`.slice(0, 50),
+      name: 'Inactive Grade',
+      status: 'INACTIVE',
+    });
+    await expect(
+      hrService.create(ctx, 'employees', {
+        first_name: 'Inactive',
+        last_name: 'Grade',
+        joining_date: '2026-05-01',
+        grade: inactiveGrade.code,
+      }),
+    ).rejects.toThrow('Grade must reference an active HR grade');
+    await expect(
+      hrService.create(ctx, 'positions', {
+        code: `POS-INACTIVE-GRADE-${suffix}`.slice(0, 50),
+        title: 'Inactive Grade Position',
+        department_id: dept.id,
+        grade: inactiveGrade.code,
+      }),
+    ).rejects.toThrow('Grade must reference an active HR grade');
+    await expect(
+      hrService.create(ctx, 'positions', {
+        code: `POS-ACTIVE-GRADE-${suffix}`.slice(0, 50),
+        title: 'Active Grade Position',
+        department_id: dept.id,
+        grade: activeGrade.code,
+      }),
+    ).resolves.toBeDefined();
     const childDepartment = await hrService.create(ctx, 'departments', {
       code: `SUB-${suffix}`.slice(0, 50),
       name: 'Sub-department',
@@ -72,6 +108,10 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     await expect(
       hrService.update(ctx, 'positions', managerPosition.id, { reports_to_position_id: reportPosition.id }),
     ).rejects.toThrow('create a cycle');
+    const positionVacancy = await hrService.get(ctx, 'positions', reportPosition.id);
+    expect(positionVacancy.occupied_headcount).toBe(0);
+    expect(positionVacancy.available_headcount).toBeGreaterThanOrEqual(0);
+    expect(['VACANT', 'OCCUPIED', 'NOT_AVAILABLE']).toContain(positionVacancy.vacancy_state);
 
     const auditedDepartment = await hrService.create(ctx, 'departments', {
       code: `AUD-${suffix}`.slice(0, 50),
@@ -504,6 +544,26 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
       'Probation complete',
     );
     expect(confirmed.employment_status).toBe('ACTIVE');
+    expect(confirmed.confirmation_date).toBe('2026-04-10');
+
+    await expect(
+      hrService.transitionEmployeeStatus(
+        ctx,
+        emp.id,
+        'SUSPENDED',
+        '2025-12-31',
+        'Before joining date',
+      ),
+    ).rejects.toThrow('before the employee joining date');
+    await expect(
+      hrService.transitionEmployeeStatus(
+        ctx,
+        emp.id,
+        'SUSPENDED',
+        '2099-01-01',
+        'Future status change',
+      ),
+    ).rejects.toThrow('Future-effective employee status changes');
 
     await expect(
       hrService.transferEmployee(ctx, emp.id, {
@@ -526,6 +586,9 @@ describe('HR domain validation and lifecycle PostgreSQL suite', () => {
     expect(await resolvedTenantIds()).toEqual([value.tenantA.tenantId]);
     await expect(hrService.punch(ctx, emp.id, 'IN', '2026-06-02T09:00:00Z')).rejects.toThrow('active or probation');
 
+    await expect(hrService.rejoinEmployee(ctx, emp.id, '2099-01-01', 'Future rehire')).rejects.toThrow(
+      'Future-effective rejoining',
+    );
     await expect(hrService.rejoinEmployee(ctx, emp.id, '2026-06-01', 'Invalid rehire date')).rejects.toThrow(
       'after the previous exit date',
     );

@@ -1841,7 +1841,126 @@ parallel file store. Case closure, communication, retention, export, and any
 break-glass path remain subject to their governing policies and are not
 implicitly enabled by this access model.
 
+## 23.16 Approved configurable leave policy decisions
+
+The following Project Owner-approved decisions are authoritative implementation
+requirements. They are policy configuration capabilities, not a claim that each
+business option is already verified.
+
+| Decision | Approved requirement | Implementation status |
+|---|---|---|
+| HR-POL-001 | Hybrid tenant-configurable defaults plus company-specific policy configuration, validation and audit. | PARTIALLY IMPLEMENTED — migration 0048 adds configurable leave fields; workflow/UI/acceptance remain in progress |
+| HR-LEAVE-001 | Select and activate standard leave types independently. | PARTIALLY IMPLEMENTED — standard catalogue and activation fields exist; catalogue UI and tenant activation proof remain |
+| HR-LEAVE-002 | Create custom leave types under the same controls. | PARTIALLY IMPLEMENTED — existing leave-type CRUD is tenant/RBAC controlled; custom-policy fields are additive |
+| HR-LEAVE-003 | Fixed, periodic accrual and employee-specific entitlement with precedence. | PARTIALLY IMPLEMENTED — entitlement fields exist; employee override precedence and calculation engine remain |
+| HR-LEAVE-004 | Joining/leaving mid-year full/pro-rata configuration and rounding. | PARTIALLY IMPLEMENTED — pro-rata fields exist; engine and year-cycle tests remain |
+| HR-LEAVE-005 | None/full/limited/expiry carry-forward and encashment modes. | PARTIALLY IMPLEMENTED — policy fields exist; year-end processing and historical ledger safety remain |
+| HR-LEAVE-006 | Configurable reporting-manager, department-head, HR, assigned approver and automatic approval workflows. | PARTIALLY IMPLEMENTED — canonical Workflow exists; leave profile and approver discovery remain |
+| HR-LEAVE-007 | Reject, negative balance or LWP conversion with limits and paid/unpaid/negative history. | PARTIALLY IMPLEMENTED — policy fields exist; LWP conversion and ledger separation remain |
+| HR-LEAVE-008 | Configurable custom leave-year periods independently by policy. | PARTIALLY IMPLEMENTED — leave-year fields exist; period engine remains |
+| HR-LEAVE-009 | Company, branch, department and group calendars with weekly/rotational/restricted holidays. | PARTIALLY IMPLEMENTED — calendar and shift foundations exist; assignment engine remains |
+| HR-LEAVE-010 | Full/half/hourly/mixed leave duration configuration. | PARTIALLY IMPLEMENTED — half-day/hourly fields exist; application duration calculator remains |
+| HR-LEAVE-011 | Pending/approved cancellation and modification with balance restoration and approval. | PARTIALLY IMPLEMENTED — cancellation exists; modification and policy-deadline behavior remain |
+| HR-LEAVE-012 | Advance notice, consecutive days, staffing, blackout and emergency restrictions. | PARTIALLY IMPLEMENTED — restriction fields exist; enforcement and explanatory violations remain |
+| HR-LEAVE-013 | Employee, direct-report, department, HR and tenant-admin leave visibility boundaries. | PARTIALLY IMPLEMENTED — backend scope checks exist; complete list/detail/export negative acceptance remains |
+| HR-LEAVE-014 | Mixed Leave Segment Allocation — explicit date-wise and partial-day type/duration segments, independently validated and transactionally consumed/restored. | IMPLEMENTATION IN PROGRESS — migrations 0053/0054, backend normalization, append-only segment history, Flutter JSON segment entry and PostgreSQL mixed/ledger acceptance are implemented; Browser E2E acceptance remains pending |
+
+These decisions use safe defaults: reject insufficient paid leave, disable
+negative balances and hourly leave, disable encashment, use no carry-forward,
+and preserve historical ledger transactions. The implementation must not infer
+legal rates or statutory leave formulas.
+
+**Leave Batch 1 — policy foundation:** Migration 0048 adds the standard leave
+catalogue and tenant-configurable entitlement, leave-year, carry-forward,
+encashment, insufficient-balance, duration and restriction fields. Standard
+leave activation and custom leave creation use the existing tenant leave-type
+CRUD authorization boundary.
+
+**Leave Batch 2 — entitlement and balance engine:** Migration 0049 adds
+employee-specific entitlement overrides and paid, unpaid and negative balance
+categories. Leave initialization derives fixed, periodic or override entitlement
+with joining/leaving pro-rata safeguards. Leave consumption is fail-closed for
+rejected balance, limited for negative balance, or configured for LWP conversion.
+Approved cancellation restores category-specific usage and appends history.
+
+**Leave Batch 3 — carry-forward and expiry:** Year-end policy processing now
+supports none/full/limited/limited-expiry carry modes, reuses an existing
+completed run for the tenant/year, and appends carry-forward/expiry ledger
+transactions instead of deleting historical accrual transactions.
+
+**Leave Batch 4 — calendars and working days:** Migration 0050 adds
+company/branch/department/group calendar definitions, employee assignments,
+public/restricted/optional holidays and tenant RLS. Leave working-day
+calculation combines employee calendar/shift weekly offs with authoritative
+holidays and is exposed before leave submission.
+
+**Leave Batch 5 — leave application restrictions:** Leave creation now derives
+working days instead of trusting the caller, enforces configured notice,
+minimum/maximum duration and consecutive-day limits, validates blackout periods
+and concurrent leave limits, and applies reject/negative/LWP balance handling.
+Full/mixed-duration workflow policy remains separately governed.
+
+**Leave Batch 7 — modification and balance adjustment:** Migration 0051 adds
+append-only leave modification proposals. Employees or authorized HR users can
+request modification, an authorized reviewer can approve or reject it, and an
+approved modification adjusts approved-leave usage and preserves audit history.
+
 ## 24. Implementation Baseline, Requirement Status and AI Execution Ledger
+
+### 24.1.1 Authoritative requirement ID reconciliation
+
+Section 20 contains exactly 102 requirement headings. The legacy identifier
+`HR-TRAIN-01` was a roadmap and ledger alias for training assessment and
+certification. The authoritative Section 20 identifier is `HR-TRN-04`; its
+policy and implementation blockers apply to that requirement. `HR-TRN-01`
+through `HR-TRN-06` remain separate Section 20 requirements. This reconciliation
+does not rename, delete or merge any of the 102 Section 20 requirement IDs.
+
+**HR-ORG-03 active-grade assignment — current slice:** `hr_grades`
+remain tenant-owned catalogs. Employee and position creation, generic updates,
+and controlled employee transfers now reject a supplied grade that does not
+match an `ACTIVE` grade code or name in the same tenant. Grade/salary
+boundaries are not inferred; existing salary fields remain separate. Flutter
+HR forms now load active grades as dropdown values. Focused unit and
+PostgreSQL integration regressions cover catalog range validation and inactive
+grade rejection. Browser verification remains pending for this batch.
+
+**HR-EMP-05 probation and confirmation hardening — current slice:** the
+existing controlled status-transition operation now rejects effective dates
+before the employee joining date or after the current date. Confirming an
+employee in `PROBATION` records the controlled effective date as
+`confirmation_date` and preserves the status-change audit history. Automatic
+confirmation or termination remains prohibited. Configurable probation period,
+review and approval policy remain outside this bounded implementation.
+
+**HR-EMP-10 access lifecycle reason hardening — current slice:** ERP
+suspension, revocation and restoration now require an explicit non-empty,
+500-character-bounded reason in the application service and audit history.
+Flutter action dialogs collect the reason instead of recording hardcoded
+administrative text. Initial-password entry in the employee-access dialog is
+obscured; password values remain excluded from audit metadata and are sent only
+through the existing authenticated API contract.
+
+**HR-ORG-02 position vacancy projection — current slice:** position list and
+detail responses now derive active/probation employee occupancy, available
+headcount and vacancy state from live tenant employee assignments. Closed
+positions report `NOT_AVAILABLE`; positions with remaining budget report
+`VACANT`; fully occupied positions report `OCCUPIED`. This is a derived read
+projection and does not infer requisition, hiring approval or vacancy
+authorization. Position budget remains a capacity value, not hiring authority.
+
+**HR-EMP-07 promotion proposal — current slice:** the existing
+`hr_promotion_records` table now has server validation for employee, source
+position, target position, effective date and reason. Records are created only
+as `DRAFT`; generic updates cannot change proposal identity or status, and
+salary values are not stored or mutated. Approval policy, compensation handoff
+and automatic employee position assignment remain unresolved and are not
+inferred.
+
+**HR-EMP-08 rejoin hardening — current slice:** rejoin remains restricted to
+exited, resigned or terminated employees, requires a rejoin date after the
+latest exit, and now rejects future-effective rejoin dates until scheduler
+execution ownership exists. Prior exit and rejoin history remain preserved.
 
 ### 24.1 Authority and source of truth
 
@@ -1968,7 +2087,7 @@ These findings must be tracked against the corresponding feature IDs in Section 
 | HR-REC-APP-01                                 | P1 — PARTIALLY IMPLEMENTED; CORE GUARD VERIFIED; TASK UX / POLICY REMAIN     | Requisition submission fails closed without an active branch-specific Workflow definition; an explicit approval-disabled definition can proceed through the shared engine. Flutter submission is permission-gated and reports missing configuration. Backend CI [run 46941616825](https://github.com/Sachin-Salgar/ERP/actions/runs/46941616825) passed PostgreSQL integration (34 files / 55 tests) and all eight configured Browser E2E steps on exact commit `56f634ecfa33ec432efc9627852fa295f5798c8f`. The recruitment browser flow activates an explicit no-approval policy; approval-required recruitment remains unverified. No universal approval hierarchy is inferred.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Complete recruitment-specific approver task discovery/decision UX and approved configurable profile interaction. Current Workflow APIs expose instance listing by document filters and decisions by known instance/task IDs, but no assignee-scoped task inbox; do not use a broad instance list as an inbox. Define task-discovery and cancellation/rejection policy contracts, then test required approval, rejection, cancellation, unauthorized actor, branch/tenant scope, duplicate callback and transaction failure. Keep HR partial.                                                                           |
 | HR-PAY-SAL-01                                 | P1 — PARTIALLY IMPLEMENTED; D-03 BLOCKED                                     | Payroll validation still records employee-specific missing, partial-period, and overlapping salary assignments. Calculation and closure now fail earlier under D-03 because no approved, versioned attendance/payroll policy is available; salary-specific calculation and stale-close assertions therefore remain unverified in the current worktree. No inferred proration or zero-pay behavior is used.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | After the D-03 policy contract is approved and implemented, restore focused missing/partial/overlap calculation and stale-close verification without weakening the current fail-closed gate.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | HR-PERF-01                                    | P1 — BLOCKED — BUSINESS DECISION                                             | Full appraisal assessment lifecycle is not implemented/verified; reviewer assignment, rating scale and transitions are not defined.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Define versioned appraisal policy and reviewer lifecycle; implement self/manager/peer flows, authorized review, historical outcomes and development plans; test scope and conflicts.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| HR-TRAIN-01                                   | P1 — BLOCKED — BUSINESS DECISION                                             | `completeTraining` fails closed without writing completion or assessment state because the schema has no approved, configurable program assessment policy. Batch/certificate workflows also remain incomplete.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Define score bounds, pass criteria, attempts, assessor, attendance/completion rules and certificate issuance/expiry/renewal in a versioned per-program policy. Implement configuration and test boundaries, replay and authorization.                                                                                                                                                                                                                                                                                                                                                                                  |
+| HR-TRN-04                                     | P1 — BLOCKED — BUSINESS DECISION                                             | `completeTraining` fails closed without writing completion or assessment state because the schema has no approved, configurable program assessment policy. Batch/certificate workflows also remain incomplete.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Define score bounds, pass criteria, attempts, assessor, attendance/completion rules and certificate issuance/expiry/renewal in a versioned per-program policy. Implement configuration and test boundaries, replay and authorization.                                                                                                                                                                                                                                                                                                                                                                                  |
 | HR-EMP-10                                     | P0 — IMPLEMENTED — LOCAL POSTGRESQL VERIFIED                                 | Access suspension, revocation and restoration change only the employee's tenant user, tenant membership, tenant login identifiers and tenant sessions; membership security versions advance, and employee exit does not disable the global identity. The local `hr-domain-lifecycle.test.ts` PostgreSQL test resolves two tenant contexts for one identity and verifies the sibling context survives revoke, restore, suspension and exit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Retain CI coverage and verify tenant-membership restoration and session revocation under the production migration role.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | HR-REC-06                                     | P0 — PARTIALLY IMPLEMENTED                                                   | Backend create/update validation rejects non-finite interview evaluation scores. The recruitment Browser E2E now submits `NaN` and asserts the existing inline finite-number validation message; it also checks that no evaluation is persisted. The previous assertion waited for a snackbar that the form validator prevents from being reached. Reviewer assignment/authorization and configured score bounds remain unimplemented because the interview schema has no authoritative assignment or scale contract.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Validate the E2E change; establish the interviewer assignment and tenant-configured score-scale contract before implementing reviewer authorization or bounds.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | HR-CMP-05                                     | P2 — IMPLEMENTED — LOCAL POSTGRESQL VERIFIED                                 | Accepted D-02 uses source type, source ID and expiry date as occurrence identity, with a unique index and transactional `ON CONFLICT DO NOTHING`; repeated/concurrent sweeps do not duplicate or reopen a completed occurrence, and changed expiry creates a distinct task. Migration `0039_hr_compliance_expiry_occurrences.sql` is applied on the configured dedicated local integration target. `hr-domain-lifecycle.test.ts` passed locally with the repeated/completed/changed-expiry cases.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Retain occurrence identity and tenant/branch evidence in CI; task assignment/resolution workflow remains incomplete.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |

@@ -144,6 +144,7 @@ class HrFieldSpec {
   final bool required;
   final bool multiline;
   final bool booleanField;
+  final bool obscureText;
   final String? initialValue;
   final String? hint;
   final HrNumberFieldKind? numberKind;
@@ -155,6 +156,7 @@ class HrFieldSpec {
     this.required = false,
     this.multiline = false,
     this.booleanField = false,
+    this.obscureText = false,
     this.initialValue,
     this.hint,
     this.numberKind,
@@ -182,8 +184,12 @@ Future<Map<String, List<HrSelectOption>>> loadHrReferenceOptions({
     final rows = service.data[resource] ?? const [];
     final resourceOptions = <HrSelectOption>[];
     for (final row in rows) {
+      if (resource == 'grades' &&
+          row['status']?.toString().toUpperCase() != 'ACTIVE') {
+        continue;
+      }
       final id = row['id']?.toString();
-      if (id == null || id.isEmpty || id == record?['id']?.toString()) {
+      if (id == null || id.isEmpty) {
         continue;
       }
       final code = (row['code'] ?? row['requisition_no'] ?? row['opening_code'])
@@ -191,12 +197,18 @@ Future<Map<String, List<HrSelectOption>>> loadHrReferenceOptions({
       final name =
           (row['name'] ?? row['title'])?.toString() ??
           (resource == 'employees' ? hrDisplayName(row) : null);
+      if (resource != 'employees' &&
+          record?['id']?.toString() == id &&
+          entry.key != 'grade') {
+        continue;
+      }
       final label = [
         name,
         if (code != null && code.isNotEmpty) code,
       ].whereType<String>().where((value) => value.isNotEmpty).join(' — ');
+      final value = resource == 'grades' ? (code ?? id) : id;
       resourceOptions.add(
-        HrSelectOption(value: id, label: label.isEmpty ? id : label),
+        HrSelectOption(value: value, label: label.isEmpty ? value : label),
       );
     }
 
@@ -340,6 +352,7 @@ class _HrFormDialogState extends State<_HrFormDialog> {
                         : TextFormField(
                             controller: _controllers[f.key],
                             maxLines: f.multiline ? 3 : 1,
+                            obscureText: f.obscureText,
                             decoration: InputDecoration(
                               labelText: f.required ? '${f.label} *' : f.label,
                               hintText: f.hint,

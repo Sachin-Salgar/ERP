@@ -543,6 +543,33 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
     success: true,
     posting: await fastify.hrService.postPayrollToFinance(context(request), requestParam(request.params, 'id') ?? ''),
   }));
+  fastify.get(
+    '/hr/leave/standard-catalog',
+    { preHandler: [requireAuth, requirePermission('hr.leave_type.read')] },
+    async (request) => ({
+      success: true,
+      items: await fastify.hrService.listLeaveStandardCatalog(context(request)),
+    }),
+  );
+  fastify.post(
+    '/hr/leave/entitlements',
+    { preHandler: [requireAuth, requirePermission('hr.leave_balance.create')] },
+    async (request) => {
+      const body = request.body as Record<string, unknown>;
+      return {
+        success: true,
+        entitlement: await fastify.hrService.setLeaveEntitlementOverride(
+          context(request),
+          String(body.employeeId ?? ''),
+          String(body.leaveTypeId ?? ''),
+          Number(body.entitlementDays),
+          String(body.effectiveFrom ?? ''),
+          typeof body.effectiveTo === 'string' ? body.effectiveTo : undefined,
+          typeof body.reason === 'string' ? body.reason : '',
+        ),
+      };
+    },
+  );
   fastify.post('/hr/leave/accrual', { preHandler: [requireAuth] }, async (request) => {
     const body = request.body as { year?: number };
     return { success: true, run: await fastify.hrService.runLeaveAccrual(context(request), Number(body.year)) };
@@ -716,6 +743,22 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
       ),
     };
   });
+  fastify.post(
+    '/hr/leave/working-days',
+    { preHandler: [requireAuth, requirePermission('hr.leave_request.create')] },
+    async (request) => {
+      const body = request.body as Record<string, unknown>;
+      return {
+        success: true,
+        ...(await fastify.hrService.calculateLeaveWorkingDays(
+          context(request),
+          String(body.employeeId ?? ''),
+          String(body.startDate ?? ''),
+          String(body.endDate ?? ''),
+        )),
+      };
+    },
+  );
   fastify.get('/hr/leave/calendar', { preHandler: [requireAuth] }, async (request) => {
     const q = request.query as any;
     return {
@@ -771,6 +814,51 @@ const hrRoutes: FastifyPluginAsync = async (fastify) => {
     const b = request.body as any;
     return { success: true, result: await fastify.hrService.complianceSweep(context(request), Number(b.days ?? 30)) };
   });
+  fastify.post(
+    '/hr/leave-requests/:id/modifications',
+    { preHandler: [requireAuth, requirePermission('hr.leave_request.update')] },
+    async (request) => {
+      const body = request.body as Record<string, unknown>;
+      return {
+        success: true,
+        modification: await fastify.hrService.createLeaveModification(
+          context(request),
+          requestParam(request.params, 'id') ?? '',
+          String(body.leaveTypeId ?? ''),
+          String(body.startDate ?? ''),
+          String(body.endDate ?? ''),
+          typeof body.reason === 'string' ? body.reason : '',
+          Array.isArray(body.segments) ? body.segments : undefined,
+        ),
+      };
+    },
+  );
+  fastify.post(
+    '/hr/leave-modifications/:id/approve',
+    { preHandler: [requireAuth, requirePermission('hr.leave_request_modification.update')] },
+    async (request) => ({
+      success: true,
+      modification: await fastify.hrService.approveLeaveModification(
+        context(request),
+        requestParam(request.params, 'id') ?? '',
+      ),
+    }),
+  );
+  fastify.post(
+    '/hr/leave-modifications/:id/reject',
+    { preHandler: [requireAuth, requirePermission('hr.leave_request.update')] },
+    async (request) => {
+      const body = request.body as Record<string, unknown>;
+      return {
+        success: true,
+        modification: await fastify.hrService.rejectLeaveModification(
+          context(request),
+          requestParam(request.params, 'id') ?? '',
+          typeof body.reason === 'string' ? body.reason : '',
+        ),
+      };
+    },
+  );
   fastify.post('/hr/leave-requests/:id/cancel', { preHandler: [requireAuth] }, async (request) => {
     const b = request.body as any;
     return {

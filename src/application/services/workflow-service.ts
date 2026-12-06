@@ -224,6 +224,10 @@ export class WorkflowService implements ProcurementWorkflowPort {
     return this.repository.listInstances(context, documentType, documentId);
   }
 
+  async listTasks(context: ProcurementContext) {
+    return this.repository.listTasks(context);
+  }
+
   async decideDocument(
     context: ProcurementContext,
     instanceId: string,

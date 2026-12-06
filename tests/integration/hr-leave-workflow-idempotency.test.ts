@@ -225,6 +225,411 @@ describe('HR leave workflow decision idempotency', () => {
     expect(Number(result.used)).toBe(3);
     expect(Number(result.usageCount)).toBe(1);
 
+    const directLeaveType = await service.create(context, 'leaveTypes', {
+      code: `DIRECT-${suffix}`,
+      name: 'Direct Leave',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 10,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: directLeaveType.id,
+      name: 'Direct Leave Policy',
+      status: 'ACTIVE',
+      approval_required: false,
+      auto_approve: false,
+    });
+    await service.initializeLeaveBalances(context, employee.id, 2026);
+    const directRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: directLeaveType.id,
+      start_date: '2026-09-07',
+      end_date: '2026-09-08',
+      days: 2,
+      reason: 'Policy-direct leave',
+    });
+    const workflowCallsBeforeDirectApproval = workflow.onDocumentSubmitted.mock.calls.length;
+    const directDecision = await service.submitForApproval(context, 'leaveRequests', directRequest.id);
+    expect(directDecision).toMatchObject({ record: { status: 'APPROVED' }, result: { status: 'APPROVED' } });
+    expect(workflow.onDocumentSubmitted).toHaveBeenCalledTimes(workflowCallsBeforeDirectApproval);
+
+    const mixedTypeA = await service.create(context, 'leaveTypes', {
+      code: `MIXA-${suffix}`,
+      name: 'Mixed Leave A',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 10,
+      allow_half_day: true,
+    });
+    const mixedTypeB = await service.create(context, 'leaveTypes', {
+      code: `MIXB-${suffix}`,
+      name: 'Mixed Leave B',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 10,
+      allow_half_day: true,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: mixedTypeA.id,
+      name: 'Mixed Leave A Policy',
+      status: 'ACTIVE',
+      approval_required: false,
+      allow_half_day: true,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: mixedTypeB.id,
+      name: 'Mixed Leave B Policy',
+      status: 'ACTIVE',
+      approval_required: false,
+      allow_half_day: true,
+    });
+    await service.initializeLeaveBalances(context, employee.id, 2026);
+    await expect(
+      service.create(context, 'leaveRequests', {
+        employee_id: employee.id,
+        leave_type_id: mixedTypeA.id,
+        start_date: '2026-10-13',
+        end_date: '2026-10-13',
+        days: 1,
+        duration_kind: 'MIXED',
+        mixed_leave_segments: [
+          {
+            date: '2026-10-13',
+            leave_type_id: uuidV7(),
+            duration_kind: 'FIRST_HALF',
+            duration_days: 0.5,
+          },
+          {
+            date: '2026-10-13',
+            leave_type_id: mixedTypeB.id,
+            duration_kind: 'SECOND_HALF',
+            duration_days: 0.5,
+          },
+        ],
+      }),
+    ).rejects.toThrow('tenant');
+    await expect(
+      service.create(context, 'leaveRequests', {
+        employee_id: employee.id,
+        leave_type_id: mixedTypeA.id,
+        start_date: '2026-10-13',
+        end_date: '2026-10-13',
+        days: 1,
+        duration_kind: 'MIXED',
+        mixed_leave_segments: [
+          {
+            date: '2026-10-13',
+            leave_type_id: mixedTypeA.id,
+            duration_kind: 'FIRST_HALF',
+            duration_days: 0.25,
+          },
+        ],
+      }),
+    ).rejects.toThrow('0.5');
+    const mixedRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: mixedTypeA.id,
+      start_date: '2026-10-12',
+      end_date: '2026-10-12',
+      days: 1,
+      duration_kind: 'MIXED',
+      reason: 'Mixed same-date leave',
+      mixed_leave_segments: [
+        {
+          date: '2026-10-12',
+          leave_type_id: mixedTypeA.id,
+          duration_kind: 'FIRST_HALF',
+          duration_days: 0.5,
+        },
+        {
+          date: '2026-10-12',
+          leave_type_id: mixedTypeB.id,
+          duration_kind: 'SECOND_HALF',
+          duration_days: 0.5,
+        },
+      ],
+    });
+    const mixedDecision = await service.submitForApproval(context, 'leaveRequests', mixedRequest.id);
+    expect(mixedDecision).toMatchObject({ record: { status: 'APPROVED' }, result: { status: 'APPROVED' } });
+    const replayedMixedDecision = await service.submitForApproval(context, 'leaveRequests', mixedRequest.id);
+    expect(replayedMixedDecision.record.status).toBe('APPROVED');
+    const mixedResult = await withTenantContext(pool, 'app.current_tenant_id', tenant.tenantId, async (client) => {
+      const segments = await client.query<{ status: string }>(
+        'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
+        [tenant.tenantId, mixedRequest.id],
+      );
+      const transactions = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM public.hr_leave_transactions
+           WHERE tenant_id=$1 AND reference_id IN (
+             SELECT id FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2
+           ) AND transaction_type='USAGE'`,
+        [tenant.tenantId, mixedRequest.id],
+      );
+      return { statuses: segments.rows.map((row) => row.status), usageCount: transactions.rows[0]?.count };
+    });
+    expect(mixedResult.statuses).toEqual(['CONSUMED', 'CONSUMED']);
+    expect(mixedResult.usageCount).toBe('2');
+
+    const mixedModification = await service.createLeaveModification(
+      context,
+      mixedRequest.id,
+      mixedTypeB.id,
+      '2026-10-12',
+      '2026-10-12',
+      'Modify mixed allocation',
+      [
+        {
+          date: '2026-10-12',
+          leave_type_id: mixedTypeB.id,
+          duration_kind: 'FIRST_HALF',
+          duration_days: 0.5,
+        },
+        {
+          date: '2026-10-12',
+          leave_type_id: mixedTypeA.id,
+          duration_kind: 'SECOND_HALF',
+          duration_days: 0.5,
+        },
+      ],
+    );
+    await service.approveLeaveModification(context, mixedModification.id);
+    const modifiedSegments = await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) =>
+        client.query<{ status: string }>(
+          'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
+          [tenant.tenantId, mixedRequest.id],
+        ),
+    );
+    expect(modifiedSegments.rows.map((row) => row.status)).toContain('RESTORED');
+    expect(modifiedSegments.rows.map((row) => row.status)).toContain('CONSUMED');
+
+    const mixedCancellation = await service.cancelLeave(context, mixedRequest.id, 'Mixed leave cancellation test');
+    expect(mixedCancellation.status).toBe('APPROVED');
+    await expect(service.cancelLeave(context, mixedRequest.id, 'Repeated cancellation')).rejects.toThrow(
+      'not cancellable',
+    );
+    const restoredSegments = await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) =>
+        client.query<{ status: string }>(
+          'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
+          [tenant.tenantId, mixedRequest.id],
+        ),
+    );
+    expect(restoredSegments.rows.map((row) => row.status)).toEqual([
+      'RESTORED',
+      'RESTORED',
+      'RESTORED',
+      'RESTORED',
+    ]);
+
+    const negativeType = await service.create(context, 'leaveTypes', {
+      code: `NEG-${suffix}`,
+      name: 'Negative Mixed Leave',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 0,
+      insufficient_balance_mode: 'NEGATIVE',
+      max_negative_balance: 1,
+      allow_half_day: true,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: negativeType.id,
+      name: 'Negative Mixed Policy',
+      status: 'ACTIVE',
+      approval_required: false,
+      allow_half_day: true,
+    });
+
+    const lwpTargetType = await service.create(context, 'leaveTypes', {
+      code: `LWPT-${suffix}`,
+      name: 'LWP Target Type',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 0,
+      allow_half_day: true,
+    });
+    const lwpType = await service.create(context, 'leaveTypes', {
+      code: `LWP-${suffix}`,
+      name: 'LWP Conversion Type',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 0,
+      insufficient_balance_mode: 'LWP',
+      lwp_leave_type_id: lwpTargetType.id,
+      allow_half_day: true,
+    });
+    await service.initializeLeaveBalances(context, employee.id, 2026);
+    await service.update(context, 'leaveTypes', lwpType.id, {
+      lwp_leave_type_id: lwpTargetType.id,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: lwpType.id,
+      name: 'LWP Mixed Policy',
+      status: 'ACTIVE',
+      approval_required: false,
+      allow_half_day: true,
+    });
+
+    const negativeRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: negativeType.id,
+      start_date: '2026-11-16',
+      end_date: '2026-11-16',
+      days: 0.5,
+      duration_kind: 'MIXED',
+      mixed_leave_segments: [
+        {
+          date: '2026-11-16',
+          leave_type_id: negativeType.id,
+          duration_kind: 'FIRST_HALF',
+          duration_days: 0.5,
+        },
+      ],
+    });
+    await service.submitForApproval(context, 'leaveRequests', negativeRequest.id);
+
+    const lwpRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: lwpType.id,
+      start_date: '2026-11-17',
+      end_date: '2026-11-17',
+      days: 0.5,
+      duration_kind: 'MIXED',
+      mixed_leave_segments: [
+        {
+          date: '2026-11-17',
+          leave_type_id: lwpType.id,
+          duration_kind: 'FIRST_HALF',
+          duration_days: 0.5,
+        },
+      ],
+    });
+    await service.submitForApproval(context, 'leaveRequests', lwpRequest.id);
+
+    const ledgerCategories = await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) => {
+        const negative = await client.query<{ negative_balance: string; paid_used: string; used: string }>(
+          'SELECT negative_balance::text,paid_used::text,used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
+          [tenant.tenantId, employee.id, negativeType.id],
+        );
+        const lwp = await client.query<{ unpaid_used: string; paid_used: string; used: string }>(
+          'SELECT unpaid_used::text,paid_used::text,used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
+          [tenant.tenantId, employee.id, lwpType.id],
+        );
+        return {
+          negativeBalance: negative.rows[0]?.negative_balance,
+          negativePaidUsed: negative.rows[0]?.paid_used,
+          negativeUsed: negative.rows[0]?.used,
+          lwpUnpaidUsed: lwp.rows[0]?.unpaid_used,
+          lwpPaidUsed: lwp.rows[0]?.paid_used,
+          lwpUsed: lwp.rows[0]?.used,
+        };
+      },
+    );
+    expect(Number(ledgerCategories.negativeBalance)).toBeGreaterThanOrEqual(0.5);
+    expect(Number(ledgerCategories.lwpUnpaidUsed)).toBeGreaterThanOrEqual(0.5);
+    expect(Number(ledgerCategories.negativePaidUsed)).toBe(0);
+    expect(Number(ledgerCategories.negativeUsed)).toBe(0.5);
+    expect(Number(ledgerCategories.lwpPaidUsed)).toBe(0);
+    expect(Number(ledgerCategories.lwpUsed)).toBe(0.5);
+
+    const allCategoryRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: mixedTypeA.id,
+      start_date: '2026-12-14',
+      end_date: '2026-12-16',
+      days: 1.5,
+      duration_kind: 'MIXED',
+      mixed_leave_segments: [
+        { date: '2026-12-14', leave_type_id: mixedTypeA.id, duration_kind: 'FIRST_HALF', duration_days: 0.5 },
+        { date: '2026-12-15', leave_type_id: negativeType.id, duration_kind: 'FIRST_HALF', duration_days: 0.5 },
+        { date: '2026-12-16', leave_type_id: lwpType.id, duration_kind: 'FIRST_HALF', duration_days: 0.5 },
+      ],
+    });
+    await service.submitForApproval(context, 'leaveRequests', allCategoryRequest.id);
+    const allCategoryBalances = await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) => {
+        const result = await client.query<{ leave_type_id: string; paid_used: string; unpaid_used: string; negative_balance: string; used: string }>(
+          `SELECT leave_type_id::text,paid_used::text,unpaid_used::text,negative_balance::text,used::text
+             FROM public.hr_leave_balances
+            WHERE tenant_id=$1 AND employee_id=$2
+              AND leave_type_id=ANY($3::uuid[])`,
+          [tenant.tenantId, employee.id, [mixedTypeA.id, negativeType.id, lwpType.id]],
+        );
+        return result.rows;
+      },
+    );
+    expect(Number(allCategoryBalances.find((row) => row.leave_type_id === mixedTypeA.id)?.paid_used)).toBeGreaterThanOrEqual(0.5);
+    expect(Number(allCategoryBalances.find((row) => row.leave_type_id === negativeType.id)?.negative_balance)).toBeGreaterThanOrEqual(1);
+    expect(Number(allCategoryBalances.find((row) => row.leave_type_id === lwpType.id)?.unpaid_used)).toBeGreaterThanOrEqual(0.5);
+
+    const beforeRollbackPaid = allCategoryBalances.find((row) => row.leave_type_id === mixedTypeA.id)?.paid_used;
+    const rejectType = await service.create(context, 'leaveTypes', {
+      code: `ROLLBACK-${suffix}`,
+      name: 'Rollback Reject Leave',
+      accrual_method: 'ANNUAL',
+      annual_entitlement: 1,
+      insufficient_balance_mode: 'REJECT',
+      allow_half_day: true,
+    });
+    await service.create(context, 'leavePolicies', {
+      leave_type_id: rejectType.id,
+      name: 'Rollback Reject Policy',
+      status: 'ACTIVE',
+      approval_required: false,
+      allow_half_day: true,
+    });
+    await service.initializeLeaveBalances(context, employee.id, 2026);
+    const rollbackRequest = await service.create(context, 'leaveRequests', {
+      employee_id: employee.id,
+      leave_type_id: mixedTypeA.id,
+      start_date: '2026-12-17',
+      end_date: '2026-12-18',
+      days: 2,
+      duration_kind: 'MIXED',
+      mixed_leave_segments: [
+        { date: '2026-12-17', leave_type_id: mixedTypeA.id, duration_kind: 'FULL_DAY', duration_days: 1 },
+        { date: '2026-12-18', leave_type_id: rejectType.id, duration_kind: 'FULL_DAY', duration_days: 1 },
+      ],
+    });
+    await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) =>
+        client.query(
+          'UPDATE public.hr_leave_balances SET used=1 WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
+          [tenant.tenantId, employee.id, rejectType.id],
+        ),
+    );
+    await expect(service.submitForApproval(context, 'leaveRequests', rollbackRequest.id)).rejects.toThrow(
+      'Insufficient leave balance',
+    );
+    const rollbackState = await withTenantContext(
+      pool,
+      'app.current_tenant_id',
+      tenant.tenantId,
+      async (client) => {
+        const paid = await client.query<{ paid_used: string }>(
+          'SELECT paid_used::text FROM public.hr_leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3',
+          [tenant.tenantId, employee.id, mixedTypeA.id],
+        );
+        const segments = await client.query<{ status: string }>(
+          'SELECT status FROM public.hr_leave_request_segments WHERE tenant_id=$1 AND leave_request_id=$2 ORDER BY ordinal',
+          [tenant.tenantId, rollbackRequest.id],
+        );
+        return { paidUsed: paid.rows[0]?.paid_used, statuses: segments.rows.map((row) => row.status) };
+      },
+    );
+    expect(rollbackState.paidUsed).toBe(beforeRollbackPaid);
+    expect(rollbackState.statuses).toEqual(['PENDING', 'PENDING']);
+
     const payrollPeriod = await service.create(context, 'payrollPeriods', {
       code: `PAY-${suffix}`,
       period_start: '2026-08-01',

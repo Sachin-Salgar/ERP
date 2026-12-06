@@ -28,6 +28,7 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
     {'key': 'performanceReviews', 'label': 'Reviews'},
     {'key': 'trainingPrograms', 'label': 'Training Programs'},
     {'key': 'trainingEnrollments', 'label': 'Enrollments'},
+    {'key': 'promotionRecords', 'label': 'Promotion Records'},
     {'key': 'complianceTasks', 'label': 'Compliance Tasks'},
     {'key': 'grievances', 'label': 'Grievances'},
     {'key': 'reports', 'label': 'Analytics'},
@@ -37,6 +38,7 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
     'performanceGoals': 'hr.performance_goal.create',
     'trainingPrograms': 'hr.training_program.create',
     'trainingEnrollments': 'hr.training_enrollment.create',
+    'promotionRecords': 'hr.promotion_record.create',
     'grievances': 'hr.grievance.create',
   };
 
@@ -77,6 +79,65 @@ class _HrTalentComplianceViewState extends State<HrTalentComplianceView> {
   }
 
   Future<void> _createCurrent() async {
+    if (_section == 'promotionRecords') {
+      final options = await loadHrReferenceOptions(
+        auth: widget.auth,
+        service: widget.service,
+        references: {
+          'employee_id': {'resource': 'employees', 'permission': 'hr.employee'},
+          'from_position_id': {
+            'resource': 'positions',
+            'permission': 'hr.position',
+          },
+          'to_position_id': {
+            'resource': 'positions',
+            'permission': 'hr.position',
+          },
+        },
+      );
+      final values = await showHrFormDialog(
+        context,
+        title: 'Create Promotion Record',
+        fields: [
+          HrFieldSpec(
+            key: 'employee_id',
+            label: 'Employee',
+            required: true,
+            options: options['employee_id'],
+          ),
+          HrFieldSpec(
+            key: 'from_position_id',
+            label: 'Source Position',
+            required: true,
+            options: options['from_position_id'],
+          ),
+          HrFieldSpec(
+            key: 'to_position_id',
+            label: 'Target Position',
+            required: true,
+            options: options['to_position_id'],
+          ),
+          const HrFieldSpec(
+            key: 'effective_date',
+            label: 'Effective Date (YYYY-MM-DD)',
+            required: true,
+          ),
+          const HrFieldSpec(
+            key: 'reason',
+            label: 'Reason',
+            required: true,
+            multiline: true,
+          ),
+        ],
+      );
+      if (values == null) return;
+      await _run(
+        () => widget.service.create('promotionRecords', values),
+        ok: 'Promotion proposal created',
+      );
+      return;
+    }
+
     if (_section == 'performanceCycles') {
       final values = await showHrFormDialog(
         context,

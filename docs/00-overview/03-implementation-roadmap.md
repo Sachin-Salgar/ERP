@@ -602,7 +602,7 @@ PostgreSQL CI evidence before treating HR-ENG-04/HR-CMP-06/HR-ADM-03 as
 anything beyond PARTIAL. After that P0 slice is validated, resume HR-ESS-01
 under its approved authorization and field-visibility decisions.
 Approval-required recruitment (HR-E2E-09), appraisal lifecycle (HR-PERF-01),
-training assessment and certification (HR-TRAIN-01), and Finance payroll
+training assessment and certification (HR-TRN-04), and Finance payroll
 posting (HR-INT-FIN-01) remain blocked by their documented policy or platform
 contracts. Keep HR PARTIAL and do not infer policy, authorization, event, or
 accounting behavior.
@@ -1737,6 +1737,131 @@ pg_control_system()` on the same administrative connection used for cleanup.
 
 ### HR continuation checkpoint — 2026-12-04
 
+- **Migration reconciliation — 2026-12-06 — COMPLETE:** the 53 migration SQL
+  files, 53 `_journal.json` entries, and 53 `recovery-manifest.json` entries are
+  aligned. All journal tags match the SQL file tags and every journal migration
+  has exactly one matching manifest entry; migration 0048 through migration
+  0052 are registered in both metadata files and have verification checks.
+  The focused unit suite passed 437/437 tests, including the SQL/journal/
+  manifest count-alignment regression, and
+  `npx tsx scripts/verify-migration-recovery.ts` verified 53 migrations. An
+  attempted integration-configured command that targeted the unit test path
+  did not find an integration test and is not recorded as integration evidence.
+- **Leave approval application workflows — 2026-12-06 — COMPLETE for this slice:**
+  branch-specific `HR_LEAVE_REQUEST` Workflow/BPM submission, multiple approval
+  levels and ALL/ANY completion, task assignment, correction/rejection,
+  delegated task decisions, escalation, replay recovery, tenant/branch isolation,
+  automatic approval and direct `approval_required=false` policy behavior are
+  implemented and exercised. A PostgreSQL calendar-fallback parameter defect
+  that blocked leave creation was fixed in `hr-service.ts`. Validation passed:
+  33 focused workflow/HR unit tests and 9 PostgreSQL leave/workflow integration
+  tests across `hr-workflow-transaction.test.ts` and
+  `hr-leave-workflow-idempotency.test.ts`, including direct-policy approval
+  and duplicate usage prevention.
+- **Leave duration semantics — 2026-12-06 — PARTIAL:**
+  half-day and hourly requests are now same-date constrained, and half/hourly
+  leave is checked against tenant leave-type capability flags. Mixed requests
+  persist `is_mixed=true` and a tenant-validated JSONB type-ID list instead of
+  violating the database constraint. Full-day normalization now safely writes
+  `is_mixed=false` and `[]`. Validation passed 19 HR domain unit tests, 9
+  PostgreSQL leave/workflow integration tests and TypeScript typecheck.
+  Mixed requests still lack an approved per-segment/date/duration allocation
+  contract; no split ledger formula or segment allocation was invented.
+- **Leave calendar assignment UI and precedence — 2026-12-06 — COMPLETE for
+  this slice:** the Flutter leave workspace now loads and displays calendar
+  definitions, employee assignments and the approved leave calendar, and
+  permission-gated assignment creation uses employee/calendar selections and
+  effective dates. Backend precedence remains employee-specific assignment
+  first, then department/branch/company scoped calendar, then shift weekly offs.
+  Validation passed Flutter analysis and 41 focused HR screen/service tests,
+  plus TypeScript typecheck and HR unit coverage.
+- **Leave cancellation/modification/restrictions — 2026-12-06 — PARTIAL:**
+  pending/submitted and approved cancellation policy gates now cover
+  policy-disable and approved-leave deadlines. Modification creation now
+  enforces `allow_modification`, and `modification_approval_required=false`
+  applies the existing approved-modification balance/request transaction in the
+  same tenant transaction. Advance notice, duration, consecutive limits,
+  blackout periods and concurrent employee limits remain enforced by backend
+  policy checks. Non-empty `minimum_staffing_config` is fail-closed with an
+  explicit policy-contract error because no approved staffing schema or
+  headcount formula exists; no staffing threshold was invented.
+  Validation passed 19 HR domain unit tests, 9 PostgreSQL leave/workflow
+  integration tests and TypeScript typecheck.
+- **Leave entitlement/ledger verification — 2026-12-06 — PARTIAL:**
+  fixed, periodic and employee-specific entitlement plus carry-forward/
+  expiry derivation pass unit coverage. PostgreSQL leave replay/idempotency
+  passes one leave lifecycle test; paid, negative and LWP consumption branches
+  remain inspected in source and require focused positive/negative acceptance.
+  The broad `hr-domain-lifecycle.test.ts` ran against `newerp_test` but stopped
+  on an unrelated position `occupied_headcount` assertion returning `undefined`
+  at line 112, before later leave assertions could execute. This is recorded
+  as an outstanding defect, not attributed to leave implementation.
+- **Leave frontend-to-backend integration — 2026-12-06 — COMPLETE for this slice:**
+  Flutter leave requests, balances, types, policies, working-day calculation,
+  modifications, cancellation, workflow inbox, calendar assignments and approved
+  leave calendar call existing tenant-scoped backend routes. The Policies tab
+  now exposes backend-backed creation for approval and cancellation/modification
+  settings. Validation passed Flutter analysis and 41 focused HR screen/service
+  tests.
+- **Leave test matrix — 2026-12-06 — PARTIAL:**
+  migration recovery verification passed for 53 migrations; 437/437 backend unit
+  tests, 19 HR-domain leave unit tests, TypeScript typecheck, Flutter analysis
+  and 41 focused Flutter HR tests pass; 9 focused PostgreSQL leave/workflow
+  integration tests and 11 tenant/authorization/ESS/workflow integration tests
+  pass. Browser E2E could not run locally because Chrome, ChromeDriver and the
+  backend on port 3000 are unavailable. The broad HR lifecycle suite was also
+  rerun against `newerp_test` but stops on an unrelated position vacancy
+  assertion (`occupied_headcount` undefined) before its later leave assertions.
+  Leave completion is therefore blocked by: approved mixed-segment allocation,
+  approved minimum-staffing policy/schema, focused positive/negative paid,
+  negative and LWP ledger acceptance, and local Browser E2E execution.
+- **Exact next task:** resolve or obtain approval for the mixed-segment and
+  minimum-staffing policy contracts; then complete focused ledger/browser
+  acceptance and continue the roadmap's next HR requirement.
+- **HR-LEAVE-014 Mixed Leave Segment Allocation — 2026-12-06 — IMPLEMENTATION
+  IN PROGRESS (Browser acceptance pending):** Project Owner approval explicitly allows date-wise and
+  same-date/partial-day segments. Migration 0053 adds normalized
+  tenant-isolated segment rows and modification snapshots; migration 0054
+  removes the obsolete cross-generation uniqueness restriction. Backend
+  validation, append-only history, approval/replay, paid/negative/LWP
+  consumption, modification and cancellation restoration are implemented.
+  PostgreSQL proof passes same-date two-type halves, replay, modification,
+  cancellation, invalid totals, tenant-invalid type references and paid/negative/
+  LWP ledger categories. Flutter analysis and focused 41 HR tests pass.
+  Browser E2E remains unavailable locally; minimum-staffing remains a separate
+  unresolved policy.
+- **HR-LEAVE-014 ledger accounting correction — 2026-12-06:** mixed and
+  single-type negative/LWP consumption now keep `used`, `paid_used`,
+  `unpaid_used` and `negative_balance` in their established categories.
+  Negative segments consume only negative usage; LWP segments consume paid and
+  unpaid portions independently. Mixed cancellation and modification restore
+  original category totals and write category-correct restoration ledger rows
+  referenced by segment id. The focused PostgreSQL idempotency test passed
+  all-category, repeated-cancellation and midpoint-rollback cases. GitHub
+  Actions already executes `hr_leave_workflow_e2e_test.dart`; the test was
+  extended with same-date mixed allocation coverage.
+- **Leave policy batch 1 — 2026-12-06:** migration 0048 registers
+  tenant-configurable leave foundation fields and a standard leave catalogue.
+  Approved decisions HR-POL-001 and HR-LEAVE-001 through HR-LEAVE-013 are
+  recorded in the authoritative HR architecture and ADR-0046. Existing leave
+  types and policies remain compatible through additive columns and safe
+  defaults. Implementation continues with leave catalogue activation and
+  entitlement/balance verticals.
+- **Leave batches 2–3 — 2026-12-06:** migration 0049 registers employee-specific
+  entitlement overrides and paid/unpaid/negative balance categories. The
+  entitlement engine, insufficient-balance modes and append-only carry-forward/
+  expiry processing are implemented in source with focused unit coverage.
+- **Leave batches 4–7 — 2026-12-06:** migration 0050 adds calendar and holiday
+  assignments; leave working days are server-derived. Migration 0051 adds
+  leave modification proposals and approval/rejection routes. Full Browser,
+  PostgreSQL integration and CI evidence remains pending; no database-backed
+  integration or migration execution was performed locally.
+- **HR-EMP-05 probation confirmation follow-up — 2026-12-06:** the
+  existing probation-to-active status transition now validates the effective
+  date against the employee joining date and rejects future-effective status
+  changes. Probation confirmation writes the controlled effective date to
+  `confirmation_date` and retains status-history audit evidence. This does not
+  implement configurable probation review, extension or approval policy.
 - The ordered HR gate remains HR-ESS-01, but its remaining employee document
   view/download work is blocked by the shared document-storage contract. The
   HR specification explicitly prohibits adding file bindings, publication

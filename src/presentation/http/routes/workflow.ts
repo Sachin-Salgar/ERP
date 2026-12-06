@@ -79,6 +79,14 @@ const workflowRoutes: FastifyPluginAsync = async (fastify) => {
     },
   );
   fastify.get(
+    '/workflow/tasks',
+    { preHandler: [requireAuth, requirePermission('workflow.task.read')] },
+    async (request) => ({
+      success: true,
+      tasks: await fastify.workflowService.listTasks(context(request)),
+    }),
+  );
+  fastify.get(
     '/workflow/instances',
     { preHandler: [requireAuth, requirePermission('workflow.task.read')] },
     async (request) => {

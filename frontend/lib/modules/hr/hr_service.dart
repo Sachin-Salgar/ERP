@@ -22,6 +22,7 @@ class HrService extends ChangeNotifier {
   int managerEmployeeTotal = 0;
   Map<String, dynamic>? workforceSummary;
   List<Map<String, dynamic>> leaveCalendar = const [];
+  List<Map<String, dynamic>> workflowTasks = const [];
   List<Map<String, dynamic>> analyticsRows = const [];
 
   String _extractError(http.Response response) {
@@ -237,6 +238,7 @@ class HrService extends ChangeNotifier {
       body: {'expectedVersion': expectedVersion},
     );
     _decodeJson(response);
+    await loadWorkflowTasks();
     await load(resource);
   }
 
@@ -473,6 +475,65 @@ class HrService extends ChangeNotifier {
     await load('leaveBalances');
   }
 
+  Future<List<Map<String, dynamic>>> loadLeaveStandardCatalog() async {
+    final response = await apiClient.get('/api/v1/hr/leave/standard-catalog');
+    final decoded = _decodeJson(response);
+    final items = decoded['items'];
+    if (items is! List)
+      throw const FormatException('Invalid leave standard catalog response.');
+    return items
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> setLeaveEntitlementOverride({
+    required String employeeId,
+    required String leaveTypeId,
+    required double entitlementDays,
+    required String effectiveFrom,
+    String? effectiveTo,
+    required String reason,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave/entitlements',
+      body: {
+        'employeeId': employeeId,
+        'leaveTypeId': leaveTypeId,
+        'entitlementDays': entitlementDays,
+        'effectiveFrom': effectiveFrom,
+        if (effectiveTo != null && effectiveTo.trim().isNotEmpty)
+          'effectiveTo': effectiveTo.trim(),
+        'reason': reason.trim(),
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('leaveBalances');
+    return Map<String, dynamic>.from(
+      (decoded['entitlement'] as Map?) ?? const {},
+    );
+  }
+
+  Future<Map<String, dynamic>> calculateLeaveWorkingDays({
+    required String employeeId,
+    required String startDate,
+    required String endDate,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave/working-days',
+      body: {
+        'employeeId': employeeId,
+        'startDate': startDate,
+        'endDate': endDate,
+      },
+    );
+    final decoded = _decodeJson(response);
+    if (decoded['workingDays'] is! num) {
+      throw const FormatException('Invalid leave working-days response.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
   Future<void> runLeavePolicy(int year) async {
     final response = await apiClient.post(
       '/api/v1/hr/leave/policy-run',
@@ -519,6 +580,85 @@ class HrService extends ChangeNotifier {
     );
     _decodeJson(response);
     await load('leaveEncashments');
+  }
+
+  Future<List<Map<String, dynamic>>> loadWorkflowTasks() async {
+    final response = await apiClient.get('/api/v1/workflow/tasks');
+    final decoded = _decodeJson(response);
+    final tasks = decoded['tasks'];
+    if (tasks is! List)
+      throw const FormatException('Invalid workflow task response.');
+    workflowTasks = tasks
+        .whereType<Map>()
+        .map((task) => Map<String, dynamic>.from(task))
+        .toList();
+    notifyListeners();
+    return workflowTasks;
+  }
+
+  Future<void> decideWorkflowTask({
+    required String instanceId,
+    required String taskId,
+    required String decision,
+    required int documentVersion,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/workflow/instances/$instanceId/tasks/$taskId/decision',
+      body: {
+        'decision': decision,
+        'expectedVersion': documentVersion,
+        'operationKey':
+            'workflow:${instanceId}:${taskId}:${decision.toLowerCase()}:${documentVersion}',
+      },
+    );
+    _decodeJson(response);
+    await loadWorkflowTasks();
+  }
+
+  Future<Map<String, dynamic>> createLeaveModification({
+    required String leaveRequestId,
+    required String leaveTypeId,
+    required String startDate,
+    required String endDate,
+    required String reason,
+    List<Map<String, dynamic>>? segments,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-requests/$leaveRequestId/modifications',
+      body: {
+        'leaveTypeId': leaveTypeId,
+        'startDate': startDate,
+        'endDate': endDate,
+        'reason': reason.trim(),
+        if (segments != null) 'segments': segments,
+      },
+    );
+    final decoded = _decodeJson(response);
+    await load('leaveRequests');
+    return Map<String, dynamic>.from(
+      (decoded['modification'] as Map?) ?? const {},
+    );
+  }
+
+  Future<void> approveLeaveModification(String modificationId) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-modifications/$modificationId/approve',
+      body: const {},
+    );
+    _decodeJson(response);
+    await load('leaveRequests');
+  }
+
+  Future<void> rejectLeaveModification(
+    String modificationId,
+    String reason,
+  ) async {
+    final response = await apiClient.post(
+      '/api/v1/hr/leave-modifications/$modificationId/reject',
+      body: {'reason': reason.trim()},
+    );
+    _decodeJson(response);
+    await load('leaveRequests');
   }
 
   Future<void> cancelLeave(String leaveRequestId, String reason) async {

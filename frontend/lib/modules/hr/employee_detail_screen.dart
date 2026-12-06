@@ -87,6 +87,25 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
     final emp = employee;
     if (emp == null) return;
     final canUpdatePersonal = auth.hasPermission('hr.employee.personal.update');
+    late final Map<String, List<HrSelectOption>> gradeOptions;
+    try {
+      gradeOptions = await loadHrReferenceOptions(
+        service: service,
+        auth: auth,
+        references: {
+          'grade': {'resource': 'grades', 'permission': 'hr.grade'},
+        },
+        record: emp,
+      );
+    } catch (e) {
+      if (mounted)
+        showHrSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
+      return;
+    }
     final dateOfBirth = emp['date_of_birth']?.toString();
     final values = await showHrFormDialog(
       context,
@@ -153,6 +172,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
           key: 'grade',
           label: 'Grade',
           initialValue: emp['grade']?.toString(),
+          options: gradeOptions['grade'],
         ),
         HrFieldSpec(
           key: 'cost_center',
@@ -215,6 +235,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
             'resource': 'employees',
             'permission': 'hr.employee',
           },
+          'grade': {'resource': 'grades', 'permission': 'hr.grade'},
         },
         record: {
           'id': widget.employeeId,
@@ -264,6 +285,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
           key: 'grade',
           label: 'New Grade',
           initialValue: emp['grade']?.toString(),
+          options: referenceOptions['grade'],
         ),
         HrFieldSpec(
           key: 'effectiveDate',
@@ -355,6 +377,40 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
     );
   }
 
+  Future<void> _updateAccess(String action) async {
+    final label = action == 'SUSPEND'
+        ? 'Suspend ERP Access'
+        : action == 'REVOKE'
+        ? 'Revoke ERP Access'
+        : 'Restore ERP Access';
+    final values = await showHrFormDialog(
+      context,
+      title: label,
+      fields: [
+        HrFieldSpec(
+          key: 'reason',
+          label: 'Reason',
+          required: true,
+          multiline: true,
+        ),
+      ],
+      submitLabel: label,
+    );
+    if (values == null) return;
+    await _runAction(
+      () => service.updateEmployeeAccess(
+        widget.employeeId,
+        action: action,
+        reason: values['reason'],
+      ),
+      action == 'SUSPEND'
+          ? 'ERP access suspended'
+          : action == 'REVOKE'
+          ? 'ERP access revoked'
+          : 'ERP access restored',
+    );
+  }
+
   Future<void> _grantAccess() async {
     final values = await showHrFormDialog(
       context,
@@ -371,6 +427,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
           key: 'password',
           label: 'Initial Password',
           required: true,
+          obscureText: true,
         ),
         const HrFieldSpec(
           key: 'roleCode',
@@ -612,37 +669,16 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
                               ),
                             if (hasAccess) ...[
                               OutlinedButton(
-                                onPressed: () => _runAction(
-                                  () => service.updateEmployeeAccess(
-                                    widget.employeeId,
-                                    action: 'SUSPEND',
-                                    reason: 'Admin suspension',
-                                  ),
-                                  'ERP access suspended',
-                                ),
+                                onPressed: () => _updateAccess('SUSPEND'),
                                 child: const Text('Suspend Access'),
                               ),
                               OutlinedButton(
-                                onPressed: () => _runAction(
-                                  () => service.updateEmployeeAccess(
-                                    widget.employeeId,
-                                    action: 'REVOKE',
-                                    reason: 'Admin revocation',
-                                  ),
-                                  'ERP access revoked',
-                                ),
+                                onPressed: () => _updateAccess('REVOKE'),
                                 child: const Text('Revoke Access'),
                               ),
                               if (!isSeparated)
                                 OutlinedButton(
-                                  onPressed: () => _runAction(
-                                    () => service.updateEmployeeAccess(
-                                      widget.employeeId,
-                                      action: 'RESTORE',
-                                      reason: 'Admin restoration',
-                                    ),
-                                    'ERP access restored',
-                                  ),
+                                  onPressed: () => _updateAccess('RESTORE'),
                                   child: const Text('Restore Access'),
                                 ),
                             ],

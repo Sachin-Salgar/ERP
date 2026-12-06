@@ -316,6 +316,38 @@ export class PostgresWorkflowRepository implements WorkflowRepository {
     );
   }
 
+  async listTasks(context: ProcurementContext) {
+    return this.run(
+      context,
+      async (db) =>
+        (
+          await db.query(
+            `SELECT t.id AS "taskId",t.status AS "taskStatus",t.assigned_user_id AS "assignedUserId",
+                    i.id AS "instanceId",i.document_type AS "documentType",i.document_id AS "documentId",
+                    i.document_version AS "documentVersion",i.status AS "instanceStatus",
+                    l.level_number AS "levelNumber",l.completion_policy AS "completionPolicy"
+               FROM workflow_tasks t
+               JOIN workflow_instances i ON i.id=t.workflow_instance_id AND i.tenant_id=t.tenant_id
+               JOIN workflow_levels l ON l.id=t.workflow_level_id AND l.tenant_id=t.tenant_id
+               JOIN modules m ON m.code=i.source_module
+               JOIN tenant_modules tm ON tm.module_id=m.id AND tm.tenant_id=i.tenant_id AND tm.enabled=true
+              WHERE t.tenant_id=$1 AND i.branch_id=$2 AND t.status='PENDING'
+                AND (
+                  t.assigned_user_id=$3
+                  OR EXISTS (
+                    SELECT 1 FROM workflow_delegations d
+                     WHERE d.task_id=t.id AND d.delegate_user_id=$3
+                       AND d.revoked_at IS NULL
+                       AND now() BETWEEN d.valid_from AND d.valid_to
+                  )
+                )
+              ORDER BY i.created_at DESC,l.level_number,t.id`,
+            [context.tenantId, context.branchId, context.userId],
+          )
+        ).rows,
+    );
+  }
+
   async decide(
     context: ProcurementContext,
     instanceId: string,

@@ -31,12 +31,81 @@ const migrationChecks: Record<string, (client: Client) => Promise<boolean>> = {
   '0011_workflow_purchase_order': (client) => tableExists(client, 'workflow_instances'),
   '0012_manufacturing_machine_master': (client) => tableExists(client, 'manufacturing_machines'),
   '0013_manufacturing_execution': (client) => tableExists(client, 'manufacturing_work_orders'),
+  '0032_workflow_source_module': async (client) =>
+    (await columnExists(client, 'workflow_definitions', 'source_module')) &&
+    (await columnExists(client, 'workflow_definition_versions', 'source_module')) &&
+    (await columnExists(client, 'workflow_instances', 'source_module')),
+  '0034_hr_payslip_release': async (client) =>
+    (await tableExists(client, 'hr_payslip_release_policies')) &&
+    (await tableExists(client, 'hr_payslip_release_history')) &&
+    (await columnExists(client, 'hr_payslips', 'release_version')),
+  '0035_workflow_config_tenant_authorization': (client) =>
+    tableExists(client, 'workflow_definitions'),
+  '0037_hr_payslip_correction_versions': async (client) =>
+    (await tableExists(client, 'hr_payslip_correction_versions')) &&
+    (await columnExists(client, 'hr_payslips', 'active_document_version')),
+  '0039_hr_compliance_expiry_occurrences': async (client) =>
+    (await tableExists(client, 'hr_compliance_tasks')) &&
+    (await columnExists(client, 'hr_compliance_tasks', 'source_type')),
+  '0040_hr_case_access_control': async (client) =>
+    (await tableExists(client, 'hr_case_assignments')) &&
+    (await tableExists(client, 'hr_case_access_events')),
+  '0041_hr_job_opening_application_eligibility': (client) =>
+    columnExists(client, 'hr_job_openings', 'application_starts_at'),
+  '0042_hr_employee_shift_permissions': (client) =>
+    tableExists(client, 'hr_employee_shifts'),
+  '0043_hr_employee_number_sequence': (client) =>
+    tableExists(client, 'hr_employee_sequences'),
+  '0044_hr_attendance_import_replay': async (client) =>
+    (await tableExists(client, 'hr_attendance_import_batches')) &&
+    (await tableExists(client, 'hr_attendance_import_rows')),
+  '0047_hr_employee_number_sequence_precision': (client) =>
+    tableExists(client, 'hr_employee_sequences'),
+  '0048_hr_leave_policy_configuration': async (client) =>
+    (await tableExists(client, 'hr_leave_standard_catalog')) &&
+    (await columnExists(client, 'hr_leave_types', 'entitlement_method')),
+  '0049_hr_leave_entitlement_engine': async (client) =>
+    (await tableExists(client, 'hr_leave_entitlement_overrides')) &&
+    (await columnExists(client, 'hr_leave_balances', 'negative_balance')),
+  '0050_hr_leave_calendar_assignments': async (client) =>
+    (await tableExists(client, 'hr_leave_calendar_definitions')) &&
+    (await tableExists(client, 'hr_leave_calendar_assignments')),
+  '0051_hr_leave_request_modifications': (client) =>
+    tableExists(client, 'hr_leave_request_modifications'),
+  '0052_hr_leave_approval_application_semantics': async (client) =>
+    (await columnExists(client, 'hr_leave_requests', 'duration_kind')) &&
+    (await columnExists(client, 'hr_leave_policies', 'approval_required')),
+  '0053_hr_leave_mixed_segment_allocations': async (client) =>
+    (await tableExists(client, 'hr_leave_request_segments')) &&
+    (await columnExists(client, 'hr_leave_requests', 'mixed_leave_segments')),
+  '0054_hr_leave_segment_history_uniqueness_fix': (client) =>
+    indexAbsent(client, 'uq_hr_leave_segment_request_date_kind'),
 };
 
 async function tableExists(client: Client, tableName: string): Promise<boolean> {
   const result = await client.query<{ exists: boolean }>('SELECT to_regclass($1) IS NOT NULL AS exists', [
     `public.${tableName}`,
   ]);
+  return result.rows[0]?.exists ?? false;
+}
+
+async function columnExists(client: Client, tableName: string, columnName: string): Promise<boolean> {
+  const result = await client.query<{ exists: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM information_schema.columns
+       WHERE table_schema='public' AND table_name=$1 AND column_name=$2
+     ) AS exists`,
+    [tableName, columnName],
+  );
+  return result.rows[0]?.exists ?? false;
+}
+
+async function indexAbsent(client: Client, indexName: string): Promise<boolean> {
+  const result = await client.query<{ exists: boolean }>(
+    'SELECT to_regclass($1) IS NULL AS exists',
+    [`public.${indexName}`],
+  );
   return result.rows[0]?.exists ?? false;
 }
 

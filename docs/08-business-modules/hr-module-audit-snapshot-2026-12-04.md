@@ -7,6 +7,12 @@
 
 > This report does not amend, replace, or add requirements to the authoritative [HR Module Architecture and Implementation Specification](./08-hr-module-architecture.md), approved ADRs, or [Implementation Roadmap](../00-overview/03-implementation-roadmap.md). The detailed matrix below records the prior audit baseline at `d1c508b6`; the latest-state deltas below supersede stale status cells and findings.
 
+> **2026-12-06 reconciliation:** The Project Owner approved HR-POL-001 and
+> HR-LEAVE-001 through HR-LEAVE-014. Their authoritative register is in
+> [the HR architecture](./08-hr-module-architecture.md). ADR-0046 records the
+> configurable leave-policy foundation. This reconciliation is a policy
+> authorization change, not retroactive implementation evidence.
+
 ## 1. Repository state and audit limits
 
 - **Branch:** `feat/hr-completion`
@@ -167,7 +173,7 @@ Test references: [domain lifecycle](../../tests/integration/hr-domain-lifecycle.
 | HR-SHF-05 — Overtime and shift allowances | §20.6 | PARTIALLY IMPLEMENTED | The API/UI no longer accept client-supplied minutes or rate. Attendance/shift data derives eligible minutes, effective-shift resolution is tenant/branch constrained, duplicate overtime is rejected, and records remain `PENDING` with no invented amount. Eligibility, configured approval/rate policy and payroll integration remain incomplete (`dom`, `auth`, `UI`). |
 | HR-LVE-01 — Leave types and policies | §20.7 | PARTIALLY IMPLEMENTED | Leave type/policy CRUD exists, but governed effective versions, precedence and complete policy administration are missing; UI defaults include unapproved entitlement values. Tenant policy and employee category govern; test policy boundaries (`val`, `dom`). |
 | HR-LVE-02 — Leave balances and transactions | §20.7 | PARTIALLY IMPLEMENTED | Generic balance and transaction resources are read-only/append-only; controlled initialization/accrual/usage/cancellation/encashment paths maintain balances and transactions in tenant/branch scope. Monthly policy replay and invariant/negative-history acceptance remain incomplete (`wf`, `dom`). |
-| HR-LVE-03 — Leave application | §20.7 | PARTIALLY IMPLEMENTED | Validation covers overlap, balance and basic policy; complete half-day/hourly, calendar and request evidence flows remain. Employee owns own request; no self-approval; expand date/calendar tests (`ess`, `val`). |
+| HR-LVE-03 — Leave application | §20.7 | PARTIALLY IMPLEMENTED | Normalized mixed segments, same-date half-day allocations, tenant leave-type references, calendar/policy/balance validation, approval/cancellation/modification and paid/negative/LWP ledger proofs are implemented. Browser E2E and some cross-date/hourly combinations remain pending; employee owns own request and no self-approval bypass is allowed (`ess`, `val`, `wf`, `dom`). |
 | HR-LVE-04 — Leave review and decision | §20.7 | PARTIALLY IMPLEMENTED | Workflow callback and replay protection exist, but full configurable approver task UX and all rejection/return/resubmit behavior are incomplete. Branch and manager scope apply; bounded tests in `wf`, `ess`. |
 | HR-LVE-05 — Cancellation, carry-forward and encashment | §20.7 | PARTIALLY IMPLEMENTED | Cancellation restores approved usage transactionally. Encashment now creates `PENDING`, requires explicit approve/reject, applies encashed balance and ledger transaction only on approval, rejects duplicate pending requests and audits transitions. Carry-forward policy and complete UI/rollback replay acceptance remain incomplete (`wf`, `dom`). |
 | HR-LVE-06 — Holiday and weekly-off calendar | §20.7 | PARTIALLY IMPLEMENTED | Holiday/calendar data exists but is not consistently applied to leave and attendance calculations; weekly-off policy is incomplete. Tenant/branch calendar scope applies; add interaction tests (`dom`). |

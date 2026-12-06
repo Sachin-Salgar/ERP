@@ -126,6 +126,7 @@ export interface WorkflowRepository {
   }>;
   getInstance(context: ProcurementContext, instanceId: string): Promise<unknown | null>;
   listInstances(context: ProcurementContext, documentType?: string, documentId?: string): Promise<unknown[]>;
+  listTasks(context: ProcurementContext): Promise<unknown[]>;
   decide(
     context: ProcurementContext,
     instanceId: string,

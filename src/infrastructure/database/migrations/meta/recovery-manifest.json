@@ -240,6 +240,41 @@
       "strategy": "forward-only-security",
       "destructiveDownAllowed": false,
       "note": "Widens the tenant employee-number sequence from bigint to exact numeric and enforces integer values. Existing values are preserved; application rollback is safe only while sequence values fit the prior bigint and JavaScript-safe range. Recovery beyond those bounds is forward-only or restore from backup."
+    },
+    "0048_hr_leave_policy_configuration": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-configurable leave entitlement, leave-year, carry-forward, encashment, insufficient-balance, duration and restriction fields plus a shared standard leave catalogue. Existing leave types and policies remain unchanged with conservative defaults; recovery is forward-only or restore from backup."
+    },
+    "0049_hr_leave_entitlement_engine": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-isolated employee-specific leave-entitlement overrides and paid/unpaid/negative balance categories. Existing balances are preserved with zero new-category usage and default paid transaction categorization. Recovery is forward-only or restore from backup."
+    },
+    "0050_hr_leave_calendar_assignments": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-isolated leave calendars, employee assignments and calendar-specific holiday records. Existing holiday and shift tables remain compatible. Recovery is forward-only or restore from backup."
+    },
+    "0051_hr_leave_request_modifications": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds tenant-isolated leave-request modification proposals with one pending proposal per leave request. Original leave requests and consumed balances are preserved until an authorized approval applies the modification."
+    },
+    "0052_hr_leave_approval_application_semantics": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds configurable original leave approval, emergency exception, cancellation/modification policy, and full/half/hourly/mixed duration fields. Existing leave requests default to full-day and policy-safe direct/approval behavior remains explicit."
+    },
+    "0053_hr_leave_mixed_segment_allocations": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Adds normalized tenant-isolated mixed-leave segment allocations, segment/RLS grants, modification snapshots, and an approved-cancellation uniqueness guard. Existing mixed JSON compatibility remains additive; mixed segment approval and restoration are transactionally ledgered."
+    },
+    "0054_hr_leave_segment_history_uniqueness_fix": {
+      "strategy": "forward-only-security",
+      "destructiveDownAllowed": false,
+      "note": "Drops the overly strict segment date/duration unique index so modified segment generations can coexist for append-only segment audit history. Overlap and duplicate validation remain enforced by backend segment validation."
     }
   }
 }

@@ -1,4 +1,6 @@
 ﻿import { describe, expect, it } from 'vitest';
+import { readFile, readdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 import {
   type MigrationRecoveryManifest,
@@ -11,6 +13,28 @@ const manifestFor = (migrations: MigrationRecoveryManifest['migrations']): Migra
 });
 
 describe('migration recovery governance', () => {
+  it('keeps SQL, journal, and recovery manifest counts aligned through 0054', async () => {
+    const migrationDir = resolve('src/infrastructure/database/migrations');
+    const journalPath = resolve(`${migrationDir}/meta/_journal.json`);
+    const manifestPath = resolve(`${migrationDir}/meta/recovery-manifest.json`);
+    const sqlFiles = (await readdir(migrationDir)).filter((file) => /^\d{4}_.*\.sql$/.test(file));
+    const journal = JSON.parse(await readFile(journalPath, 'utf8')) as {
+      entries: Array<{ tag: string }>;
+    };
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as MigrationRecoveryManifest;
+    const journalTags = new Set(journal.entries.map((entry) => entry.tag));
+    const manifestTags = new Set(Object.keys(manifest.migrations));
+    const sqlTags = sqlFiles
+      .map((file) => file.replace(/\.sql$/, ''))
+      .sort();
+
+    expect(sqlFiles).toHaveLength(55);
+    expect(journal.entries).toHaveLength(55);
+    expect(Object.keys(manifest.migrations).length).toBeGreaterThanOrEqual(55);
+    expect(journal.entries.map((entry) => entry.tag).sort()).toEqual(sqlTags);
+    expect([...manifestTags].sort()).toEqual([...journalTags].sort());
+  });
+
   it('accepts reviewed forward-only and compensating strategies', () => {
     const result = verifyMigrationRecoveryGovernance(
       { entries: [{ tag: '0001-safe' }, { tag: '0002-security' }] },

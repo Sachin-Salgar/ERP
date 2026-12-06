@@ -177,6 +177,7 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
       case 'positions':
         addReference('department_id', 'departments', 'hr.department');
         addReference('reports_to_position_id', 'positions', 'hr.position');
+        addReference('grade', 'grades', 'hr.grade');
       case 'departments':
         addReference('parent_id', 'departments', 'hr.department');
       case 'divisions':
@@ -238,7 +239,7 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
             'Reports To Position',
             options: referenceOptions['reports_to_position_id'],
           ),
-        field('grade', 'Grade'),
+        field('grade', 'Grade', options: referenceOptions['grade']),
         field(
           'budgeted_headcount',
           'Budgeted Headcount',
@@ -996,7 +997,9 @@ class _HrEmployeesOrgViewState extends State<HrEmployeesOrgView> {
               subtitle: resource == 'positions'
                   ? Text(
                       'Headcount: ${node['budgeted_headcount'] ?? '-'} · '
-                      'Status: ${node['status'] ?? 'OPEN'}',
+                      'Occupied: ${node['occupied_headcount'] ?? '-'} · '
+                      'Available: ${node['available_headcount'] ?? '-'} · '
+                      '${node['vacancy_state'] ?? node['status'] ?? 'OPEN'}',
                     )
                   : Text('Status: ${node['status'] ?? 'ACTIVE'}'),
             ),
